@@ -170,6 +170,11 @@
   background: #fdf7f1;
 }
 
+.message-suggestions .utility {
+  background: #f6efe7;
+  border-style: dashed;
+}
+
 .message-suggestions .show-all:disabled {
   opacity: 0.6;
   cursor: not-allowed;

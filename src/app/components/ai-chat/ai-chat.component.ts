@@ -45,6 +45,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
     fabricid: any = "";
     unittype: number = 1;
     fabricFieldType: number = 0;
+    productCategory: number = 0;
     recipeid: number = 0;
     supplier_id: number | null = null;
     supplierOption: any;
@@ -191,21 +192,34 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
     private disableSuggestionsAt(index: number | null) {
         if (index === null || index === undefined) return;
         const msg = this.messages[index];
-        if (msg?.data?.suggestions?.length) {
+        if (msg?.data) {
             msg.data.disabled = true;
         }
+    }
+
+    private getCurrentRouteParams(extra: Record<string, any> = {}): any {
+        return {
+            ...this.routeParams,
+            ...(this.product_id ? { product_id: this.product_id } : {}),
+            ...extra
+        };
     }
 
     processUserCommand(text: string) {
         if (this.handleBasicChat(text)) return;
 
-        if (this.guidedIndex >= 0) {
-            this.trySelectOption(text);
+        const trimmed = text.trim();
+        const lower = text.toLowerCase();
+
+        if (lower === 'back' || lower === 'go back') {
+            this.goBackGuidedField();
             return;
         }
 
-        const trimmed = text.trim();
-        const lower = text.toLowerCase();
+        if (lower === 'skip') {
+            this.skipCurrentGuidedField();
+            return;
+        }
 
         if (lower === 'list products' || lower === 'products' || lower === 'list all products') {
             this.listProducts();
@@ -246,13 +260,28 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
             return;
         }
 
-        if (!this.product_id) {
-            this.searchProducts(trimmed, true);
+        if (lower.includes('ask options') || lower.includes('one by one')) {
+            this.startGuidedOptions();
+            return;
+        }
+
+        if (lower.includes('options')) {
+            this.listAvailableOptions();
             return;
         }
 
         if (lower.includes('price')) {
             this.calculatePrice();
+            return;
+        }
+
+        if (this.guidedIndex >= 0) {
+            this.trySelectOption(text);
+            return;
+        }
+
+        if (!this.product_id) {
+            this.searchProducts(trimmed, true);
             return;
         }
 
@@ -282,16 +311,6 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         if (lower.startsWith('select ')) {
             const val = text.substring(7); // "select ".length
             this.trySelectOption(val);
-            return;
-        }
-
-        if (lower.includes('options')) {
-            this.listAvailableOptions();
-            return;
-        }
-
-        if (lower.includes('ask options') || lower.includes('one by one')) {
-            this.startGuidedOptions();
             return;
         }
 
@@ -731,8 +750,9 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
                     this.lastProductDetails = data;
                     this.selectedProductName = this.getProductName(data) || this.selectedProductName;
                     this.addMessage('system', `Selected product: ${this.selectedProductName || 'Product'}`);
+                    this.productCategory = Number(data.pi_category) || 0;
                     this.recipeid = data.recipeid;
-                    this.fabricFieldType = this.getCategoryFieldType(Number(data.pi_category));
+                    this.fabricFieldType = this.getCategoryFieldType(this.productCategory);
 
                     return this.apiService.getProductParameters(params, this.recipeid);
                 }
@@ -791,6 +811,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         this.fabricid = '';
         this.unittype = 1;
         this.fabricFieldType = 0;
+        this.productCategory = 0;
         this.recipeid = 0;
         this.supplier_id = null;
         this.supplierOption = null;
@@ -919,6 +940,60 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         this.orderForm.addControl('qty', this.fb.control(1));
     }
 
+    private ensureFieldControl(field: any): void {
+        const controlName = `field_${field.fieldid}`;
+        if (this.orderForm.contains(controlName)) return;
+
+        const validators = [];
+        if (field.mandatory == 1) validators.push(Validators.required);
+        if (field.fieldtypeid === 6 && field.numeric_setcondition == 1) {
+            if (field.numeric_minvalue !== null && field.numeric_minvalue !== undefined) {
+                validators.push(Validators.min(field.numeric_minvalue));
+            }
+            if (field.numeric_maxvalue !== null && field.numeric_maxvalue !== undefined) {
+                validators.push(Validators.max(field.numeric_maxvalue));
+            }
+        }
+
+        this.orderForm.addControl(controlName, this.fb.control(field.value || '', validators));
+    }
+
+    private shouldIncludeInGuided(field: any): boolean {
+        if (field.hidden) return false;
+        const isWidthDrop = this.isWidthField(field) || this.isDropField(field);
+        if (!isWidthDrop && field.showfieldecomonjob !== undefined && Number(field.showfieldecomonjob) !== 1) return false;
+        const opts = this.option_data[field.fieldid] || field.optionsvalue;
+        if (Array.isArray(opts) && opts.length > 0) return true;
+        return [7, 8, 11, 31, 9, 10, 12, 32, 14, 6, 18, 29].includes(field.fieldtypeid);
+    }
+
+    private rebuildGuidedFields(preserveCurrent: boolean = true): void {
+        const currentField = preserveCurrent && this.guidedIndex >= 0 ? this.guidedFields[this.guidedIndex] : null;
+        const currentKey = currentField ? `${currentField.fieldid}|${currentField.allparentFieldId || ''}` : null;
+
+        this.guidedFields = this.reorderGuidedFields(
+            this.parameters_data.filter((field: any) => this.shouldIncludeInGuided(field))
+        );
+
+        if (!currentKey) return;
+
+        const nextIndex = this.guidedFields.findIndex(
+            (field: any) => `${field.fieldid}|${field.allparentFieldId || ''}` === currentKey
+        );
+
+        if (nextIndex >= 0) {
+            this.guidedIndex = nextIndex;
+            return;
+        }
+
+        if (!this.guidedFields.length) {
+            this.guidedIndex = -1;
+            return;
+        }
+
+        this.guidedIndex = Math.min(this.guidedIndex, this.guidedFields.length - 1);
+    }
+
     loadOptionData(params: any): Observable<any> {
         return this.apiService.filterbasedlist({ ...params, product_id: this.product_id }, '', '', '', this.pricegroup, this.colorid, this.fabricid, this.unittype, this.fabricFieldType).pipe(
             switchMap((filterData: any) => {
@@ -985,16 +1060,49 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
                     const filtered = Array.isArray(opts)
                         ? opts.filter((opt: any) => opt.availableForEcommerce !== 0)
                         : [];
+                    const field = this.parameters_data.find(f => f.fieldid === r.fieldId);
+                    if (!field) return;
+
                     if (filtered.length === 0) {
-                        const field = this.parameters_data.find(f => f.fieldid === r.fieldId);
-                        if (field) field.hidden = true;
-                        if (this.orderForm.contains(`field_${r.fieldId}`)) {
-                            this.orderForm.removeControl(`field_${r.fieldId}`);
-                        }
+                        field.hidden = true;
+                        delete this.option_data[r.fieldId];
                         return;
                     }
+
+                    field.hidden = false;
+                    this.ensureFieldControl(field);
                     this.option_data[r.fieldId] = filtered;
+
+                    const control = this.orderForm.get(`field_${field.fieldid}`);
+                    if (!control) return;
+
+                    let valueToSet: any;
+                    if (field.fieldtypeid === 3 && field.selection == 1) {
+                        valueToSet = field.optiondefault
+                            ? field.optiondefault.toString().split(',').filter((val: string) => val !== '').map(Number)
+                            : [];
+                    } else if (field.fieldtypeid === 20) {
+                        valueToSet = +params.color_id || '';
+                    } else if (field.fieldtypeid === 5 || field.fieldtypeid === 21) {
+                        valueToSet = +params.fabric_id || '';
+                    } else {
+                        valueToSet = (field.optiondefault !== undefined && field.optiondefault !== null && field.optiondefault !== '')
+                            ? Number(field.optiondefault)
+                            : '';
+                    }
+
+                    control.setValue(valueToSet, { emitEvent: false });
+                    if (valueToSet !== null && valueToSet !== '' && valueToSet !== undefined) {
+                        setTimeout(() => {
+                            this.applyFieldValue(params, field, valueToSet, true)
+                                .pipe(takeUntil(this.destroy$))
+                                .subscribe();
+                        }, 0);
+                    }
                 });
+                if (this.guidedIndex >= 0) {
+                    this.rebuildGuidedFields(true);
+                }
             })
         );
     }
@@ -1037,15 +1145,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
             this.addMessage('ai', 'Load a product first.');
             return;
         }
-        this.guidedFields = this.parameters_data.filter(f => {
-            if (f.hidden) return false;
-            const isWidthDrop = this.isWidthField(f) || this.isDropField(f);
-            if (!isWidthDrop && f.showfieldecomonjob !== undefined && f.showfieldecomonjob !== 1) return false;
-            const opts = this.option_data[f.fieldid] || f.optionsvalue;
-            if (Array.isArray(opts) && opts.length > 0) return true;
-            return [7, 8, 11, 31, 9, 10, 12, 32, 14, 6, 18, 29].includes(f.fieldtypeid);
-        });
-        this.guidedFields = this.reorderGuidedFields(this.guidedFields);
+        this.rebuildGuidedFields(false);
         this.guidedIndex = 0;
         this.askNextOption();
     }
@@ -1097,11 +1197,67 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         return '';
     }
 
+    private isFieldMandatory(field: any): boolean {
+        return Number(field?.mandatory) === 1;
+    }
+
+    private getPromptActions(field: any): any {
+        return {
+            allowSkip: !this.isFieldMandatory(field),
+            allowBack: this.findPreviousGuidedIndex(this.guidedIndex) >= 0
+        };
+    }
+
+    private findPreviousGuidedIndex(fromIndex: number): number {
+        for (let idx = fromIndex - 1; idx >= 0; idx -= 1) {
+            const field = this.guidedFields[idx];
+            if (field && !field.hidden) {
+                return idx;
+            }
+        }
+        return -1;
+    }
+
+    skipCurrentGuidedField() {
+        if (this.guidedIndex < 0 || this.guidedIndex >= this.guidedFields.length) {
+            this.addMessage('ai', 'There is nothing to skip right now.');
+            return;
+        }
+
+        const field = this.guidedFields[this.guidedIndex];
+        if (this.isFieldMandatory(field)) {
+            this.addMessage('ai', `${field.fieldname} is required, so it cannot be skipped.`);
+            return;
+        }
+
+        this.disableSuggestionsAt(this.currentPromptMessageIndex);
+        this.guidedIndex += 1;
+        this.askNextOption();
+    }
+
+    goBackGuidedField() {
+        if (this.guidedIndex < 0 || this.guidedIndex >= this.guidedFields.length) {
+            this.addMessage('ai', 'There is no active guided step to go back from.');
+            return;
+        }
+
+        const previousIndex = this.findPreviousGuidedIndex(this.guidedIndex);
+        if (previousIndex < 0) {
+            this.addMessage('ai', 'You are already at the first step.');
+            return;
+        }
+
+        this.disableSuggestionsAt(this.currentPromptMessageIndex);
+        this.guidedIndex = previousIndex;
+        this.askNextOption();
+    }
+
     askNextOption() {
         if (this.guidedIndex < 0 || this.guidedIndex >= this.guidedFields.length) {
-            const jsondata = this.orderitemdata(false);
-            this.addMessage('ai', `All options reviewed. JSON:\n${JSON.stringify(jsondata, null, 2)}`);
             this.guidedIndex = -1;
+            this.currentPromptMessageIndex = null;
+            this.addMessage('system', 'All options reviewed. Getting the price...');
+            this.calculatePrice();
             return;
         }
 
@@ -1117,12 +1273,14 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         if (isNumeric && opts.length === 0) {
             const label = field.fieldname || (field.fieldtypeid === this.widthField?.fieldtypeid ? 'Width' : 'Drop');
             const hint = this.getMinMaxHint(field);
-            this.addMessage('ai', `Enter ${label} (number)${hint}.`);
+            const idx = this.addMessage('ai', `Enter ${label} (number)${hint}.`, this.getPromptActions(field));
+            this.currentPromptMessageIndex = idx;
             return;
         }
         if (isText && opts.length === 0) {
             const label = field.fieldname || 'value';
-            this.addMessage('ai', `Enter ${label}.`);
+            const idx = this.addMessage('ai', `Enter ${label}.`, this.getPromptActions(field));
+            this.currentPromptMessageIndex = idx;
             return;
         }
         const top = opts.slice(0, 8);
@@ -1140,7 +1298,11 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
             value: o.optionname
         }));
         const allowModal = opts.length > top.length;
-        const idx = this.addMessage('ai', msg, { suggestions, showAll: allowModal });
+        const idx = this.addMessage('ai', msg, {
+            suggestions,
+            showAll: allowModal,
+            ...this.getPromptActions(field)
+        });
         this.currentPromptMessageIndex = idx;
     }
 
@@ -1173,6 +1335,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
                     } else {
                         this.updateFieldValues(field, val, 'guidedNumber');
                     }
+                    this.disableSuggestionsAt(this.currentPromptMessageIndex);
                     this.advanceGuided(field);
                     return;
                 }
@@ -1191,6 +1354,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
                     }
                 }
                 this.updateFieldValues(field, trimmed, 'guidedText');
+                this.disableSuggestionsAt(this.currentPromptMessageIndex);
                 this.advanceGuided(field);
                 return;
             }
@@ -1206,6 +1370,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
                 this.handleOptionSelection(field, match.optionid, match)
                     .pipe(takeUntil(this.destroy$))
                     .subscribe(() => {
+                        this.disableSuggestionsAt(this.currentPromptMessageIndex);
                         this.advanceGuided(field);
                     });
                 return;
@@ -1255,7 +1420,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         if (!control) return of(void 0);
         control.setValue(val);
         this.addMessage('system', `Set ${field.fieldname} to ${optionObj.optionname}`);
-        return this.applyFieldValue(this.routeParams, field, val, false, optionObj);
+        return this.applyFieldValue(this.getCurrentRouteParams(), field, val, false, optionObj);
     }
 
     private refreshTopLevelOptions(params: any): Observable<any> {
@@ -1295,16 +1460,21 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
                     const filtered = Array.isArray(options)
                         ? options.filter((opt: any) => opt.availableForEcommerce !== 0)
                         : [];
+                    const field = this.parameters_data.find(f => f.fieldid === r.fieldId);
+                    if (!field) return;
+
                     if (filtered.length === 0) {
-                        const field = this.parameters_data.find(f => f.fieldid === r.fieldId);
-                        if (field) field.hidden = true;
-                        if (this.orderForm.contains(`field_${r.fieldId}`)) {
-                            this.orderForm.removeControl(`field_${r.fieldId}`);
-                        }
+                        field.hidden = true;
+                        delete this.option_data[r.fieldId];
                         return;
                     }
+                    field.hidden = false;
+                    this.ensureFieldControl(field);
                     this.option_data[r.fieldId] = filtered;
                 });
+                if (this.guidedIndex >= 0) {
+                    this.rebuildGuidedFields(true);
+                }
             }),
             catchError(err => {
                 console.error('refreshTopLevelOptions failed', err);
@@ -1314,12 +1484,9 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
     }
 
     private removeSelectedOptionData(fields: any[]): void {
-        fields.forEach(field => {
-            // In full logic, we would remove specific options.
-            // Here, updateFieldValues handles simple replacement.
-            // But for safety against stale sub-options (which clearExistingSubfields handles),
-            // we don't strictly *need* complex logic for the parent field itself if it's 1-to-1.
-        });
+        const fieldIds = new Set(fields.map(field => Number(field?.fieldid)).filter((fieldId: number) => Number.isFinite(fieldId)));
+        if (!fieldIds.size) return;
+        this.selected_option_data = this.selected_option_data.filter(option => !fieldIds.has(Number(option.fieldid)));
     }
 
     private clearExistingSubfields(parentFieldId: number, parentPath?: string): void {
@@ -1350,10 +1517,41 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
                 !fieldsToRemove.some(r => r.fieldid === f.fieldid && r.allparentFieldId === f.allparentFieldId)
             );
         }
+        this.cleanNestedStructure(parentFieldId, fieldsToRemove, !parentPath);
         fieldsToRemove.forEach(f => {
-            this.orderForm.removeControl(`field_${f.fieldid}`);
+            if (this.orderForm.contains(`field_${f.fieldid}`)) {
+                this.orderForm.removeControl(`field_${f.fieldid}`);
+            }
             delete this.option_data[f.fieldid];
         });
+    }
+
+    private cleanNestedStructure(parentFieldId: number, fieldsToRemove: any[], isMainField: boolean): void {
+        const fieldsToRemoveSet = new Set(fieldsToRemove.map(f => Number(f.fieldid)));
+
+        if (isMainField) {
+            const mainField = this.parameters_data.find(f => f.fieldid === parentFieldId);
+            if (mainField?.subchild) {
+                mainField.subchild = mainField.subchild.filter((child: any) => !fieldsToRemoveSet.has(Number(child.fieldid)));
+            }
+            return;
+        }
+
+        const cleanSubchild = (field: any) => {
+            if (!field?.subchild) return;
+
+            field.subchild = field.subchild.filter((child: any) => !fieldsToRemoveSet.has(Number(child.fieldid)));
+            field.subchild.forEach(cleanSubchild);
+        };
+
+        this.parameters_data.forEach(cleanSubchild);
+    }
+
+    private cleanSubchild(fields: any[]): any[] {
+        return (fields || []).map(field => ({
+            ...field,
+            subchild: field?.subchild?.length ? this.cleanSubchild(field.subchild) : []
+        }));
     }
 
     processSelectedOption(params: any, parentField: any, option: any): Observable<any> {
@@ -1368,7 +1566,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
             parentField.fieldtypeid,
             option.fieldoptionlinkid,
             option.optionid,
-            parentField.masterparentfieldid || parentField.fieldid,
+            parentField.masterparentfieldid,
             this.supplier_id,
             this.recipeid
         ).pipe(
@@ -1381,7 +1579,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
                 }
 
                 const relevant = sublist.filter((subfield: any) =>
-                    [3, 5, 20, 21, 18, 6, 4].includes(subfield.fieldtypeid)
+                    [3, 5, 20, 21, 18, 6].includes(subfield.fieldtypeid)
                 );
                 if (relevant.length === 0) {
                     this.addMessage('system', `No subfields for ${parentField.fieldname} -> ${option.optionname}.`);
@@ -1458,8 +1656,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
             )
             : of(null);
 
-        const shouldLoadOptions = subfieldForState.field_has_sub_option || [3, 5, 20, 21].includes(subfieldForState.fieldtypeid);
-        const options$: Observable<any> = shouldLoadOptions
+        const options$: Observable<any> = subfieldForState.field_has_sub_option
             ? this.loadSubfieldOptions(params, subfieldForState)
             : of(null);
 
@@ -1575,6 +1772,11 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         this.parameters_data = this.parameters_data.filter(
             f => !(f.fieldid === fieldId && f.allparentFieldId === fieldPath)
         );
+        if (this.guidedFields.length) {
+            this.guidedFields = this.guidedFields.filter(
+                f => !(f.fieldid === fieldId && f.allparentFieldId === fieldPath)
+            );
+        }
 
         const controlName = `field_${fieldId}`;
         if (this.orderForm.contains(controlName)) {
@@ -1584,6 +1786,8 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         if (this.option_data[fieldId]) {
             delete this.option_data[fieldId];
         }
+
+        this.cleanNestedStructure(fieldId, [{ fieldid: fieldId }], !fieldPath || fieldPath === fieldId.toString());
     }
 
     private applyFieldValue(params: any, field: any, value: any, isInitial: boolean = false, selectedOption?: any): Observable<void> {
@@ -1687,12 +1891,9 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
                 );
             }
 
-        const shouldRefresh = [34, 13, 17].includes(field.fieldtypeid) || [5, 20, 21].includes(field.fieldtypeid);
-
         return preSublist$
             .pipe(
                 switchMap(() => this.processSelectedOption(params, field, resolvedOption)),
-                switchMap(() => shouldRefresh ? this.refreshTopLevelOptions({ ...params, product_id: this.product_id }) : of(null)),
                 tap(() => {
                     if (!shouldUpdatePriceGroup) {
                         this.updateFieldValues(field, resolvedOption, 'restOption');
@@ -1885,31 +2086,169 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         }
     }
 
+    private getMissingMandatoryFields(): string[] {
+        const fields = this.parameters_data.filter(field => {
+            if (!this.isFieldMandatory(field) || field?.hidden) return false;
+            const isWidthDrop = this.isWidthField(field) || this.isDropField(field);
+            if (!isWidthDrop && field.showfieldecomonjob !== undefined && Number(field.showfieldecomonjob) !== 1) {
+                return false;
+            }
+            if ([13, 14, 17, 34].includes(Number(field.fieldtypeid))) {
+                return false;
+            }
+            return true;
+        });
+
+        const missing = fields.filter(field => {
+            const control = this.orderForm.get(`field_${field.fieldid}`);
+            if (!control) return true;
+            if (control.invalid) return true;
+            const value = control.value;
+            if (Array.isArray(value)) return value.length === 0;
+            if (typeof value === 'string') return value.trim() === '';
+            return value === null || value === undefined || value === '';
+        });
+
+        return [...new Set(missing.map(field => field.fieldname || 'Required field'))];
+    }
+
+    private applyRuleResults(rulesResponse: any): void {
+        const results = rulesResponse?.ruleresults;
+        if (!Array.isArray(results) || results.length === 0) {
+            return;
+        }
+
+        results.forEach((ruleObj: any) => {
+            const fieldid = Number(Object.keys(ruleObj || {})[0]);
+            const ruleArray = ruleObj?.[fieldid];
+            if (!Array.isArray(ruleArray)) return;
+
+            ruleArray.forEach((rule: any) => {
+                const { optionid, optionvalue } = rule || {};
+                const control = this.orderForm.get(`field_${fieldid}`);
+                const field = this.parameters_data.find(f => Number(f.fieldid) === fieldid);
+
+                if (!control || !field) return;
+
+                if (optionid && optionvalue && this.option_data[field.fieldid]) {
+                    const numericOptionId = Number(optionid);
+                    const options = this.option_data[field.fieldid] || field.optionsvalue || [];
+                    const selectedOption = options.find((opt: any) => Number(opt.optionid) === numericOptionId);
+
+                    if (selectedOption) {
+                        control.setValue(numericOptionId, { emitEvent: false });
+                        this.updateFieldValues(field, selectedOption, 'rules update select');
+                    }
+                } else if (optionvalue && optionid !== 0) {
+                    control.setValue(optionid, { emitEvent: false });
+                    this.updateFieldValues(field, optionvalue, 'rules update text');
+                }
+            });
+        });
+    }
+
+    private humanizePriceKey(key: string): string {
+        return key
+            .replace(/_/g, ' ')
+            .replace(/([a-z])([A-Z])/g, '$1 $2')
+            .replace(/\b\w/g, char => char.toUpperCase());
+    }
+
+    private isPrimitivePriceValue(value: any): boolean {
+        return ['string', 'number', 'boolean'].includes(typeof value);
+    }
+
+    private isNumericLike(value: any): boolean {
+        if (typeof value === 'number') return Number.isFinite(value);
+        if (typeof value !== 'string') return false;
+        const trimmed = value.trim();
+        return trimmed !== '' && !Number.isNaN(Number(trimmed));
+    }
+
+    private formatPriceMetricValue(key: string, value: any): string {
+        if (value === null || value === undefined || value === '') {
+            return 'N/A';
+        }
+
+        const normalizedKey = key.toLowerCase();
+        if (normalizedKey.includes('percent') || normalizedKey.includes('percentage')) {
+            return `${value}%`;
+        }
+
+        if (typeof value === 'boolean') {
+            return value ? 'Yes' : 'No';
+        }
+
+        if (this.isNumericLike(value) && !normalizedKey.includes('qty') && !normalizedKey.includes('quantity')) {
+            return `${this.currencySymbol}${Number(value).toFixed(2)}`;
+        }
+
+        return `${value}`;
+    }
+
+    private buildPriceBreakdown(fullPriceObject: any): string {
+        if (!fullPriceObject || typeof fullPriceObject !== 'object') {
+            return '';
+        }
+
+        const selectedKeys = ['grossprice', 'netprice', 'vatprice'];
+        const selectedEntries = selectedKeys
+            .map(key => [key, fullPriceObject[key]] as const)
+            .filter(([, value]) => value !== null && value !== undefined && value !== '');
+
+        if (!selectedEntries.length) {
+            return '';
+        }
+
+        const lines = selectedEntries.map(([key, value]) =>
+            `- ${this.humanizePriceKey(key)}: ${this.formatPriceMetricValue(key, value)}`
+        );
+
+        return lines.join('\n');
+    }
+
     calculatePrice() {
-        this.addMessage('system', 'Calculating Price...');
+        if (!this.product_id) {
+            this.addMessage('ai', 'Load a product first before asking for a price.');
+            return;
+        }
 
-        this.apiService.getVat(this.routeParams).pipe(
+        const missingFields = this.getMissingMandatoryFields();
+        if (missingFields.length > 0) {
+            this.addMessage('ai', `Please complete the required fields first: ${missingFields.join(', ')}.`);
+            return;
+        }
+
+        const pricingParams = this.getCurrentRouteParams();
+        const width = Number(this.orderForm.get('width')?.value) || Number(this.orderForm.get(`field_${this.widthField?.fieldid}`)?.value) || 0;
+        const drop = Number(this.orderForm.get('drop')?.value) || Number(this.orderForm.get(`field_${this.dropField?.fieldid}`)?.value) || 0;
+        const pricingFabricId = this.productCategory === 2 ? '' : this.fabricid;
+        const pricingColorId = this.productCategory === 2 ? '' : this.colorid;
+
+        this.isLoading = true;
+        this.addMessage('system', 'Calculating price...');
+
+        this.apiService.getVat(pricingParams).pipe(
             switchMap(vatRes => {
-                this.vatpercentage = vatRes?.data || 0;
-                const width = this.orderForm.get(`field_${this.widthField?.fieldid}`)?.value || 1000;
-                const drop = this.orderForm.get(`field_${this.dropField?.fieldid}`)?.value || 1000;
+                const vatPercentage = vatRes?.data || 0;
 
+                this.vatpercentage = vatPercentage;
                 this.rulesorderitem = this.orderitemdata(true);
 
                 const fetchPrice = (rulesRes?: any, formulaRes?: any) => {
                     return this.apiService.getPrice(
-                        this.routeParams,
+                        pricingParams,
                         width,
                         drop,
                         this.unittype,
                         this.supplier_id,
-                        this.widthField?.fieldtypeid || 0,
-                        this.dropField?.fieldtypeid || 0,
+                        this.widthField?.fieldtypeid ?? '',
+                        this.dropField?.fieldtypeid ?? '',
                         this.pricegroup,
-                        this.vatpercentage,
+                        vatPercentage,
                         this.selected_option_data,
-                        this.fabricid,
-                        this.colorid,
+                        pricingFabricId,
+                        pricingColorId,
                         this.netpricecomesfrom,
                         this.costpricecomesfrom,
                         formulaRes?.productionmaterialcostprice,
@@ -1921,78 +2260,96 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
 
                 if (this.rulescount > 0) {
                     return this.apiService.calculateRules(
-                        this.routeParams,
+                        pricingParams,
                         width,
                         drop,
                         this.unittype,
                         this.supplier_id,
-                        this.widthField?.fieldtypeid || 0,
-                        this.dropField?.fieldtypeid || 0,
+                        this.widthField?.fieldtypeid ?? '',
+                        this.dropField?.fieldtypeid ?? '',
                         this.pricegroup,
-                        this.vatpercentage,
+                        vatPercentage,
                         this.selected_option_data,
-                        this.fabricid,
-                        this.colorid,
+                        pricingFabricId,
+                        pricingColorId,
                         this.rulesorderitem,
                         0,
                         this.fabricFieldType,
                         this.recipeid
                     ).pipe(
-                        switchMap((rulesRes: any) => {
+                        tap((rulesResponse: any) => this.applyRuleResults(rulesResponse)),
+                        switchMap((rulesResponse: any) => {
                             if (this.formulacount > 0) {
                                 return this.apiService.calculateRules(
-                                    this.routeParams,
+                                    pricingParams,
                                     width,
                                     drop,
                                     this.unittype,
                                     this.supplier_id,
-                                    this.widthField?.fieldtypeid || 0,
-                                    this.dropField?.fieldtypeid || 0,
+                                    this.widthField?.fieldtypeid ?? '',
+                                    this.dropField?.fieldtypeid ?? '',
                                     this.pricegroup,
-                                    this.vatpercentage,
+                                    vatPercentage,
                                     this.selected_option_data,
-                                    this.fabricid,
-                                    this.colorid,
+                                    pricingFabricId,
+                                    pricingColorId,
                                     this.rulesorderitem,
                                     1,
                                     this.fabricFieldType,
                                     this.recipeid
-                                ).pipe(switchMap(formulaRes => fetchPrice(rulesRes, formulaRes)));
+                                ).pipe(
+                                    switchMap((formulaResponse: any) => fetchPrice(rulesResponse, formulaResponse))
+                                );
                             }
-                            return fetchPrice(rulesRes);
+
+                            return fetchPrice(rulesResponse);
                         })
                     );
                 }
 
                 if (this.formulacount > 0) {
                     return this.apiService.calculateRules(
-                        this.routeParams,
+                        pricingParams,
                         width,
                         drop,
                         this.unittype,
                         this.supplier_id,
-                        this.widthField?.fieldtypeid || 0,
-                        this.dropField?.fieldtypeid || 0,
+                        this.widthField?.fieldtypeid ?? '',
+                        this.dropField?.fieldtypeid ?? '',
                         this.pricegroup,
-                        this.vatpercentage,
+                        vatPercentage,
                         this.selected_option_data,
-                        this.fabricid,
-                        this.colorid,
+                        pricingFabricId,
+                        pricingColorId,
                         this.rulesorderitem,
                         1,
                         this.fabricFieldType,
                         this.recipeid
-                    ).pipe(switchMap(formulaRes => fetchPrice(undefined, formulaRes)));
+                    ).pipe(
+                        switchMap((formulaResponse: any) => fetchPrice(undefined, formulaResponse))
+                    );
                 }
 
+                this.vatpercentage = vatPercentage;
                 return fetchPrice();
-            })
+            }),
+            catchError(error => {
+                console.error('Error calculating price in chat:', error);
+                return of(null);
+            }),
+            finalize(() => this.isLoading = false)
         ).subscribe(priceRes => {
-            if (priceRes?.fullpriceobject?.grossprice) {
-                this.grossPrice = priceRes.fullpriceobject.grossprice;
-                this.addMessage('ai', `The price is: ${this.currencySymbol}${this.grossPrice}`);
+            if (priceRes?.fullpriceobject?.grossprice !== undefined && priceRes?.fullpriceobject?.grossprice !== null) {
+                this.pricedata = priceRes.fullpriceobject;
+                this.grossPrice = `${Number(priceRes.fullpriceobject.grossprice).toFixed(2)}`;
+                const breakdown = this.buildPriceBreakdown(priceRes.fullpriceobject);
+                this.addMessage(
+                    'ai',
+                    breakdown || `The price is ${this.currencySymbol}${Number(priceRes.fullpriceobject.grossprice).toFixed(2)}.`
+                );
             } else {
-                this.addMessage('ai', 'Could not calculate price. Please check selections (Fabric, Color, etc).');
+                this.grossPrice = null;
+                this.addMessage('ai', 'Could not calculate the price with the current selections.');
             }
         });
     }
@@ -2055,7 +2412,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
             }
         }
 
-        this.apiService.getFractionData(this.routeParams, unitValue).pipe(
+        this.apiService.getFractionData(this.getCurrentRouteParams(), unitValue).pipe(
             takeUntil(this.destroy$),
             catchError(err => {
                 console.error('Error fetching fraction data:', err);
@@ -2084,7 +2441,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         this.min_drop = null;
         this.max_drop = null;
         const colorid = color ? String(this.colorid) : "";
-        this.apiService.getminandmax(this.routeParams, colorid, this.unittype, Number(this.pricegroup), this.fabricFieldType)
+        this.apiService.getminandmax(this.getCurrentRouteParams(), colorid, this.unittype, Number(this.pricegroup), this.fabricFieldType)
             .pipe(takeUntil(this.destroy$))
             .subscribe(minmaxdata => {
                 const data = minmaxdata?.data;
@@ -2158,6 +2515,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
                 i.quantity = t.optionquantity || null;
                 i.fractionValue = 0;
             }
+            i.subchild = this.cleanSubchild(i.subchild);
             return i;
         });
     }

@@ -19,8 +19,8 @@
                     <span class="sender-label">{{ msg.sender === 'ai' ? 'AI' : msg.sender === 'system' ? 'System' : 'You' }}</span>
                 </div>
                 <div class="message-text">{{ msg.text }}</div>
-                <div *ngIf="msg.sender === 'ai' && msg.data?.suggestions?.length" class="message-suggestions">
-                    <button type="button" *ngFor="let s of msg.data.suggestions"
+                <div *ngIf="msg.sender === 'ai' && (msg.data?.suggestions?.length || msg.data?.allowSkip || msg.data?.allowBack)" class="message-suggestions">
+                    <button type="button" *ngFor="let s of msg.data?.suggestions || []"
                         [disabled]="msg.data?.disabled || modalOpen"
                         (click)="selectSuggestion(s.value)">
                         {{ s.label }}
@@ -29,6 +29,16 @@
                         [disabled]="modalOpen || msg.data?.disabled"
                         (click)="openOptionModal(guidedFields[guidedIndex], option_data[guidedFields[guidedIndex]?.fieldid] || guidedFields[guidedIndex]?.optionsvalue || [])">
                         Show all
+                    </button>
+                    <button *ngIf="msg.data?.allowSkip" type="button" class="utility"
+                        [disabled]="msg.data?.disabled || modalOpen"
+                        (click)="skipCurrentGuidedField()">
+                        Skip
+                    </button>
+                    <button *ngIf="msg.data?.allowBack" type="button" class="utility"
+                        [disabled]="msg.data?.disabled || modalOpen"
+                        (click)="goBackGuidedField()">
+                        Back
                     </button>
                 </div>
             </div>
