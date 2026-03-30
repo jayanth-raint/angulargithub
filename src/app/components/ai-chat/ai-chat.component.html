@@ -17,6 +17,7 @@
         </div>
 
         <div class="chat-body">
+            <div class="chat-main">
             <div class="chat-messages" #messagesContainer>
                 <div *ngFor="let msg of messages" class="message" [ngClass]="msg.sender">
                     <div class="message-meta">
@@ -78,6 +79,52 @@
                     <div class="input-help">Examples: roller blinds, details wooden venetian, select red, 1000x1200, price</div>
                 </div>
             </div>
+            </div><!-- end .chat-main -->
+
+            <aside class="summary-panel">
+                <div class="summary-heading">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M9 21V9"/></svg>
+                    Configuration
+                </div>
+
+                <div class="summary-empty" *ngIf="!product_id">
+                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><path d="M12 8v4m0 4h.01"/></svg>
+                    <span>No product selected.<br>Search for a product to begin.</span>
+                </div>
+
+                <div *ngIf="product_id && configSummary.length === 0" class="summary-empty">
+                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+                    <span>No options selected yet.<br>Follow the guided prompts.</span>
+                </div>
+
+                <div *ngIf="configSummary.length > 0" class="config-list">
+                    <div *ngFor="let item of configSummary" class="config-item">
+                        <span class="config-label">{{ item.label }}</span>
+                        <span class="config-value">{{ item.value }}</span>
+                    </div>
+                </div>
+
+                <ng-container *ngIf="pricedata">
+                    <div class="price-section-heading">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/></svg>
+                        Pricing
+                    </div>
+                    <div class="price-cards">
+                        <div class="price-card">
+                            <span class="price-card-label">NET</span>
+                            <span class="price-card-value">{{ currencySymbol }}{{ formatPrice(pricedata.netprice) }}</span>
+                        </div>
+                        <div class="price-card">
+                            <span class="price-card-label">VAT</span>
+                            <span class="price-card-value">{{ currencySymbol }}{{ formatPrice(pricedata.vatprice) }}</span>
+                        </div>
+                        <div class="price-card price-card--gross">
+                            <span class="price-card-label">GROSS</span>
+                            <span class="price-card-value">{{ currencySymbol }}{{ formatPrice(pricedata.grossprice) }}</span>
+                        </div>
+                    </div>
+                </ng-container>
+            </aside>
         </div>
     </div>
 </div>

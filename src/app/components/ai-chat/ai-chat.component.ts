@@ -86,6 +86,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
     min_drop: number | null = null;
     max_drop: number | null = null;
     private minMaxRequestVersion = 0;
+    private userConfiguredFields = new Set<number>();
     routeParams: any = {};
     MAX_NESTING_LEVEL = 8;
 
@@ -171,6 +172,39 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         const q = this.modalSearch.toLowerCase().trim();
         if (!q) return this.modalOptions;
         return this.modalOptions.filter(o => (o.optionname || '').toLowerCase().includes(q));
+    }
+
+    get configSummary(): Array<{ label: string; value: string }> {
+        return this.parameters_data
+            .filter(f => f.fieldname && f.fieldtypeid !== 17 && this.userConfiguredFields.has(Number(f.fieldid)))
+            .map(f => {
+                // valuename is set by updateFieldValues when an option is selected
+                if (f.valuename) {
+                    return { label: f.fieldname as string, value: f.valuename };
+                }
+
+                const controlVal = this.orderForm.get(`field_${f.fieldid}`)?.value;
+                if (controlVal === '' || controlVal === null || controlVal === undefined) {
+                    return { label: f.fieldname as string, value: '' };
+                }
+
+                // Look up option name from option_data by matching the stored option id
+                const options = this.option_data[f.fieldid];
+                if (options && options.length > 0) {
+                    const matched = options.find((o: any) => String(o.optionid) === String(controlVal));
+                    if (matched?.optionname) {
+                        return { label: f.fieldname as string, value: matched.optionname };
+                    }
+                }
+
+                return { label: f.fieldname as string, value: String(controlVal) };
+            })
+            .filter(item => item.value !== '');
+    }
+
+    formatPrice(val: any): string {
+        const n = Number(val);
+        return isNaN(n) ? '—' : n.toFixed(2);
     }
 
     selectModalOption(option: any) {
@@ -315,12 +349,16 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
                     if (widthControl) {
                         widthControl.setValue(w, { emitEvent: false });
                         widthControl.updateValueAndValidity({ emitEvent: false });
+                        widthControl.markAsDirty();
+                        this.userConfiguredFields.add(Number(this.widthField.fieldid));
                     }
 
                     const dropControl = this.orderForm.get(`field_${this.dropField.fieldid}`);
                     if (dropControl) {
                         dropControl.setValue(d, { emitEvent: false });
                         dropControl.updateValueAndValidity({ emitEvent: false });
+                        dropControl.markAsDirty();
+                        this.userConfiguredFields.add(Number(this.dropField.fieldid));
                     }
 
                     this.handleWidthChange(w);
@@ -867,6 +905,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         this.parameters_data = [];
         this.option_data = {};
         this.selected_option_data = [];
+        this.userConfiguredFields.clear();
         this.guidedFields = [];
         this.guidedIndex = -1;
         this.currentPromptMessageIndex = null;
@@ -1454,7 +1493,9 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
                             this.addMessage('ai', `That number is out of range. Please enter a valid value${hint}.`);
                             return;
                         }
+                        control.markAsDirty();
                     }
+                    this.userConfiguredFields.add(Number(field.fieldid));
                     if (this.widthField && field.fieldid === this.widthField.fieldid) {
                         this.handleWidthChange(val);
                     } else if (this.dropField && field.fieldid === this.dropField.fieldid) {
@@ -1479,7 +1520,9 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
                         this.addMessage('ai', 'Please enter a valid value.');
                         return;
                     }
+                    control.markAsDirty();
                 }
+                this.userConfiguredFields.add(Number(field.fieldid));
                 this.updateFieldValues(field, trimmed, 'guidedText');
                 this.disableSuggestionsAt(this.currentPromptMessageIndex);
                 this.advanceGuided(field);
@@ -1490,7 +1533,10 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
                 const idx = Number(trimmed) - 1;
                 match = opts[idx];
             } else {
-                match = opts.find((o: any) => o.optionname.toLowerCase().includes(trimmed.toLowerCase()));
+                const lower = trimmed.toLowerCase();
+                match = opts.find((o: any) => o.optionname.toLowerCase() === lower)
+                    ?? opts.find((o: any) => o.optionname.toLowerCase().startsWith(lower))
+                    ?? opts.find((o: any) => o.optionname.toLowerCase().includes(lower));
             }
 
             if (match) {
@@ -1510,7 +1556,10 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
 
         for (const fieldId in this.option_data) {
             const opts = this.option_data[fieldId];
-            const match = opts.find(o => o.optionname.toLowerCase().includes(search.toLowerCase()));
+            const lower = search.toLowerCase();
+            const match = opts.find((o: any) => o.optionname.toLowerCase() === lower)
+                ?? opts.find((o: any) => o.optionname.toLowerCase().startsWith(lower))
+                ?? opts.find((o: any) => o.optionname.toLowerCase().includes(lower));
 
             if (match) {
                 const field = this.parameters_data.find(f => f.fieldid == fieldId);
@@ -1546,6 +1595,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         const control = this.orderForm.get(`field_${field.fieldid}`);
         if (!control) return of(void 0);
         control.setValue(val);
+        this.userConfiguredFields.add(Number(field.fieldid));
         this.addMessage('system', `Set ${field.fieldname} to ${optionObj.optionname}`);
         return this.applyFieldValue(this.getCurrentRouteParams(), field, val, false, optionObj);
     }

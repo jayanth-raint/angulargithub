@@ -155,9 +155,15 @@
 .chat-body {
   min-height: 0;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) 280px;
   background:
     linear-gradient(180deg, rgba(255, 250, 244, 0.54) 0%, rgba(255, 253, 248, 0.88) 100%);
+}
+
+.chat-main {
+  min-height: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
 }
 
 .chat-messages {
@@ -576,6 +582,142 @@
   box-shadow: 0 14px 24px rgba(22, 32, 40, 0.08);
 }
 
+/* ── Summary Panel ─────────────────────────────── */
+
+.summary-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  overflow-y: auto;
+  border-left: 1px solid var(--line);
+  background: rgba(255, 253, 248, 0.72);
+  padding: 14px 12px 16px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(22, 32, 40, 0.14) transparent;
+}
+
+.summary-heading,
+.price-section-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 0 2px 8px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 10px;
+}
+
+.price-section-heading {
+  margin-top: 16px;
+}
+
+.summary-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 28px 8px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.76rem;
+  line-height: 1.45;
+  opacity: 0.72;
+}
+
+.summary-empty svg {
+  opacity: 0.48;
+  flex-shrink: 0;
+}
+
+/* Config list */
+
+.config-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.config-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 6px;
+  border-radius: 8px;
+  font-size: 0.76rem;
+  transition: background 0.15s ease;
+}
+
+.config-item:hover {
+  background: rgba(22, 32, 40, 0.04);
+}
+
+.config-label {
+  color: var(--muted);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.config-value {
+  color: var(--text);
+  font-weight: 600;
+  text-align: right;
+  flex: 0 0 auto;
+  max-width: 55%;
+  word-break: break-word;
+}
+
+/* Price cards */
+
+.price-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.price-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(22, 32, 40, 0.04);
+  border: 1px solid var(--line);
+}
+
+.price-card--gross {
+  background: rgba(23, 56, 66, 0.06);
+  border-color: rgba(23, 56, 66, 0.14);
+}
+
+.price-card-label {
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.price-card-value {
+  font-size: 1.12rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  line-height: 1.1;
+}
+
+.price-card--gross .price-card-value {
+  color: var(--hero);
+}
+
 @keyframes bounce {
   0%,
   100% {
@@ -612,6 +754,20 @@
 
   .session-panel {
     min-width: 0;
+  }
+
+  .chat-body {
+    grid-template-columns: minmax(0, 1fr) 240px;
+  }
+}
+
+@media (max-width: 760px) {
+  .chat-body {
+    grid-template-columns: 1fr;
+  }
+
+  .summary-panel {
+    display: none;
   }
 }
 
