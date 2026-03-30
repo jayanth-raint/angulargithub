@@ -45,20 +45,20 @@
 
         <div class="chat-suggestions">
             <button type="button" (click)="sendQuick('list products')">List products</button>
-            <button type="button" (click)="sendQuick('details 10')">Product details</button>
+            <button type="button" (click)="sendQuick('details roller blinds')">Product details</button>
             <button type="button" (click)="sendQuick('ask pricegroup')">Ask about product</button>
             <button type="button" (click)="sendQuick('roller blinds')">Try "roller blinds"</button>
-            <button type="button" (click)="sendQuick('load 1435')">Load by ID</button>
+            <button type="button" (click)="sendQuick('load wooden venetian')">Load by name</button>
             <button type="button" (click)="sendQuick('price')">Get price</button>
         </div>
 
         <div class="chat-input">
             <div class="input-wrap">
                 <input [(ngModel)]="userInput" (keyup.enter)="sendMessage()" type="text"
-                    placeholder="Type a command like 'load 1435', 'price', or 'select Red'..." />
+                    placeholder="Type a product name, 'price', or 'select red'..." />
                 <button (click)="sendMessage()" [disabled]="!userInput.trim()">Send</button>
             </div>
-            <div class="input-help">Examples: load 1435, select red, 1000x1200, price</div>
+            <div class="input-help">Examples: roller blinds, details wooden venetian, select red, 1000x1200, price</div>
         </div>
     </div>
 </div>
@@ -70,7 +70,7 @@
                 <h4>{{ modalField?.fieldname || 'Options' }}</h4>
                 <p>Select an option</p>
             </div>
-            <button type="button" class="icon-btn" (click)="closeOptionModal()">✕</button>
+            <button type="button" class="icon-btn" (click)="closeOptionModal()">&times;</button>
         </div>
         <div class="modal-search">
             <input [(ngModel)]="modalSearch" type="text" placeholder="Search options..." />
@@ -82,3 +82,4 @@
         </div>
     </div>
 </div>
+
