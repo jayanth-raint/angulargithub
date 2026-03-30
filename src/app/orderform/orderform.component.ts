@@ -3015,6 +3015,29 @@ public onToggleLoopAnimate(): void {
     // Only update toggle visibility; do not auto-change mode
     this.updateShowDimensionsToggle();
   }
+  private syncDimensionTotalsFromField(field: ProductField): void {
+    const control = this.orderForm.get(`field_${field.fieldid}`);
+    if (!control) {
+      return;
+    }
+
+    if ([7, 8, 11, 31].includes(field.fieldtypeid)) {
+      const fractionValue = this.showFractions
+        ? Number(this.orderForm.get('widthfraction')?.value) || 0
+        : 0;
+      this.width = (Number(control.value) || 0) + fractionValue;
+    } else if ([9, 10, 12, 32].includes(field.fieldtypeid)) {
+      const fractionValue = this.showFractions
+        ? Number(this.orderForm.get('dropfraction')?.value) || 0
+        : 0;
+      this.drop = (Number(control.value) || 0) + fractionValue;
+    } else {
+      return;
+    }
+
+    this.threeService.setDimensions(this.width, this.drop);
+    this.updateShowDimensionsToggle();
+  }
   getUnitLabel(): string {
     const selected = this.unitOption?.find(
       (o: { optionid: number; optionname: string }) => o.optionid === this.unittype
@@ -3336,14 +3359,18 @@ public onToggleLoopAnimate(): void {
                       if (selectedOption) {
                         control.setValue(numericOptionId, { emitEvent: false });
                         this.updateFieldValues(field, selectedOption, 'rules update select');
+                        this.syncDimensionTotalsFromField(field);
                       }
                     } else if (optionvalue && optionid !== 0) {
                       control.setValue(optionid, { emitEvent: false });
                       this.updateFieldValues(field, optionvalue, 'rules update text');
+                      this.syncDimensionTotalsFromField(field);
                     }
-                    this.updateAccordionData();
                   });
                 });
+                this.rulesorderitem = this.orderitemdata(true);
+                this.previousFormValue = { ...this.orderForm.getRawValue() };
+                this.updateAccordionData();
               }
 
               if (this.formulacount > 0) {
