@@ -3,66 +3,81 @@
         <div class="chat-header">
             <div class="title">
                 <span class="status-dot" aria-hidden="true"></span>
-                <div>
+                <div class="header-copy">
+                    <span class="eyebrow">BlindMatrix Visualizer</span>
                     <h3>AI Pricing Assistant</h3>
-                    <p>Search products, set options, get prices fast</p>
+                    <p>Search products, configure options, and generate pricing from one guided workspace.</p>
                 </div>
+            </div>
+            <div class="session-panel">
+                <span class="session-label">Current session</span>
+                <strong>{{ selectedProductName || 'No product selected' }}</strong>
+                <span>{{ grossPrice ? ('Latest quote ' + currencySymbol + grossPrice) : 'Load a product to start a guided quote.' }}</span>
             </div>
         </div>
 
-        <div class="chat-messages" #messagesContainer>
-            <div *ngFor="let msg of messages" class="message" [ngClass]="msg.sender">
-                <div class="message-meta">
-                    <span class="sender-label">{{ msg.sender === 'ai' ? 'AI' : msg.sender === 'system' ? 'System' : 'You' }}</span>
+        <div class="chat-body">
+            <div class="chat-messages" #messagesContainer>
+                <div *ngFor="let msg of messages" class="message" [ngClass]="msg.sender">
+                    <div class="message-meta">
+                        <span class="sender-label">{{ msg.sender === 'ai' ? 'AI' : msg.sender === 'system' ? 'System' : 'You' }}</span>
+                    </div>
+                    <div class="message-text">{{ msg.text }}</div>
+                    <div *ngIf="msg.sender === 'ai' && (msg.data?.suggestions?.length || msg.data?.allowSkip || msg.data?.allowBack)" class="message-suggestions">
+                        <button type="button" *ngFor="let s of msg.data?.suggestions || []"
+                            [disabled]="msg.data?.disabled || modalOpen"
+                            (click)="selectSuggestion(s.value)">
+                            {{ s.label }}
+                        </button>
+                        <button *ngIf="msg.data?.showAll" type="button" class="show-all"
+                            [disabled]="modalOpen || msg.data?.disabled"
+                            (click)="openOptionModal(guidedFields[guidedIndex], option_data[guidedFields[guidedIndex]?.fieldid] || guidedFields[guidedIndex]?.optionsvalue || [])">
+                            Show all
+                        </button>
+                        <button *ngIf="msg.data?.allowSkip" type="button" class="utility"
+                            [disabled]="msg.data?.disabled || modalOpen"
+                            (click)="skipCurrentGuidedField()">
+                            Skip
+                        </button>
+                        <button *ngIf="msg.data?.allowBack" type="button" class="utility"
+                            [disabled]="msg.data?.disabled || modalOpen"
+                            (click)="goBackGuidedField()">
+                            Back
+                        </button>
+                    </div>
                 </div>
-                <div class="message-text">{{ msg.text }}</div>
-                <div *ngIf="msg.sender === 'ai' && (msg.data?.suggestions?.length || msg.data?.allowSkip || msg.data?.allowBack)" class="message-suggestions">
-                    <button type="button" *ngFor="let s of msg.data?.suggestions || []"
-                        [disabled]="msg.data?.disabled || modalOpen"
-                        (click)="selectSuggestion(s.value)">
-                        {{ s.label }}
-                    </button>
-                    <button *ngIf="msg.data?.showAll" type="button" class="show-all"
-                        [disabled]="modalOpen || msg.data?.disabled"
-                        (click)="openOptionModal(guidedFields[guidedIndex], option_data[guidedFields[guidedIndex]?.fieldid] || guidedFields[guidedIndex]?.optionsvalue || [])">
-                        Show all
-                    </button>
-                    <button *ngIf="msg.data?.allowSkip" type="button" class="utility"
-                        [disabled]="msg.data?.disabled || modalOpen"
-                        (click)="skipCurrentGuidedField()">
-                        Skip
-                    </button>
-                    <button *ngIf="msg.data?.allowBack" type="button" class="utility"
-                        [disabled]="msg.data?.disabled || modalOpen"
-                        (click)="goBackGuidedField()">
-                        Back
-                    </button>
+
+                <div *ngIf="isLoading" class="loading-indicator">
+                    <div class="dots" aria-hidden="true">
+                        <span></span>
+                        <span></span>
+                        <span></span>
+                    </div>
+                    <span class="thinking">Thinking...</span>
                 </div>
             </div>
 
-            <div *ngIf="isLoading" class="loading-indicator">
-                <div class="dots" aria-hidden="true">
-                    <span></span>
-                    <span></span>
-                    <span></span>
+            <div class="chat-footer">
+                <div class="chat-suggestions">
+                    <span class="suggestions-label">Quick start</span>
+                    <button type="button" (click)="sendQuick('list products')">List products</button>
+                    <button type="button" (click)="sendQuick('details roller blinds')">Product details</button>
+                    <button type="button" (click)="sendQuick('roller blinds')">Try "roller blinds"</button>
                 </div>
-                <span class="thinking">Thinking...</span>
-            </div>
-        </div>
 
-        <div class="chat-suggestions">
-            <button type="button" (click)="sendQuick('list products')">List products</button>
-            <button type="button" (click)="sendQuick('details roller blinds')">Product details</button>
-            <button type="button" (click)="sendQuick('roller blinds')">Try "roller blinds"</button>
-        </div>
-
-        <div class="chat-input">
-            <div class="input-wrap">
-                <input [(ngModel)]="userInput" (keyup.enter)="sendMessage()" type="text"
-                    placeholder="Type a product name, 'price', or 'select red'..." />
-                <button (click)="sendMessage()" [disabled]="!userInput.trim()">Send</button>
+                <div class="chat-input">
+                    <div class="input-header">
+                        <div class="input-title">Message assistant</div>
+                        <div class="input-status">{{ isLoading ? 'Working...' : 'Ready' }}</div>
+                    </div>
+                    <div class="input-wrap">
+                        <input [(ngModel)]="userInput" (keyup.enter)="sendMessage()" type="text"
+                            placeholder="Type a product name, 'price', or 'select red'..." />
+                        <button (click)="sendMessage()" [disabled]="!userInput.trim()">Send</button>
+                    </div>
+                    <div class="input-help">Examples: roller blinds, details wooden venetian, select red, 1000x1200, price</div>
+                </div>
             </div>
-            <div class="input-help">Examples: roller blinds, details wooden venetian, select red, 1000x1200, price</div>
         </div>
     </div>
 </div>

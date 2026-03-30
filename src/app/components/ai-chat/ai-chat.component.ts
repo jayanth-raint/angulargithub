@@ -103,14 +103,15 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
     }
 
     ngOnInit(): void {
-        this.addMessage('system', 'Welcome to the AI Pricing Chat. Tell me the product name to get started, for example "roller blinds" or "details wooden venetian".');
-
         this.routeParams = {
             api_url: environment.apiUrl,
             api_key: environment.apiKey,
             api_name: environment.apiName,
             site: environment.site
         };
+
+        this.loadCurrencySymbol();
+        this.addMessage('system', 'Welcome to the AI Pricing Chat. Tell me the product name to get started, for example "roller blinds" or "details wooden venetian".');
     }
 
     ngOnDestroy() {
@@ -526,7 +527,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         if (minimumPrice === null || minimumPrice === undefined || minimumPrice === '') {
             return name;
         }
-        return `${name} - minimum price ${minimumPrice}`;
+        return `${name} - minimum price ${this.formatCurrencyValue(minimumPrice)}`;
     }
 
     private presentProductMatches(query: string, matches: ProductMatch[], action: 'load' | 'details'): void {
@@ -654,9 +655,9 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
                 this.lastProductDetails = product;
                 this.selectedProductName = this.getProductName(product) || productNameHint;
                 const productName = this.selectedProductName || 'Product';
-                const minPrice = product.minimum_price ?? 'N/A';
+                const minPrice = this.formatOptionalCurrencyValue(product.minimum_price);
                 const freeSample = String(product.pei_ecomFreeSample) === '1' ? 'Yes' : 'No';
-                const freeSamplePrice = product.pei_ecomsampleprice ?? 'N/A';
+                const freeSamplePrice = this.formatOptionalCurrencyValue(product.pei_ecomsampleprice);
                 const description = this.stripHtml(product.pi_productdescription || '');
                 this.addMessage('ai', `Details:\n- ${productName}\n- Minimum price: ${minPrice}\n- Free sample available: ${freeSample}\n- Free sample price: ${freeSamplePrice}\n- Description: ${description}`);
                 this.addMessage('ai', 'Ask me about this product using "ask ...".');
@@ -680,9 +681,9 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         const q = question.toLowerCase();
         const p = this.lastProductDetails;
         const productName = this.getProductName(p) || 'Product';
-        const minPrice = p.minimum_price ?? 'N/A';
+        const minPrice = this.formatOptionalCurrencyValue(p.minimum_price);
         const freeSample = String(p.pei_ecomFreeSample) === '1' ? 'Yes' : 'No';
-        const freeSamplePrice = p.pei_ecomsampleprice ?? 'N/A';
+        const freeSamplePrice = this.formatOptionalCurrencyValue(p.pei_ecomsampleprice);
         const description = this.stripHtml(p.pi_productdescription || '');
 
         if (q.includes('minimum') || q.includes('min price') || q.includes('price')) {
@@ -721,6 +722,55 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
 
     private stripHtml(value: string): string {
         return value.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+    }
+
+    private normalizeCurrencySymbol(symbol: string | null | undefined): string {
+        const value = `${symbol || ''}`.trim();
+        if (!value) {
+            return this.currencySymbol || '£';
+        }
+
+        return value.replace(/^Â/, '');
+    }
+
+    private extractCurrencySymbol(response: any): string {
+        return this.normalizeCurrencySymbol(
+            response?.currency_symbol ||
+            response?.currencysymbol ||
+            response?.currencySymbol ||
+            response?.online_currency_symbol ||
+            response?.homecurrencysymbol ||
+            ''
+        );
+    }
+
+    private loadCurrencySymbol(): void {
+        this.apiService.getCurrencyConversion(this.routeParams).pipe(
+            takeUntil(this.destroy$),
+            map((response: any) => this.extractCurrencySymbol(response)),
+            catchError((error) => {
+                console.error('Error getting currency symbol in chat:', error);
+                return of(this.normalizeCurrencySymbol(this.currencySymbol || '£'));
+            })
+        ).subscribe((symbol: string) => {
+            this.currencySymbol = this.normalizeCurrencySymbol(symbol || this.currencySymbol || '£');
+        });
+    }
+
+    private formatCurrencyValue(value: any): string {
+        if (!this.isNumericLike(value)) {
+            return `${value}`;
+        }
+
+        return `${this.normalizeCurrencySymbol(this.currencySymbol || '£')}${Number(value).toFixed(2)}`;
+    }
+
+    private formatOptionalCurrencyValue(value: any): string {
+        if (value === null || value === undefined || value === '') {
+            return 'N/A';
+        }
+
+        return this.formatCurrencyValue(value);
     }
 
     private findProductKeyMatch(query: string, product: any): { key: string; value: any } | null {
@@ -2264,7 +2314,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         }
 
         if (this.isNumericLike(value) && !normalizedKey.includes('qty') && !normalizedKey.includes('quantity')) {
-            return `${this.currencySymbol}${Number(value).toFixed(2)}`;
+            return this.formatCurrencyValue(value);
         }
 
         return `${value}`;
