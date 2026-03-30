@@ -1,6 +1,6 @@
 import { Component, OnInit, ChangeDetectorRef, Inject, OnDestroy, ViewChild, ElementRef, AfterViewInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
+import { AbstractControl, FormsModule, ReactiveFormsModule, FormBuilder, FormGroup, ValidationErrors, ValidatorFn, Validators } from '@angular/forms';
 import { ApiService } from '../../services/api.service';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
@@ -85,6 +85,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
     max_width: number | null = null;
     min_drop: number | null = null;
     max_drop: number | null = null;
+    private minMaxRequestVersion = 0;
     routeParams: any = {};
     MAX_NESTING_LEVEL = 8;
 
@@ -292,14 +293,35 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
                 const w = parseFloat(dims[0]);
                 const d = parseFloat(dims[1]);
                 if (!isNaN(w) && !isNaN(d)) {
-                    if (this.widthField) {
-                        const widthControl = this.orderForm.get(`field_${this.widthField.fieldid}`);
-                        if (widthControl) widthControl.setValue(w);
+                    if (!this.widthField || !this.dropField) {
+                        this.addMessage('ai', 'This product does not have configurable width and drop fields.');
+                        return;
                     }
-                    if (this.dropField) {
-                        const dropControl = this.orderForm.get(`field_${this.dropField.fieldid}`);
-                        if (dropControl) dropControl.setValue(d);
+
+                    const widthError = this.getDimensionValidationMessage(this.widthField, w);
+                    if (widthError) {
+                        this.addMessage('ai', widthError);
+                        return;
                     }
+
+                    const dropError = this.getDimensionValidationMessage(this.dropField, d);
+                    if (dropError) {
+                        this.addMessage('ai', dropError);
+                        return;
+                    }
+
+                    const widthControl = this.orderForm.get(`field_${this.widthField.fieldid}`);
+                    if (widthControl) {
+                        widthControl.setValue(w, { emitEvent: false });
+                        widthControl.updateValueAndValidity({ emitEvent: false });
+                    }
+
+                    const dropControl = this.orderForm.get(`field_${this.dropField.fieldid}`);
+                    if (dropControl) {
+                        dropControl.setValue(d, { emitEvent: false });
+                        dropControl.updateValueAndValidity({ emitEvent: false });
+                    }
+
                     this.handleWidthChange(w);
                     this.handleDropChange(d);
                     this.addMessage('system', `Updated dimensions: Width=${w}, Drop=${d}`);
@@ -779,10 +801,8 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
             tap((results: any) => {
                 if (results) {
                     this.processInitialResults(results);
-                    // Auto-select defaults
-                    this.applyDefaults();
                     this.addMessage('ai', `Product loaded${this.selectedProductName ? `: ${this.selectedProductName}` : ''}. Let's go one by one.`);
-                    this.startGuidedOptions();
+                    this.applyDefaults(() => this.startGuidedOptions());
                 }
             }),
             finalize(() => this.isLoading = false)
@@ -856,7 +876,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         this.unitField = this.parameters_data.find(f => f.fieldtypeid === 34);
     }
 
-    applyDefaults() {
+    applyDefaults(onReady?: () => void) {
         this.parameters_data.forEach(field => {
             const control = this.orderForm.get(`field_${field.fieldid}`);
             if (control && control.value !== '') {
@@ -900,7 +920,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         }
 
         if (this.unittype) {
-            this.handleUnitTypeChange(this.unittype);
+            this.handleUnitTypeChange(this.unittype, false);
         }
         // Default dimensions
         if (this.widthField) {
@@ -913,14 +933,14 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
             if (control) control.setValue(1000, { emitEvent: false });
             this.handleDropChange(1000);
         }
-        this.updateMinMaxValidators(!!this.colorid);
+        this.updateMinMaxValidators(!!this.colorid, onReady);
     }
 
     initializeFormControls() {
         this.parameters_data.forEach(field => {
             if (!field.level) field.level = 1;
             const validators = [];
-            if (field.mandatory == 1) validators.push(Validators.required);
+            if (this.hasMandatoryRequirement(field)) validators.push(Validators.required);
             if (field.fieldtypeid === 6 && field.numeric_setcondition == 1) {
                 if (field.numeric_minvalue !== null && field.numeric_minvalue !== undefined) {
                     validators.push(Validators.min(field.numeric_minvalue));
@@ -945,7 +965,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         if (this.orderForm.contains(controlName)) return;
 
         const validators = [];
-        if (field.mandatory == 1) validators.push(Validators.required);
+        if (this.hasMandatoryRequirement(field)) validators.push(Validators.required);
         if (field.fieldtypeid === 6 && field.numeric_setcondition == 1) {
             if (field.numeric_minvalue !== null && field.numeric_minvalue !== undefined) {
                 validators.push(Validators.min(field.numeric_minvalue));
@@ -1117,7 +1137,8 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
             const fraction = results.FractionList.result;
             this.unittypename = fraction.fractioname;
             this.unittype = fraction.unitypeid;
-            this.inchfraction_array = fraction.inchfraction || [];
+            this.showFractions = this.unittype === 4;
+            this.inchfraction_array = Array.isArray(fraction.inchfraction) ? fraction.inchfraction : [];
         }
     }
 
@@ -1182,28 +1203,76 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
     }
 
     private getMinMaxHint(field: any): string {
+        const unitLabel = this.getCurrentUnitLabel();
+        const formatValue = (value: number) => unitLabel ? `${value} ${unitLabel}` : `${value}`;
+
         if (this.isWidthField(field)) {
             const parts = [];
-            if (this.min_width != null) parts.push(`min ${this.min_width}`);
-            if (this.max_width != null) parts.push(`max ${this.max_width}`);
+            if (this.min_width != null) parts.push(`min ${formatValue(this.min_width)}`);
+            if (this.max_width != null) parts.push(`max ${formatValue(this.max_width)}`);
             return parts.length ? ` (${parts.join(', ')})` : '';
         }
         if (this.isDropField(field)) {
             const parts = [];
-            if (this.min_drop != null) parts.push(`min ${this.min_drop}`);
-            if (this.max_drop != null) parts.push(`max ${this.max_drop}`);
+            if (this.min_drop != null) parts.push(`min ${formatValue(this.min_drop)}`);
+            if (this.max_drop != null) parts.push(`max ${formatValue(this.max_drop)}`);
             return parts.length ? ` (${parts.join(', ')})` : '';
         }
         return '';
     }
 
+    private getCurrentUnitLabel(): string {
+        const selected = this.unitOption?.find(
+            (opt: { optionid: any }) => `${opt.optionid}` === `${this.unittype}`
+        );
+        const label = selected?.optionname || this.unittypename || '';
+        return label === 'Inches' ? 'inch' : label;
+    }
+
+    private getDimensionType(field: any): 'width' | 'drop' | null {
+        if (this.isWidthField(field)) return 'width';
+        if (this.isDropField(field)) return 'drop';
+        return null;
+    }
+
+    private getDimensionValidationMessage(field: any, value: number): string | null {
+        const type = this.getDimensionType(field);
+        if (!type) {
+            return null;
+        }
+
+        const total = this.getDimensionTotal(type, value);
+        if (total === null) {
+            return 'Please enter a valid number.';
+        }
+
+        const min = type === 'width' ? this.min_width : this.min_drop;
+        const max = type === 'width' ? this.max_width : this.max_drop;
+
+        if ((min !== null && total < min) || (max !== null && total > max)) {
+            const hint = this.getMinMaxHint(field);
+            return `That number is out of range. Please enter a valid value${hint}.`;
+        }
+
+        return null;
+    }
+
+    private hasMandatoryRequirement(field: any): boolean {
+        const mandatory = field?.mandatory;
+        return mandatory === 1 || mandatory === '1' || mandatory === true;
+    }
+
     private isFieldMandatory(field: any): boolean {
-        return Number(field?.mandatory) === 1;
+        return this.hasMandatoryRequirement(field);
+    }
+
+    private isFieldSkippable(field: any): boolean {
+        return !this.hasMandatoryRequirement(field);
     }
 
     private getPromptActions(field: any): any {
         return {
-            allowSkip: !this.isFieldMandatory(field),
+            allowSkip: this.isFieldSkippable(field),
             allowBack: this.findPreviousGuidedIndex(this.guidedIndex) >= 0
         };
     }
@@ -1272,8 +1341,11 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         const isText = [18, 29].includes(field.fieldtypeid);
         if (isNumeric && opts.length === 0) {
             const label = field.fieldname || (field.fieldtypeid === this.widthField?.fieldtypeid ? 'Width' : 'Drop');
+            const dimensionType = this.getDimensionType(field);
+            const unitLabel = dimensionType ? this.getCurrentUnitLabel() : '';
             const hint = this.getMinMaxHint(field);
-            const idx = this.addMessage('ai', `Enter ${label} (number)${hint}.`, this.getPromptActions(field));
+            const inputLabel = unitLabel ? `${label} (${unitLabel})` : `${label} (number)`;
+            const idx = this.addMessage('ai', `Enter ${inputLabel}${hint}.`, this.getPromptActions(field));
             this.currentPromptMessageIndex = idx;
             return;
         }
@@ -1319,9 +1391,14 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
                 const val = Number(trimmed);
                 if (Number.isFinite(val)) {
                     const control = this.orderForm.get(`field_${field.fieldid}`);
+                    const dimensionError = this.getDimensionValidationMessage(field, val);
+                    if (dimensionError) {
+                        this.addMessage('ai', dimensionError);
+                        return;
+                    }
                     if (control) {
-                        control.setValue(val);
-                        control.updateValueAndValidity();
+                        control.setValue(val, { emitEvent: false });
+                        control.updateValueAndValidity({ emitEvent: false });
                         if (control.invalid) {
                             const hint = this.getMinMaxHint(field);
                             this.addMessage('ai', `That number is out of range. Please enter a valid value${hint}.`);
@@ -1758,7 +1835,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
     private addSubfieldFormControlSafe(subfield: any): void {
         const controlName = `field_${subfield.fieldid}`;
         if (this.orderForm.get(controlName)) return;
-        const validators = subfield.mandatory == 1 ? [Validators.required] : [];
+        const validators = this.hasMandatoryRequirement(subfield) ? [Validators.required] : [];
         this.orderForm.addControl(controlName, this.fb.control(subfield.value || '', validators));
     }
 
@@ -1826,8 +1903,11 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         const resolvedOption = selectedOption || options.find((opt: any) => `${opt.optionid}` === `${value}`);
         if (!resolvedOption) return of(void 0);
 
+        let refreshMinMaxAfterSelection: boolean | null = null;
+
         if (field.fieldtypeid === 34) {
-            this.handleUnitTypeChange(value);
+            this.handleUnitTypeChange(value, false);
+            refreshMinMaxAfterSelection = true;
         }
         if (field.fieldtypeid === 13) {
             this.pricegroup = value;
@@ -1900,16 +1980,20 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
                     }
                     if ((field.fieldtypeid === 5 && field.level == 1) || (field.fieldtypeid === 21 && field.level == 1)) {
                         this.updateFieldValues(field, resolvedOption, 'updatefabric');
-                        this.updateMinMaxValidators(false);
+                        refreshMinMaxAfterSelection = false;
                     }
                     if ((field.fieldtypeid === 5 && field.level == 2) || field.fieldtypeid === 20 || (field.fieldtypeid === 21 && field.level == 2)) {
                         this.updateFieldValues(field, resolvedOption, 'updatecolor');
-                        this.updateMinMaxValidators(true);
+                        refreshMinMaxAfterSelection = true;
                     }
                     if ([34, 13, 17].includes(field.fieldtypeid)) {
                         this.updateFieldValues(field, resolvedOption, 'updatebasic');
                     }
                 }),
+                switchMap(() => refreshMinMaxAfterSelection === null
+                    ? of(void 0)
+                    : this.waitForMinMaxUpdate(refreshMinMaxAfterSelection)
+                ),
                 map(() => void 0)
             );
     }
@@ -2378,14 +2462,16 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         this.orderForm.patchValue({ drop: totalDrop }, { emitEvent: false });
     }
 
-    private handleUnitTypeChange(value: any): void {
+    private handleUnitTypeChange(value: any, refreshMinMax: boolean = true): void {
         const unitValue = typeof value === 'string' ? parseInt(value, 10) : value;
         const prevWidthFraction = Number(this.orderForm.get('widthfraction')?.value) || 0;
         const prevDropFraction = Number(this.orderForm.get('dropfraction')?.value) || 0;
 
         this.unittype = unitValue;
         this.showFractions = (unitValue === 4);
-        this.updateMinMaxValidators(true);
+        if (refreshMinMax) {
+            this.updateMinMaxValidators(true);
+        }
 
         if (unitValue !== 4) {
             if (prevWidthFraction) {
@@ -2435,41 +2521,128 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         });
     }
 
-    private updateMinMaxValidators(color: boolean): void {
+    private toNullableNumber(value: any): number | null {
+        if (value === null || value === undefined) {
+            return null;
+        }
+
+        if (typeof value === 'string' && value.trim() === '') {
+            return null;
+        }
+
+        const parsed = Number(value);
+        return Number.isFinite(parsed) ? parsed : null;
+    }
+
+    private getDimensionFractionValue(type: 'width' | 'drop'): number {
+        if (!this.showFractions) {
+            return 0;
+        }
+
+        const controlName = type === 'width' ? 'widthfraction' : 'dropfraction';
+        return this.toNullableNumber(this.orderForm.get(controlName)?.value) ?? 0;
+    }
+
+    private getDimensionTotal(type: 'width' | 'drop', rawValue: any): number | null {
+        const baseValue = this.toNullableNumber(rawValue);
+        if (baseValue === null) {
+            return null;
+        }
+
+        return baseValue + this.getDimensionFractionValue(type);
+    }
+
+    private createDimensionRangeValidator(type: 'width' | 'drop'): ValidatorFn {
+        return (control: AbstractControl): ValidationErrors | null => {
+            const total = this.getDimensionTotal(type, control.value);
+            if (total === null) {
+                return null;
+            }
+
+            const min = type === 'width' ? this.min_width : this.min_drop;
+            const max = type === 'width' ? this.max_width : this.max_drop;
+
+            if (min !== null && total < min) {
+                return { min: { min, actual: total } };
+            }
+
+            if (max !== null && total > max) {
+                return { max: { max, actual: total } };
+            }
+
+            return null;
+        };
+    }
+
+    private applyDimensionValidators(): void {
+        this.applyDimensionValidatorsForField(this.widthField, 'width');
+        this.applyDimensionValidatorsForField(this.dropField, 'drop');
+    }
+
+    private applyDimensionValidatorsForField(field: any, type: 'width' | 'drop'): void {
+        if (!field) {
+            return;
+        }
+
+        const control = this.orderForm.get(`field_${field.fieldid}`);
+        if (!control) {
+            return;
+        }
+
+        const validators: ValidatorFn[] = [];
+        if (this.hasMandatoryRequirement(field)) {
+            validators.push(Validators.required);
+        }
+        validators.push(this.createDimensionRangeValidator(type));
+
+        control.setValidators(validators);
+        control.updateValueAndValidity({ emitEvent: false });
+    }
+
+    private updateDimensionControlValidity(type: 'width' | 'drop'): void {
+        const field = type === 'width' ? this.widthField : this.dropField;
+        if (!field) {
+            return;
+        }
+
+        this.orderForm.get(`field_${field.fieldid}`)?.updateValueAndValidity({ emitEvent: false });
+    }
+
+    private waitForMinMaxUpdate(color: boolean): Observable<void> {
+        return new Observable<void>((subscriber) => {
+            this.updateMinMaxValidators(color, () => {
+                subscriber.next();
+                subscriber.complete();
+            });
+        });
+    }
+
+    private updateMinMaxValidators(color: boolean, onComplete?: () => void): void {
         this.min_width = null;
         this.max_width = null;
         this.min_drop = null;
         this.max_drop = null;
-        const colorid = color ? String(this.colorid) : "";
-        this.apiService.getminandmax(this.getCurrentRouteParams(), colorid, this.unittype, Number(this.pricegroup), this.fabricFieldType)
+        const requestVersion = ++this.minMaxRequestVersion;
+        const colorid = color ? String(this.colorid || this.routeParams?.color_id || '') : '';
+        const pricegroup = Number(this.pricegroup || this.routeParams?.pricing_group || 0);
+        this.apiService.getminandmax(this.getCurrentRouteParams(), colorid, this.unittype, pricegroup, this.fabricFieldType)
             .pipe(takeUntil(this.destroy$))
-            .subscribe(minmaxdata => {
-                const data = minmaxdata?.data;
-                this.min_width = data?.widthminmax?.min ?? null;
-                this.min_drop = data?.dropminmax?.min ?? null;
-                this.max_width = data?.widthminmax?.max ?? null;
-                this.max_drop = data?.dropminmax?.max ?? null;
-
-                if (this.widthField) {
-                    const widthControl = this.orderForm.get(`field_${this.widthField.fieldid}`);
-                    if (widthControl) {
-                        const widthValidators = [Validators.required];
-                        if (this.min_width != null) widthValidators.push(Validators.min(this.min_width));
-                        if (this.max_width != null) widthValidators.push(Validators.max(this.max_width));
-                        widthControl.setValidators(widthValidators);
-                        widthControl.updateValueAndValidity();
+            .subscribe({
+                next: (minmaxdata) => {
+                    if (requestVersion !== this.minMaxRequestVersion) {
+                        onComplete?.();
+                        return;
                     }
-                }
-
-                if (this.dropField) {
-                    const dropControl = this.orderForm.get(`field_${this.dropField.fieldid}`);
-                    if (dropControl) {
-                        const dropValidators = [Validators.required];
-                        if (this.min_drop != null) dropValidators.push(Validators.min(this.min_drop));
-                        if (this.max_drop != null) dropValidators.push(Validators.max(this.max_drop));
-                        dropControl.setValidators(dropValidators);
-                        dropControl.updateValueAndValidity();
-                    }
+                    const data = minmaxdata?.data;
+                    this.min_width = this.toNullableNumber(data?.widthminmax?.min);
+                    this.min_drop = this.toNullableNumber(data?.dropminmax?.min);
+                    this.max_width = this.toNullableNumber(data?.widthminmax?.max);
+                    this.max_drop = this.toNullableNumber(data?.dropminmax?.max);
+                    this.applyDimensionValidators();
+                    onComplete?.();
+                },
+                error: () => {
+                    onComplete?.();
                 }
             });
     }

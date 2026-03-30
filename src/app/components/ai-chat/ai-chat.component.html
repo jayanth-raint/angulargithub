@@ -8,9 +8,6 @@
                     <p>Search products, set options, get prices fast</p>
                 </div>
             </div>
-            <div class="header-actions">
-                <span class="badge">Beta</span>
-            </div>
         </div>
 
         <div class="chat-messages" #messagesContainer>
@@ -56,10 +53,7 @@
         <div class="chat-suggestions">
             <button type="button" (click)="sendQuick('list products')">List products</button>
             <button type="button" (click)="sendQuick('details roller blinds')">Product details</button>
-            <button type="button" (click)="sendQuick('ask pricegroup')">Ask about product</button>
             <button type="button" (click)="sendQuick('roller blinds')">Try "roller blinds"</button>
-            <button type="button" (click)="sendQuick('load wooden venetian')">Load by name</button>
-            <button type="button" (click)="sendQuick('price')">Get price</button>
         </div>
 
         <div class="chat-input">
