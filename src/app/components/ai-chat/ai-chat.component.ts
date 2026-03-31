@@ -7,6 +7,7 @@ import { environment } from '../../../environments/environment';
 import { Subject, forkJoin, of, from, Observable } from 'rxjs';
 import { takeUntil, switchMap, catchError, tap, map, finalize, mergeMap, concatMap, toArray } from 'rxjs/operators';
 import { ActivatedRoute } from '@angular/router';
+import { AiIntentContext, AiIntentFieldSelection, AiIntentResult, AiIntentService } from '../../services/ai-intent.service';
 
 interface ChatMessage {
     sender: 'user' | 'system' | 'ai';
@@ -89,6 +90,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
     max_drop: number | null = null;
     private minMaxRequestVersion = 0;
     private userConfiguredFields = new Set<number>();
+    private pendingIntentAfterLoad: AiIntentResult | null = null;
     routeParams: any = {};
     MAX_NESTING_LEVEL = 8;
 
@@ -98,6 +100,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
 
     constructor(
         private apiService: ApiService,
+        private aiIntentService: AiIntentService,
         private fb: FormBuilder,
         private cd: ChangeDetectorRef,
         private route: ActivatedRoute
@@ -279,12 +282,12 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
     private addWelcomeMessage(): void {
         this.addMessage(
             'ai',
-            'Hi, I can help customers find a product, choose the right options, and get a quote. You can type naturally, for example "I need roller blinds" or "Tell me about wooden venetian blinds".',
+            'Hi, I can help customers find a product, choose the right options, and get a quote. You can type naturally, for example "I need blackout roller blinds 1200 x 1500 in white" or "Tell me about wooden venetian blinds".',
             {
                 suggestions: [
                     { label: 'Browse products', value: 'show products' },
                     { label: 'I need roller blinds', value: 'I need roller blinds' },
-                    { label: 'Tell me about wooden venetian blinds', value: 'Tell me about wooden venetian blinds' }
+                    { label: 'Need blackout roller blinds 1200 x 1500', value: 'I need blackout roller blinds 1200 x 1500 in white' }
                 ]
             }
         );
@@ -389,6 +392,616 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         if (this.handleBasicChat(text)) return;
 
         const trimmed = text.trim();
+        if (!trimmed) {
+            return;
+        }
+
+        if (!this.shouldUseAiIntentParser(trimmed)) {
+            this.processLegacyUserCommand(trimmed);
+            return;
+        }
+
+        this.aiIntentService.interpretMessage(trimmed, this.buildAiIntentContext()).pipe(
+            takeUntil(this.destroy$),
+            catchError((error) => {
+                console.error('Error interpreting customer message:', error);
+                return of(null);
+            })
+        ).subscribe((intent: AiIntentResult | null) => {
+            if (!intent || !this.executeAiIntent(intent, trimmed)) {
+                this.processLegacyUserCommand(trimmed);
+            }
+        });
+    }
+
+    private buildAiIntentContext(): AiIntentContext {
+        const guidedField = this.guidedIndex >= 0 ? this.guidedFields[this.guidedIndex] : null;
+
+        return {
+            currentProductName: this.selectedProductName,
+            currentGuidedFieldName: guidedField?.fieldname || null,
+            currentUnitLabel: this.getCurrentUnitLabel() || null,
+            availableUnits: this.getFieldOptions(this.unitField)
+                .map((option: any) => `${option?.optionname || ''}`.trim())
+                .filter((optionName: string) => !!optionName),
+            configuredValues: this.configSummary,
+            availableFields: this.parameters_data
+                .filter(field => !field?.hidden)
+                .slice(0, 18)
+                .map(field => ({
+                    fieldName: field.fieldname || '',
+                    required: this.isFieldMandatory(field),
+                    acceptsFreeText: [18, 29].includes(Number(field.fieldtypeid)),
+                    acceptsNumber: [7, 8, 11, 31, 9, 10, 12, 32, 14, 6].includes(Number(field.fieldtypeid)),
+                    options: this.getFieldOptions(field)
+                        .map((option: any) => `${option?.optionname || ''}`.trim())
+                        .filter((optionName: string) => !!optionName)
+                        .slice(0, 20)
+                }))
+        };
+    }
+
+    private getFieldOptions(field: any): any[] {
+        if (!field) {
+            return [];
+        }
+
+        const options = this.option_data[field.fieldid] || field.optionsvalue || [];
+        return Array.isArray(options) ? options : [];
+    }
+
+    private shouldUseAiIntentParser(text: string): boolean {
+        const trimmed = text.trim();
+        const lower = trimmed.toLowerCase();
+
+        if (!trimmed) {
+            return false;
+        }
+
+        if (this.guidedIndex >= 0 && trimmed.split(/\s+/).length <= 4) {
+            return false;
+        }
+
+        if (lower === 'skip' || lower === 'back' || lower === 'go back') {
+            return false;
+        }
+
+        if (lower.startsWith('load ') || lower.startsWith('select ') || lower.startsWith('ask ')) {
+            return false;
+        }
+
+        if (this.isProductListIntent(lower)
+            || this.isGuidedQuoteIntent(lower)
+            || this.isOptionsIntent(lower)
+            || this.isPriceIntent(lower)
+            || this.isCurrentProductDetailsIntent(lower)
+            || this.isCurrentProductQuestion(lower)) {
+            return false;
+        }
+
+        if (/^\d+(?:\.\d+)?\s*(mm|cm|m|inches|inch|in|ft|feet)?\s*(?:x|by)\s*\d+(?:\.\d+)?\s*(mm|cm|m|inches|inch|in|ft|feet)?$/i.test(trimmed)) {
+            return false;
+        }
+
+        return /\b(i need|i want|looking for|quote|price|budget|cheap|cheapest|details|difference|show me|tell me about|for my|in my)\b/i.test(trimmed)
+            || /\d/.test(trimmed)
+            || trimmed.split(/\s+/).length >= 6;
+    }
+
+    private hasMeaningfulAiIntent(intent: AiIntentResult): boolean {
+        return intent.intent !== 'unknown'
+            || !!intent.productQuery
+            || !!intent.question
+            || intent.fieldSelections.length > 0
+            || intent.optionHints.length > 0
+            || intent.dimensions.width !== null
+            || intent.dimensions.drop !== null
+            || intent.wantsPrice
+            || intent.wantsGuided
+            || intent.wantsDetails
+            || intent.wantsOptionsList;
+    }
+
+    private intentNeedsLoadedProduct(intent: AiIntentResult): boolean {
+        return intent.fieldSelections.length > 0
+            || intent.optionHints.length > 0
+            || intent.dimensions.width !== null
+            || intent.dimensions.drop !== null
+            || intent.wantsPrice
+            || intent.wantsGuided
+            || intent.wantsOptionsList
+            || intent.intent === 'select_options';
+    }
+
+    private shouldSwitchProductForIntent(requestedProduct: string): boolean {
+        if (!this.selectedProductName) {
+            return true;
+        }
+
+        const requested = this.normalizeSearchValue(requestedProduct);
+        const current = this.normalizeSearchValue(this.selectedProductName);
+
+        if (!requested || !current) {
+            return false;
+        }
+
+        return requested !== current
+            && !requested.includes(current)
+            && !current.includes(requested);
+    }
+
+    private executeAiIntent(intent: AiIntentResult, originalText: string): boolean {
+        if (!this.hasMeaningfulAiIntent(intent) || intent.confidence < 0.35) {
+            return false;
+        }
+
+        const requestedProduct = intent.productQuery.trim();
+
+        if (intent.intent === 'product_details' && requestedProduct && !this.intentNeedsLoadedProduct(intent)) {
+            this.loadProductDetails(requestedProduct);
+            return true;
+        }
+
+        if (intent.intent === 'product_question' && this.lastProductDetails && !requestedProduct && !this.intentNeedsLoadedProduct(intent)) {
+            this.answerProductQuestion(intent.question || originalText);
+            return true;
+        }
+
+        if (requestedProduct && (!this.product_id || this.shouldSwitchProductForIntent(requestedProduct))) {
+            this.pendingIntentAfterLoad = this.intentNeedsLoadedProduct(intent) ? intent : null;
+
+            if (intent.wantsDetails && !this.intentNeedsLoadedProduct(intent)) {
+                this.loadProductDetails(requestedProduct);
+                return true;
+            }
+
+            this.searchProducts(requestedProduct, true);
+            return true;
+        }
+
+        if (!this.product_id && this.selectedProductName && intent.wantsGuided) {
+            this.startGuidedOptions();
+            return true;
+        }
+
+        if (!this.product_id && this.selectedProductName && intent.wantsDetails) {
+            this.loadProductDetails(this.selectedProductName);
+            return true;
+        }
+
+        if (this.product_id) {
+            this.applyIntentToLoadedProduct(intent, originalText);
+            return true;
+        }
+
+        if (intent.intent === 'product_question' && this.lastProductDetails) {
+            this.answerProductQuestion(intent.question || originalText);
+            return true;
+        }
+
+        if (requestedProduct) {
+            this.searchProducts(requestedProduct, true);
+            return true;
+        }
+
+        return false;
+    }
+
+    private buildIntentSelectionRequests(intent: AiIntentResult): AiIntentFieldSelection[] {
+        const requests: AiIntentFieldSelection[] = [];
+        const seen = new Set<string>();
+
+        const pushRequest = (request: AiIntentFieldSelection) => {
+            const optionName = `${request?.optionName || ''}`.trim();
+            if (!optionName) {
+                return;
+            }
+
+            const fieldName = `${request?.fieldName || ''}`.trim();
+            const key = `${fieldName.toLowerCase()}|${optionName.toLowerCase()}`;
+            if (seen.has(key)) {
+                return;
+            }
+
+            seen.add(key);
+            requests.push({
+                fieldName: fieldName || undefined,
+                optionName
+            });
+        };
+
+        intent.fieldSelections.forEach(pushRequest);
+        intent.optionHints.forEach(optionName => pushRequest({ optionName }));
+
+        return requests;
+    }
+
+    private getFieldKey(field: any): string {
+        return `${field?.fieldid || ''}|${field?.allparentFieldId || ''}`;
+    }
+
+    private getSelectionCandidateFields(): any[] {
+        const seen = new Set<string>();
+        const ordered = [...this.guidedFields, ...this.parameters_data.filter(field => !field?.hidden)];
+
+        return ordered.filter(field => {
+            if (!field || field.hidden) {
+                return false;
+            }
+
+            const options = this.getFieldOptions(field);
+            if (!options.length) {
+                return false;
+            }
+
+            const key = this.getFieldKey(field);
+            if (seen.has(key)) {
+                return false;
+            }
+
+            seen.add(key);
+            return true;
+        });
+    }
+
+    private normalizeLookupValue(value: string): string {
+        return `${value || ''}`
+            .toLowerCase()
+            .replace(/\bcolours?\b/g, 'color')
+            .replace(/\bcolou?r\b/g, 'color')
+            .replace(/\bblinds\b/g, 'blind')
+            .replace(/[^a-z0-9]+/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+    }
+
+    private findMatchingFieldsByName(fieldName: string): any[] {
+        const normalizedField = this.normalizeLookupValue(fieldName);
+        if (!normalizedField) {
+            return [];
+        }
+
+        const candidates = this.getSelectionCandidateFields();
+        const exact = candidates.filter(field => this.normalizeLookupValue(field.fieldname || '') === normalizedField);
+        if (exact.length) return exact;
+
+        const startsWith = candidates.filter(field => this.normalizeLookupValue(field.fieldname || '').startsWith(normalizedField));
+        if (startsWith.length) return startsWith;
+
+        return candidates.filter(field => this.normalizeLookupValue(field.fieldname || '').includes(normalizedField));
+    }
+
+    private findMatchingOption(options: any[], optionName: string): any | null {
+        const normalizedOption = this.normalizeLookupValue(optionName);
+        if (!normalizedOption) {
+            return null;
+        }
+
+        const exact = options.find((option: any) => this.normalizeLookupValue(option?.optionname || '') === normalizedOption);
+        if (exact) return exact;
+
+        const startsWith = options.find((option: any) => this.normalizeLookupValue(option?.optionname || '').startsWith(normalizedOption));
+        if (startsWith) return startsWith;
+
+        return options.find((option: any) => this.normalizeLookupValue(option?.optionname || '').includes(normalizedOption)) || null;
+    }
+
+    private resolveIntentFieldSelection(request: AiIntentFieldSelection): { field: any; option: any } | null {
+        const fieldCandidates = request.fieldName
+            ? this.findMatchingFieldsByName(request.fieldName)
+            : this.getSelectionCandidateFields();
+
+        if (!fieldCandidates.length) {
+            return null;
+        }
+
+        const matches = fieldCandidates
+            .map(field => ({
+                field,
+                option: this.findMatchingOption(this.getFieldOptions(field), request.optionName)
+            }))
+            .filter(match => !!match.option);
+
+        if (!matches.length) {
+            return null;
+        }
+
+        const currentGuidedField = this.guidedIndex >= 0 ? this.guidedFields[this.guidedIndex] : null;
+        if (currentGuidedField) {
+            const guidedMatch = matches.find(match => this.getFieldKey(match.field) === this.getFieldKey(currentGuidedField));
+            if (guidedMatch) {
+                return guidedMatch;
+            }
+        }
+
+        if (request.fieldName || matches.length === 1) {
+            return matches[0];
+        }
+
+        const distinctFields = new Set(matches.map(match => this.getFieldKey(match.field)));
+        if (distinctFields.size === 1) {
+            return matches[0];
+        }
+
+        return null;
+    }
+
+    private applyIntentSelections(requests: AiIntentFieldSelection[]): Observable<number> {
+        if (!requests.length) {
+            return of(0);
+        }
+
+        let appliedCount = 0;
+
+        return from(requests).pipe(
+            concatMap((request: AiIntentFieldSelection) => {
+                const resolved = this.resolveIntentFieldSelection(request);
+                if (!resolved) {
+                    return of(false);
+                }
+
+                return this.handleOptionSelection(resolved.field, resolved.option.optionid, resolved.option).pipe(
+                    tap(() => {
+                        appliedCount += 1;
+                    }),
+                    map(() => true),
+                    catchError((error) => {
+                        console.error('Error applying AI option selection:', error);
+                        return of(false);
+                    })
+                );
+            }),
+            toArray(),
+            map(() => appliedCount)
+        );
+    }
+
+    private normalizeUnitToken(value: string | null | undefined): string {
+        const normalized = this.normalizeLookupValue(`${value || ''}`);
+        if (!normalized) {
+            return '';
+        }
+
+        if (['mm', 'millimeter', 'millimeters', 'millimetre', 'millimetres'].includes(normalized)) return 'mm';
+        if (['cm', 'centimeter', 'centimeters', 'centimetre', 'centimetres'].includes(normalized)) return 'cm';
+        if (['m', 'meter', 'meters', 'metre', 'metres'].includes(normalized)) return 'm';
+        if (['in', 'inch', 'inches'].includes(normalized)) return 'in';
+        if (['ft', 'foot', 'feet'].includes(normalized)) return 'ft';
+
+        return normalized;
+    }
+
+    private getUnitFactor(unit: string): number | null {
+        switch (this.normalizeUnitToken(unit)) {
+            case 'mm':
+                return 1;
+            case 'cm':
+                return 10;
+            case 'm':
+                return 1000;
+            case 'in':
+                return 25.4;
+            case 'ft':
+                return 304.8;
+            default:
+                return null;
+        }
+    }
+
+    private convertDimensionValue(value: number | null, fromUnit: string | null, toUnit: string | null): number | null {
+        if (value === null) {
+            return null;
+        }
+
+        const fromFactor = this.getUnitFactor(fromUnit || '');
+        const toFactor = this.getUnitFactor(toUnit || '');
+        if (!fromFactor || !toFactor) {
+            return value;
+        }
+
+        return Number(((value * fromFactor) / toFactor).toFixed(3));
+    }
+
+    private findMatchingUnitOption(unit: string | null): any | null {
+        const normalizedRequestedUnit = this.normalizeUnitToken(unit);
+        if (!normalizedRequestedUnit) {
+            return null;
+        }
+
+        const options = this.getFieldOptions(this.unitField);
+        return options.find((option: any) => this.normalizeUnitToken(option?.optionname || '') === normalizedRequestedUnit) || null;
+    }
+
+    private applyIntentUnitSelection(unit: string | null): Observable<boolean> {
+        if (!unit || !this.unitField) {
+            return of(false);
+        }
+
+        const normalizedRequestedUnit = this.normalizeUnitToken(unit);
+        const currentUnit = this.normalizeUnitToken(this.getCurrentUnitLabel());
+        if (!normalizedRequestedUnit || currentUnit === normalizedRequestedUnit) {
+            return of(false);
+        }
+
+        const matchedOption = this.findMatchingUnitOption(unit);
+        if (!matchedOption) {
+            return of(false);
+        }
+
+        return this.handleOptionSelection(this.unitField, matchedOption.optionid, matchedOption).pipe(
+            map(() => true),
+            catchError((error) => {
+                console.error('Error applying AI unit selection:', error);
+                return of(false);
+            })
+        );
+    }
+
+    private applyDimensionValue(field: any, value: number, type: 'width' | 'drop'): boolean {
+        if (!field) {
+            return false;
+        }
+
+        const dimensionError = this.getDimensionValidationMessage(field, value);
+        if (dimensionError) {
+            this.addMessage('ai', dimensionError);
+            return false;
+        }
+
+        const control = this.orderForm.get(`field_${field.fieldid}`);
+        if (!control) {
+            return false;
+        }
+
+        control.setValue(value, { emitEvent: false });
+        control.updateValueAndValidity({ emitEvent: false });
+        control.markAsDirty();
+        this.userConfiguredFields.add(Number(field.fieldid));
+
+        if (type === 'width') {
+            this.handleWidthChange(value);
+        } else {
+            this.handleDropChange(value);
+        }
+
+        return true;
+    }
+
+    private applyParsedDimensions(width: number | null, drop: number | null, unit: string | null = null): boolean {
+        if (width === null && drop === null) {
+            return false;
+        }
+
+        if ((width !== null && !this.widthField) || (drop !== null && !this.dropField)) {
+            this.addMessage('ai', 'This product does not have configurable width and drop fields.');
+            return false;
+        }
+
+        let changed = false;
+        const currentUnitLabel = this.getCurrentUnitLabel() || null;
+        const normalizedCurrentUnit = this.normalizeUnitToken(currentUnitLabel);
+        const normalizedRequestedUnit = this.normalizeUnitToken(unit);
+        const appliedWidth = normalizedRequestedUnit && normalizedCurrentUnit && normalizedRequestedUnit !== normalizedCurrentUnit
+            ? this.convertDimensionValue(width, normalizedRequestedUnit, normalizedCurrentUnit)
+            : width;
+        const appliedDrop = normalizedRequestedUnit && normalizedCurrentUnit && normalizedRequestedUnit !== normalizedCurrentUnit
+            ? this.convertDimensionValue(drop, normalizedRequestedUnit, normalizedCurrentUnit)
+            : drop;
+
+        if (appliedWidth !== null && this.widthField) {
+            changed = this.applyDimensionValue(this.widthField, appliedWidth, 'width') || changed;
+        }
+
+        if (appliedDrop !== null && this.dropField) {
+            changed = this.applyDimensionValue(this.dropField, appliedDrop, 'drop') || changed;
+        }
+
+        const unitSuffix = currentUnitLabel ? ` ${currentUnitLabel}` : '';
+        if (changed && appliedWidth !== null && appliedDrop !== null) {
+            this.addMessage('system', `Dimensions updated: width ${appliedWidth}${unitSuffix}, drop ${appliedDrop}${unitSuffix}.`);
+        } else if (changed && appliedWidth !== null) {
+            this.addMessage('system', `Width updated: ${appliedWidth}${unitSuffix}.`);
+        } else if (changed && appliedDrop !== null) {
+            this.addMessage('system', `Drop updated: ${appliedDrop}${unitSuffix}.`);
+        }
+
+        return changed;
+    }
+
+    private syncGuidedIndexToNextPending(startIndex: number = 0): void {
+        if (!this.guidedFields.length) {
+            return;
+        }
+
+        this.rebuildGuidedFields(true);
+
+        let nextIndex = Math.max(0, startIndex);
+        while (nextIndex < this.guidedFields.length) {
+            const field = this.guidedFields[nextIndex];
+            if (!field?.hidden && !this.userConfiguredFields.has(Number(field.fieldid))) {
+                this.guidedIndex = nextIndex;
+                return;
+            }
+            nextIndex += 1;
+        }
+
+        this.guidedIndex = -1;
+    }
+
+    private finishIntentOnLoadedProduct(
+        intent: AiIntentResult,
+        originalText: string,
+        appliedSelections: number,
+        totalRequests: number,
+        dimensionsApplied: boolean
+    ): void {
+        if (totalRequests > 0 && appliedSelections === 0) {
+            this.addMessage('ai', 'I found the product, but I could not match those option names yet. Please choose from the available options.');
+        } else if (totalRequests > appliedSelections && appliedSelections > 0) {
+            this.addMessage('system', `I matched ${appliedSelections} selection${appliedSelections === 1 ? '' : 's'}. Some options still need to be chosen manually.`);
+        }
+
+        if (appliedSelections > 0 || dimensionsApplied) {
+            this.disableSuggestionsAt(this.currentPromptMessageIndex);
+        }
+
+        if (intent.intent === 'product_question' && this.lastProductDetails) {
+            this.answerProductQuestion(intent.question || originalText);
+            return;
+        }
+
+        if (intent.wantsDetails && this.selectedProductName) {
+            this.loadProductDetails(this.selectedProductName);
+            return;
+        }
+
+        if (intent.wantsOptionsList) {
+            this.listAvailableOptions();
+        }
+
+        if (intent.wantsGuided) {
+            this.syncGuidedIndexToNextPending(0);
+            if (this.guidedIndex >= 0) {
+                this.askNextOption();
+            } else {
+                this.calculatePrice();
+            }
+            return;
+        }
+
+        if (intent.wantsPrice) {
+            this.calculatePrice();
+            return;
+        }
+
+        if (this.guidedIndex >= 0 && (appliedSelections > 0 || dimensionsApplied)) {
+            this.syncGuidedIndexToNextPending(this.guidedIndex);
+            if (this.guidedIndex >= 0) {
+                this.askNextOption();
+            }
+        }
+    }
+
+    private applyIntentToLoadedProduct(intent: AiIntentResult, originalText: string): void {
+        const selectionRequests = this.buildIntentSelectionRequests(intent);
+
+        this.applyIntentUnitSelection(intent.dimensions.unit).pipe(
+            switchMap((unitChanged: boolean) => this.applyIntentSelections(selectionRequests).pipe(
+                map((appliedSelections: number) => ({ unitChanged, appliedSelections }))
+            )),
+            takeUntil(this.destroy$)
+        ).subscribe(({ unitChanged, appliedSelections }) => {
+            // If the unit field was changed to match the user's stated unit, apply dimensions
+            // without conversion — the form now expects values in that unit already.
+            const dimensionUnit = unitChanged ? null : intent.dimensions.unit;
+            const dimensionsApplied = this.applyParsedDimensions(intent.dimensions.width, intent.dimensions.drop, dimensionUnit);
+            this.finishIntentOnLoadedProduct(intent, originalText, appliedSelections, selectionRequests.length, dimensionsApplied);
+        });
+    }
+
+    private processLegacyUserCommand(text: string) {
+
+        const trimmed = text.trim();
         const lower = trimmed.toLowerCase();
         const detailQuery = this.extractDetailQuery(trimmed);
         const searchQuery = this.extractProductSearchQuery(trimmed);
@@ -477,51 +1090,13 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
             return;
         }
 
-        // Width X Drop parsing
-        if (lower.includes('x') && /\d/.test(lower)) {
-            const dims = lower.split('x');
-            if (dims.length === 2) {
-                const w = parseFloat(dims[0]);
-                const d = parseFloat(dims[1]);
-                if (!isNaN(w) && !isNaN(d)) {
-                    if (!this.widthField || !this.dropField) {
-                        this.addMessage('ai', 'This product does not have configurable width and drop fields.');
-                        return;
-                    }
-
-                    const widthError = this.getDimensionValidationMessage(this.widthField, w);
-                    if (widthError) {
-                        this.addMessage('ai', widthError);
-                        return;
-                    }
-
-                    const dropError = this.getDimensionValidationMessage(this.dropField, d);
-                    if (dropError) {
-                        this.addMessage('ai', dropError);
-                        return;
-                    }
-
-                    const widthControl = this.orderForm.get(`field_${this.widthField.fieldid}`);
-                    if (widthControl) {
-                        widthControl.setValue(w, { emitEvent: false });
-                        widthControl.updateValueAndValidity({ emitEvent: false });
-                        widthControl.markAsDirty();
-                        this.userConfiguredFields.add(Number(this.widthField.fieldid));
-                    }
-
-                    const dropControl = this.orderForm.get(`field_${this.dropField.fieldid}`);
-                    if (dropControl) {
-                        dropControl.setValue(d, { emitEvent: false });
-                        dropControl.updateValueAndValidity({ emitEvent: false });
-                        dropControl.markAsDirty();
-                        this.userConfiguredFields.add(Number(this.dropField.fieldid));
-                    }
-
-                    this.handleWidthChange(w);
-                    this.handleDropChange(d);
-                    this.addMessage('system', `Dimensions updated: width ${w}, drop ${d}.`);
-                    return;
-                }
+        const dimensionMatch = trimmed.match(/(\d+(?:\.\d+)?)\s*(mm|cm|m|inches|inch|in|ft|feet)?\s*(?:x|by)\s*(\d+(?:\.\d+)?)\s*(mm|cm|m|inches|inch|in|ft|feet)?/i);
+        if (dimensionMatch) {
+            const width = Number(dimensionMatch[1]);
+            const drop = Number(dimensionMatch[3]);
+            const unit = dimensionMatch[2] || dimensionMatch[4] || null;
+            if (Number.isFinite(width) && Number.isFinite(drop) && this.applyParsedDimensions(width, drop, unit)) {
+                return;
             }
         }
 
@@ -546,14 +1121,14 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
             || lower.includes('are you ai');
 
         if (isGreeting) {
-            this.addMessage('ai', 'Hello. I can help you find the right product, guide you through the choices, and give you a clear quote. You can start with something simple like "I need roller blinds".');
+            this.addMessage('ai', 'Hello. I can help you find the right product, guide you through the choices, and give you a clear quote. You can start with something simple like "I need roller blinds" or give me the whole request in one message.');
             return true;
         }
 
         if (isHelp) {
             this.addMessage(
                 'ai',
-                'You can type naturally. For example:\n- "I need roller blinds"\n- "Tell me about wooden venetian blinds"\n- "Guide me step by step"\n- "1000x1200"\n- "Show price"',
+                'You can type naturally. For example:\n- "I need roller blinds"\n- "I need blackout roller blinds 1200 x 1500 in white"\n- "Tell me about wooden venetian blinds"\n- "Guide me step by step"\n- "Show price"',
                 {
                     suggestions: [
                         { label: 'Browse products', value: 'show products' },
@@ -960,13 +1535,31 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
             return;
         }
 
-        const summary = [
-            `Product: ${productName}`,
-            `Starting price: ${minPrice}`,
-            ...this.getFreeSampleSummaryLines(p),
-            `Description: ${description || 'No description available.'}`
-        ].join('\n');
-        this.addMessage('ai', summary);
+        // Use AI to answer the question based on product context
+        this.isLoading = true;
+        const productContext = {
+            name: productName,
+            minimum_price: minPrice,
+            description,
+            has_free_sample: hasFreeSample,
+            free_sample_price: freeSamplePrice
+        };
+        this.aiIntentService.answerQuestion(question, productContext).pipe(
+            takeUntil(this.destroy$),
+            finalize(() => { this.isLoading = false; })
+        ).subscribe((answer: string) => {
+            if (answer) {
+                this.addMessage('ai', answer);
+            } else {
+                const summary = [
+                    `Product: ${productName}`,
+                    `Starting price: ${minPrice}`,
+                    ...this.getFreeSampleSummaryLines(p),
+                    `Description: ${description || 'No description available.'}`
+                ].join('\n');
+                this.addMessage('ai', summary);
+            }
+        });
     }
 
     private hasFreeSample(product: any): boolean {
@@ -1134,13 +1727,31 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
                 if (results) {
                     this.processInitialResults(results);
                     this.addMessage('ai', `Great choice${this.selectedProductName ? `: ${this.selectedProductName}` : ''}. I will guide you through the options step by step.`);
-                    this.applyDefaults(() => this.startGuidedOptions());
+                    this.applyDefaults(() => this.handlePostLoadFlow());
                 }
             }),
             finalize(() => this.isLoading = false)
         ).subscribe({
-            error: (err: any) => this.addMessage('system', `I could not load that product. ${err.message}`)
+            error: (err: any) => {
+                this.pendingIntentAfterLoad = null;
+                this.addMessage('system', `I could not load that product. ${err.message}`);
+            }
         });
+    }
+
+    private handlePostLoadFlow(): void {
+        const pendingIntent = this.pendingIntentAfterLoad;
+        this.pendingIntentAfterLoad = null;
+
+        if (pendingIntent) {
+            this.applyIntentToLoadedProduct(
+                pendingIntent,
+                pendingIntent.question || pendingIntent.productQuery || this.selectedProductName || ''
+            );
+            return;
+        }
+
+        this.startGuidedOptions();
     }
 
     private resetProductState() {

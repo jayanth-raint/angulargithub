@@ -8,6 +8,9 @@ export const environment = {
   apiKey: 'e1d4b939-75de-46f7-b02d-2f5db6512e70',
   apiName: 'DISCOUNTBUYBLINDS',
   site: 'https://discountbuyblinds.blindssoftware.com',
+  aiIntentProxyUrl: '',
+  GROQ_API_KEY: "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",
+  GROQ_MODEL: 'llama-3.1-8b-instant',
   loaderMode: 'topbar' as 'overlay' | 'topbar',
   loaderEnabled: true
 };

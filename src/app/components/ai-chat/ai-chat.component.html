@@ -97,7 +97,7 @@
             <span class="suggestions-label">Try asking</span>
             <button type="button" (click)="sendQuick('show products')">Show products</button>
             <button type="button" (click)="sendQuick('I need roller blinds')">I need roller blinds</button>
-            <button type="button" (click)="sendQuick('Tell me about wooden venetian blinds')">Tell me about a product</button>
+            <button type="button" (click)="sendQuick('I need blackout roller blinds 1200 x 1500 in white')">Need blackout roller blinds</button>
           </div>
 
           <div class="chat-input">
@@ -110,13 +110,13 @@
                 [(ngModel)]="userInput"
                 (keyup.enter)="sendMessage()"
                 type="text"
-                placeholder="Try: I need roller blinds / show price / 1000x1200"
+                placeholder="Try: I need blackout roller blinds 1200 x 1500 in white"
               />
               <button (click)="sendMessage()" [disabled]="!userInput.trim()">Send</button>
             </div>
             <div class="input-help">
-              You can type naturally. Examples: "I need roller blinds", "Tell me about vertical blinds",
-              "Guide me step by step", "Show price".
+              You can type naturally. Examples: "I need roller blinds", "I need blackout roller blinds 1200 x 1500 in white",
+              "Tell me about vertical blinds", "Guide me step by step", "Show price".
             </div>
           </div>
         </div>
