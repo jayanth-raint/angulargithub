@@ -45,9 +45,11 @@
                 type="button"
                 *ngFor="let s of msg.data?.suggestions || []"
                 [disabled]="msg.data?.disabled || modalOpen"
+                [class.has-thumb]="s.image"
                 (click)="selectSuggestion(s.value)"
               >
-                {{ s.label }}
+                <img *ngIf="s.image" [src]="s.image" [alt]="s.label" class="suggestion-thumb" />
+                <span>{{ s.label }}</span>
               </button>
 
               <button
@@ -55,7 +57,7 @@
                 type="button"
                 class="show-all"
                 [disabled]="modalOpen || msg.data?.disabled"
-                (click)="openMessageModal(msg.data)"
+                (click)="openMessageModal(msg.data); $event.stopPropagation(); $event.preventDefault();"
               >
                 Show all
               </button>
@@ -209,8 +211,9 @@
     </div>
 
     <div class="modal-list">
-      <button type="button" *ngFor="let opt of filteredModalOptions" (click)="selectModalOption(opt)">
-        {{ getModalOptionLabel(opt) }}
+      <button type="button" *ngFor="let opt of filteredModalOptions" [class.has-modal-thumb]="opt.image" (click)="selectModalOption(opt)">
+        <img *ngIf="opt.image" [src]="opt.image" [alt]="getModalOptionLabel(opt)" class="modal-option-thumb" />
+        <span>{{ getModalOptionLabel(opt) }}</span>
       </button>
     </div>
   </div>

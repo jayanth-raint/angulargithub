@@ -292,6 +292,43 @@
   box-shadow: none;
 }
 
+
+/* Material option thumbnails in suggestion buttons */
+.message-suggestions button.has-thumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px 5px 5px;
+  border-radius: 12px;
+}
+
+.suggestion-thumb {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1px solid var(--line);
+  background: #f5f0ea;
+}
+
+/* Material option thumbnails in modal list */
+.modal-list button.has-modal-thumb {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px 6px 6px;
+}
+
+.modal-option-thumb {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1px solid var(--line);
+  background: #f5f0ea;
+}
 .loading-indicator {
   align-self: flex-start;
   display: inline-flex;

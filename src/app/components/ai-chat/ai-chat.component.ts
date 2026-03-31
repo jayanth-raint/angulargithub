@@ -34,6 +34,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
     @ViewChild('messagesContainer') private messagesContainer?: ElementRef<HTMLDivElement>;
 
     // Product State
+    apiUrl: string = environment.apiUrl;
     product_id: number | null = null;
     selectedProductName: string | null = null;
     parameters_data: any[] = [];
@@ -149,17 +150,21 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
     selectSuggestion(value: string) {
         if (this.guidedIndex >= 0) {
             const promptIndex = this.currentPromptMessageIndex;
-            this.trySelectOption(value);
+            if (promptIndex !== null && this.messages[promptIndex]?.data?.disabled) {
+                return;
+            }
             this.disableSuggestionsAt(promptIndex);
+            this.trySelectOption(value);
             return;
         }
         this.sendQuick(value);
     }
 
-    private buildModalItems(items: Array<{ label: string; value: string }>): any[] {
+    private buildModalItems(items: Array<{ label: string; value: string; image?: string }>): any[] {
         return (items || []).map(item => ({
             label: item.label,
-            value: item.value
+            value: item.value,
+            ...(item.image ? { image: item.image } : {})
         }));
     }
 
@@ -187,7 +192,9 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         this.modalSubtitle = messageData.modalSubtitle || 'Choose an option';
         this.modalOptions = this.buildModalItems(messageData.modalItems);
         this.modalSearch = '';
-        this.modalOpen = true;
+        setTimeout(() => {
+            this.modalOpen = true;
+        }, 50);
     }
 
     closeOptionModal() {
@@ -1621,6 +1628,13 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         return [5, 20, 21].includes(Number(field?.fieldtypeid));
     }
 
+    getOptionImageUrl(option: any): string {
+        if (option?.optionimage && option.optionimage.trim()) {
+            return this.apiUrl + '/api/public' + option.optionimage;
+        }
+        return '';
+    }
+
     private isAlwaysRequiredGuidedField(field: any): boolean {
         return this.isMaterialSelectionField(field) || Number(field?.fieldtypeid) === 34;
     }
@@ -1718,6 +1732,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
             this.currentPromptMessageIndex = idx;
             return;
         }
+        const isMaterial = this.isMaterialSelectionField(field);
         const top = opts.slice(0, 8);
         let msg = `Please choose ${field.fieldname}:\n`;
         top.forEach((o: any, i: number) => {
@@ -1730,16 +1745,19 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         }
         const suggestions = top.map((o: any) => ({
             label: o.optionname,
-            value: o.optionname
+            value: o.optionname,
+            ...(isMaterial ? { image: this.getOptionImageUrl(o) } : {})
         }));
         const allowModal = opts.length > top.length;
         const modalItems = opts.map((o: any) => ({
             label: o.optionname,
-            value: o.optionname
+            value: o.optionname,
+            ...(isMaterial ? { image: this.getOptionImageUrl(o) } : {})
         }));
         const idx = this.addMessage('ai', msg, {
             suggestions,
             showAll: allowModal,
+            isMaterial,
             modalTitle: field.fieldname || 'Options',
             modalSubtitle: 'Choose an option',
             modalItems,
