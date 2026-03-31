@@ -58,6 +58,8 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
     modalSearch = '';
     modalField: any = null;
     modalOptions: any[] = [];
+    modalTitle = 'Options';
+    modalSubtitle = 'Choose an option';
     currentPromptMessageIndex: number | null = null;
 
     // Pricing
@@ -112,7 +114,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         };
 
         this.loadCurrencySymbol();
-        this.addMessage('system', 'Welcome to the AI Pricing Chat. Tell me the product name to get started, for example "roller blinds" or "details wooden venetian".');
+        this.addWelcomeMessage();
     }
 
     ngOnDestroy() {
@@ -154,9 +156,36 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         this.sendQuick(value);
     }
 
+    private buildModalItems(items: Array<{ label: string; value: string }>): any[] {
+        return (items || []).map(item => ({
+            label: item.label,
+            value: item.value
+        }));
+    }
+
     openOptionModal(field: any, options: any[]) {
         this.modalField = field;
-        this.modalOptions = options || [];
+        this.modalTitle = field?.fieldname || 'Options';
+        this.modalSubtitle = 'Choose an option';
+        this.modalOptions = this.buildModalItems(
+            (options || []).map((option: any) => ({
+                label: option?.optionname || '',
+                value: option?.optionname || ''
+            })).filter((item: { label: string; value: string }) => !!item.label)
+        );
+        this.modalSearch = '';
+        this.modalOpen = true;
+    }
+
+    openMessageModal(messageData: any) {
+        if (!messageData?.modalItems?.length) {
+            return;
+        }
+
+        this.modalField = null;
+        this.modalTitle = messageData.modalTitle || 'Options';
+        this.modalSubtitle = messageData.modalSubtitle || 'Choose an option';
+        this.modalOptions = this.buildModalItems(messageData.modalItems);
         this.modalSearch = '';
         this.modalOpen = true;
     }
@@ -165,13 +194,19 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         this.modalOpen = false;
         this.modalField = null;
         this.modalOptions = [];
+        this.modalTitle = 'Options';
+        this.modalSubtitle = 'Choose an option';
         this.modalSearch = '';
     }
 
     get filteredModalOptions(): any[] {
         const q = this.modalSearch.toLowerCase().trim();
         if (!q) return this.modalOptions;
-        return this.modalOptions.filter(o => (o.optionname || '').toLowerCase().includes(q));
+        return this.modalOptions.filter(o => this.getModalOptionLabel(o).toLowerCase().includes(q));
+    }
+
+    getModalOptionLabel(option: any): string {
+        return option?.label || option?.optionname || '';
     }
 
     get configSummary(): Array<{ label: string; value: string }> {
@@ -209,7 +244,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
 
     selectModalOption(option: any) {
         if (!option) return;
-        const name = option.optionname || '';
+        const name = option.value || option.optionname || option.label || '';
         this.closeOptionModal();
         this.selectSuggestion(name);
     }
@@ -241,11 +276,122 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         };
     }
 
+    private addWelcomeMessage(): void {
+        this.addMessage(
+            'ai',
+            'Hi, I can help customers find a product, choose the right options, and get a quote. You can type naturally, for example "I need roller blinds" or "Tell me about wooden venetian blinds".',
+            {
+                suggestions: [
+                    { label: 'Browse products', value: 'show products' },
+                    { label: 'I need roller blinds', value: 'I need roller blinds' },
+                    { label: 'Tell me about wooden venetian blinds', value: 'Tell me about wooden venetian blinds' }
+                ]
+            }
+        );
+    }
+
+    private cleanupExtractedQuery(value: string): string {
+        return value
+            .replace(/^(?:a|an|the|some)\s+/i, '')
+            .replace(/[?.!]+$/g, '')
+            .trim();
+    }
+
+    private extractNaturalLanguageQuery(text: string, patterns: RegExp[]): string | null {
+        for (const pattern of patterns) {
+            const match = text.match(pattern);
+            if (match?.[1]) {
+                const query = this.cleanupExtractedQuery(match[1]);
+                if (query) {
+                    return query;
+                }
+            }
+        }
+        return null;
+    }
+
+    private extractDetailQuery(text: string): string | null {
+        return this.extractNaturalLanguageQuery(text.trim(), [
+            /^(?:details|product)\s+(.+)$/i,
+            /^(?:tell me about|show me details for|show details for|more about|describe)\s+(.+)$/i
+        ]);
+    }
+
+    private extractProductSearchQuery(text: string): string | null {
+        return this.extractNaturalLanguageQuery(text.trim(), [
+            /^(?:i need|i want|i would like|i'd like|i am looking for|i'm looking for|looking for|show me|find|search for|help me find|quote me for|price me for|can you show me|can you find)\s+(.+)$/i
+        ]);
+    }
+
+    private isProductListIntent(lower: string): boolean {
+        return lower === 'list products'
+            || lower === 'products'
+            || lower === 'list all products'
+            || lower === 'show products'
+            || lower === 'browse products'
+            || lower === 'show me products'
+            || lower === 'show me all products'
+            || lower === 'what products do you have'
+            || lower === 'what products do you offer';
+    }
+
+    private isGuidedQuoteIntent(lower: string): boolean {
+        return lower.includes('one by one')
+            || lower.includes('step by step')
+            || lower.includes('guide me')
+            || lower.includes('help me choose')
+            || lower.includes('start guided quote')
+            || lower.includes('start quote');
+    }
+
+    private isOptionsIntent(lower: string): boolean {
+        return lower.includes('ask options')
+            || lower.includes('options')
+            || lower.includes('available options')
+            || lower.includes('show options')
+            || lower.includes('choices')
+            || lower.includes('what can i choose');
+    }
+
+    private isPriceIntent(lower: string): boolean {
+        return lower === 'price'
+            || lower.includes('show price')
+            || lower.includes('get price')
+            || lower.includes('calculate price')
+            || lower.includes('quote')
+            || lower.includes('how much')
+            || lower.includes("what's the price")
+            || lower.includes('what is the price');
+    }
+
+    private isCurrentProductDetailsIntent(lower: string): boolean {
+        return lower === 'details'
+            || lower === 'product details'
+            || lower === 'more details'
+            || lower === 'tell me about this'
+            || lower === 'tell me about this product'
+            || lower === 'describe this';
+    }
+
+    private isCurrentProductQuestion(lower: string): boolean {
+        return lower.includes('minimum price')
+            || lower.includes('starting price')
+            || lower.includes('free sample')
+            || lower.includes('sample')
+            || lower.includes('description')
+            || lower.includes('describe')
+            || lower.includes('summary')
+            || lower.includes('overview')
+            || lower.includes('tell me more');
+    }
+
     processUserCommand(text: string) {
         if (this.handleBasicChat(text)) return;
 
         const trimmed = text.trim();
-        const lower = text.toLowerCase();
+        const lower = trimmed.toLowerCase();
+        const detailQuery = this.extractDetailQuery(trimmed);
+        const searchQuery = this.extractProductSearchQuery(trimmed);
 
         if (lower === 'back' || lower === 'go back') {
             this.goBackGuidedField();
@@ -257,22 +403,27 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
             return;
         }
 
-        if (lower === 'list products' || lower === 'products' || lower === 'list all products') {
+        if (this.isProductListIntent(lower)) {
             this.listProducts();
             return;
         }
 
-        if (lower.startsWith('details ') || lower.startsWith('product ')) {
-            const val = trimmed.split(' ').slice(1).join(' ').trim();
+        if (detailQuery) {
+            const val = detailQuery;
             if (!val) {
-                this.addMessage('ai', 'Tell me which product you want details for, for example "details roller blinds".');
+                this.addMessage('ai', 'Tell me which product you want to learn about, for example "Tell me about roller blinds".');
                 return;
             }
             if (/^\d+$/.test(val)) {
-                this.addMessage('ai', 'Use the product name here, not the product ID. Example: "details roller blinds".');
+                this.addMessage('ai', 'Please use the product name rather than the product ID. Example: "Tell me about roller blinds".');
                 return;
             }
             this.loadProductDetails(val);
+            return;
+        }
+
+        if (this.selectedProductName && this.isCurrentProductDetailsIntent(lower)) {
+            this.loadProductDetails(this.selectedProductName);
             return;
         }
 
@@ -282,31 +433,36 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
             return;
         }
 
+        if (this.lastProductDetails && this.isCurrentProductQuestion(lower)) {
+            this.answerProductQuestion(trimmed);
+            return;
+        }
+
         if (lower.startsWith('load ')) {
             const val = trimmed.substring(5).trim();
             if (!val) {
-                this.addMessage('ai', 'Tell me which product to load, for example "load roller blinds".');
+                this.addMessage('ai', 'Tell me which product you want to open, for example "load roller blinds".');
                 return;
             }
             if (/^\d+$/.test(val)) {
-                this.addMessage('ai', 'Use the product name here, not the product ID. Example: "load roller blinds".');
+                this.addMessage('ai', 'Please use the product name rather than the product ID. Example: "load roller blinds".');
                 return;
             }
             this.searchProducts(val, true);
             return;
         }
 
-        if (lower.includes('ask options') || lower.includes('one by one')) {
+        if (this.isGuidedQuoteIntent(lower)) {
             this.startGuidedOptions();
             return;
         }
 
-        if (lower.includes('options')) {
+        if (this.isOptionsIntent(lower)) {
             this.listAvailableOptions();
             return;
         }
 
-        if (lower.includes('price')) {
+        if (this.isPriceIntent(lower)) {
             this.calculatePrice();
             return;
         }
@@ -317,7 +473,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         }
 
         if (!this.product_id) {
-            this.searchProducts(trimmed, true);
+            this.searchProducts(searchQuery || trimmed, true);
             return;
         }
 
@@ -363,7 +519,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
 
                     this.handleWidthChange(w);
                     this.handleDropChange(d);
-                    this.addMessage('system', `Updated dimensions: Width=${w}, Drop=${d}`);
+                    this.addMessage('system', `Dimensions updated: width ${w}, drop ${d}.`);
                     return;
                 }
             }
@@ -375,27 +531,42 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
             return;
         }
 
-        this.searchProducts(trimmed, true);
+        this.searchProducts(searchQuery || trimmed, true);
     }
 
     handleBasicChat(text: string): boolean {
-        const lower = text.toLowerCase();
-        const greetings = ['hi', 'hello', 'hey', 'greetings', 'sup'];
-        const help = ['help', 'what can you do', 'guide me'];
-        const identity = ['who are you', 'your name', 'are you ai'];
+        const lower = text.toLowerCase().trim();
+        const isGreeting = /\b(hi|hello|hey|greetings|good morning|good afternoon|good evening)\b/.test(lower);
+        const isHelp = lower === 'help'
+            || lower.includes('what can you do')
+            || lower.includes('how can you help')
+            || lower.includes('how does this work');
+        const isIdentity = lower.includes('who are you')
+            || lower.includes('your name')
+            || lower.includes('are you ai');
 
-        if (greetings.some(g => lower.includes(g))) {
-            this.addMessage('ai', 'Hello! I am your AI assistant. I can help you find products, configure blinds, and check prices. Try searching for "roller" or "venetian".');
+        if (isGreeting) {
+            this.addMessage('ai', 'Hello. I can help you find the right product, guide you through the choices, and give you a clear quote. You can start with something simple like "I need roller blinds".');
             return true;
         }
 
-        if (help.some(h => lower.includes(h))) {
-            this.addMessage('ai', 'I can help you with:\n- List products (e.g. "list products")\n- Product details (e.g. "details roller blinds")\n- Ask about the current product (e.g. "ask pricegroup")\n- Load a product by name (e.g. "load wooden venetian")\n- Select options (e.g. "select red")\n- Pricing (e.g. "price")\n- Dimensions (e.g. "1000x1200")');
+        if (isHelp) {
+            this.addMessage(
+                'ai',
+                'You can type naturally. For example:\n- "I need roller blinds"\n- "Tell me about wooden venetian blinds"\n- "Guide me step by step"\n- "1000x1200"\n- "Show price"',
+                {
+                    suggestions: [
+                        { label: 'Browse products', value: 'show products' },
+                        { label: 'Guide me step by step', value: 'guide me step by step' },
+                        { label: 'Show price', value: 'show price' }
+                    ]
+                }
+            );
             return true;
         }
 
-        if (identity.some(i => lower.includes(i))) {
-            this.addMessage('ai', 'I am the BlindMatrix AI Assistant, designed to help you with your window covering needs.');
+        if (isIdentity) {
+            this.addMessage('ai', 'I am the BlindMatrix shopping assistant. I help customers explore products, choose options, and get a quote.');
             return true;
         }
 
@@ -405,12 +576,12 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
     searchProducts(query: string, autoLoad: boolean = false) {
         const trimmed = query.trim();
         if (!trimmed) {
-            this.addMessage('ai', 'Please enter a product name to search.');
+            this.addMessage('ai', 'Please tell me which product you want, for example "roller blinds" or "wooden venetian blinds".');
             return;
         }
 
         this.isLoading = true;
-        this.addMessage('system', `${autoLoad ? 'Looking for' : 'Searching for'} "${trimmed}"...`);
+        this.addMessage('system', `${autoLoad ? 'Looking for the best match for' : 'Searching for'} "${trimmed}"...`);
 
         this.ensureProductCatalog().pipe(
             takeUntil(this.destroy$),
@@ -419,14 +590,14 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
             next: (products: any[]) => {
                 const matches = this.findProductMatches(products, trimmed);
                 if (matches.length === 0) {
-                    this.addMessage('ai', `I couldn't find any products matching "${trimmed}". Try something generic like "roller" or "wood".`);
+                    this.addMessage('ai', `I couldn't find a product matching "${trimmed}". Try a broader search like "roller", "venetian", or "wood".`);
                 } else {
                     const best = matches[0]?.product;
                     const bestName = best ? this.getProductName(best) : '';
                     if (autoLoad && best && this.shouldAutoSelectProduct(matches, trimmed)) {
                         const productId = this.getNumericProductId(best);
                         if (productId !== null) {
-                            this.addMessage('system', `Matched "${trimmed}" to ${bestName}.`);
+                            this.addMessage('system', `I found a close match: ${bestName}.`);
                             this.loadProduct(productId, bestName);
                             return;
                         }
@@ -435,7 +606,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
                 }
             },
             error: (err) => {
-                this.addMessage('system', 'Search failed. Please try again.');
+                this.addMessage('system', 'I could not search products right now. Please try again.');
                 console.error(err);
             }
         });
@@ -560,17 +731,12 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
     }
 
     private describeProduct(product: any): string {
-        const name = this.getProductName(product) || 'Unnamed product';
-        const minimumPrice = product?.minimum_price ?? product?.minimumprice;
-        if (minimumPrice === null || minimumPrice === undefined || minimumPrice === '') {
-            return name;
-        }
-        return `${name} - minimum price ${this.formatCurrencyValue(minimumPrice)}`;
+        return this.getProductName(product) || 'Unnamed product';
     }
 
     private presentProductMatches(query: string, matches: ProductMatch[], action: 'load' | 'details'): void {
         const topMatches = matches.slice(0, 6);
-        let msg = `I found ${matches.length} match${matches.length === 1 ? '' : 'es'} for "${query}":\n`;
+        let msg = `I found ${matches.length} close match${matches.length === 1 ? '' : 'es'} for "${query}":\n`;
 
         topMatches.forEach(({ product }) => {
             msg += `- ${this.describeProduct(product)}\n`;
@@ -581,8 +747,8 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         }
 
         msg += action === 'details'
-            ? 'Tap a product below or type "details product name".'
-            : 'Tap a product below or type the full product name to load it.';
+            ? 'Choose one below to see a quick product summary.'
+            : 'Choose one below to start the guided quote.';
 
         const suggestions = topMatches.map(({ product }) => {
             const name = this.getProductName(product);
@@ -592,7 +758,21 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
             };
         });
 
-        this.addMessage('ai', msg, { suggestions });
+        const modalItems = matches.map(({ product }) => {
+            const name = this.getProductName(product);
+            return {
+                label: name,
+                value: `${action} ${name}`
+            };
+        });
+
+        this.addMessage('ai', msg, {
+            suggestions,
+            showAll: matches.length > topMatches.length,
+            modalTitle: 'Products',
+            modalSubtitle: action === 'details' ? 'Choose a product to see details' : 'Choose a product to start the quote',
+            modalItems
+        });
     }
 
     private getProductId(p: any): any {
@@ -601,22 +781,22 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
 
     listProducts() {
         this.isLoading = true;
-        this.addMessage('system', 'Loading products...');
+        this.addMessage('system', 'Loading available products...');
         this.ensureProductCatalog().pipe(
             takeUntil(this.destroy$),
             finalize(() => this.isLoading = false)
         ).subscribe({
             next: (products: any[]) => {
                 if (!products.length) {
-                    this.addMessage('ai', 'No products found.');
+                    this.addMessage('ai', 'I could not find any products right now.');
                     return;
                 }
-                let msg = `Products (${products.length}):\n`;
+                let msg = `Here are some products you can explore (${products.length} total):\n`;
                 products.slice(0, 15).forEach((p: any) => {
                     msg += `- ${this.describeProduct(p)}\n`;
                 });
                 if (products.length > 15) msg += `...and ${products.length - 15} more.\n`;
-                msg += 'Reply with a product name to load it, or say "details product name" for more information.';
+                msg += 'Choose a product below, or type a product name to start.';
                 const suggestions = products.slice(0, 6).map((p: any) => {
                     const name = this.getProductName(p);
                     return {
@@ -624,10 +804,23 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
                         value: `load ${name}`
                     };
                 });
-                this.addMessage('ai', msg, { suggestions });
+                const modalItems = products.map((p: any) => {
+                    const name = this.getProductName(p);
+                    return {
+                        label: name,
+                        value: `load ${name}`
+                    };
+                });
+                this.addMessage('ai', msg, {
+                    suggestions,
+                    showAll: products.length > suggestions.length,
+                    modalTitle: 'Products',
+                    modalSubtitle: 'Choose a product to start the quote',
+                    modalItems
+                });
             },
             error: (err) => {
-                this.addMessage('system', 'Failed to load products.');
+                this.addMessage('system', 'I could not load products right now.');
                 console.error(err);
             }
         });
@@ -636,12 +829,12 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
     loadProductDetails(productQuery: string) {
         const trimmed = productQuery.trim();
         if (!trimmed) {
-            this.addMessage('ai', 'Tell me which product you want details for.');
+            this.addMessage('ai', 'Tell me which product you want to learn about.');
             return;
         }
 
         this.isLoading = true;
-        this.addMessage('system', `Finding details for "${trimmed}"...`);
+        this.addMessage('system', `Getting product details for "${trimmed}"...`);
 
         this.ensureProductCatalog().pipe(
             takeUntil(this.destroy$),
@@ -650,7 +843,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
             next: (products: any[]) => {
                 const matches = this.findProductMatches(products, trimmed);
                 if (!matches.length) {
-                    this.addMessage('ai', `I couldn't find a product called "${trimmed}".`);
+                    this.addMessage('ai', `I couldn't find a product called "${trimmed}". Try a broader name like "roller" or "venetian".`);
                     return;
                 }
 
@@ -662,14 +855,14 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
                 const product = matches[0].product;
                 const productId = this.getNumericProductId(product);
                 if (productId === null) {
-                    this.addMessage('ai', 'I found the product, but it does not have a usable product record.');
+                    this.addMessage('ai', 'I found the product, but I could not open its details.');
                     return;
                 }
 
                 this.fetchProductDetailsById(productId, this.getProductName(product));
             },
             error: (err) => {
-                this.addMessage('system', 'Failed to load product details.');
+                this.addMessage('system', 'I could not load product details right now.');
                 console.error(err);
             }
         });
@@ -678,7 +871,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
     private fetchProductDetailsById(productId: number, productNameHint: string = '') {
         this.isLoading = true;
         const label = productNameHint || 'the selected product';
-        this.addMessage('system', `Fetching details for ${label}...`);
+        this.addMessage('system', `Opening a quick summary for ${label}...`);
         const params = { ...this.routeParams, product_id: productId };
         this.apiService.getProductData(params).pipe(
             takeUntil(this.destroy$),
@@ -687,21 +880,35 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
             next: (res: any) => {
                 const product = this.normalizeProducts(res)[0];
                 if (!product) {
-                    this.addMessage('ai', 'No details found for that product.');
+                    this.addMessage('ai', 'I could not find a summary for that product.');
                     return;
                 }
                 this.lastProductDetails = product;
                 this.selectedProductName = this.getProductName(product) || productNameHint;
                 const productName = this.selectedProductName || 'Product';
                 const minPrice = this.formatOptionalCurrencyValue(product.minimum_price);
-                const freeSample = String(product.pei_ecomFreeSample) === '1' ? 'Yes' : 'No';
-                const freeSamplePrice = this.formatOptionalCurrencyValue(product.pei_ecomsampleprice);
+                const hasFreeSample = this.hasFreeSample(product);
                 const description = this.stripHtml(product.pi_productdescription || '');
-                this.addMessage('ai', `Details:\n- ${productName}\n- Minimum price: ${minPrice}\n- Free sample available: ${freeSample}\n- Free sample price: ${freeSamplePrice}\n- Description: ${description}`);
-                this.addMessage('ai', 'Ask me about this product using "ask ...".');
+                const summaryLines = [
+                    `Here is a quick summary for ${productName}:`,
+                    `- Starting price: ${minPrice}`,
+                    ...this.getFreeSampleSummaryLines(product),
+                    `- Description: ${description || 'No description available.'}`
+                ];
+                this.addMessage(
+                    'ai',
+                    summaryLines.join('\n'),
+                    {
+                        suggestions: [
+                            { label: 'Starting price', value: 'starting price' },
+                            ...(hasFreeSample ? [{ label: 'Free sample', value: 'free sample' }] : []),
+                            { label: 'Guide me step by step', value: 'guide me step by step' }
+                        ]
+                    }
+                );
             },
             error: (err) => {
-                this.addMessage('system', 'Failed to load product details.');
+                this.addMessage('system', 'I could not load the product summary right now.');
                 console.error(err);
             }
         });
@@ -709,57 +916,94 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
 
     answerProductQuestion(question: string) {
         if (!this.lastProductDetails) {
-            this.addMessage('ai', 'Load product details first using "details product name".');
+            this.addMessage('ai', 'Ask me about a product first, for example "Tell me about roller blinds".');
             return;
         }
         if (!question.trim()) {
-            this.addMessage('ai', 'Please ask a specific question.');
+            this.addMessage('ai', 'Ask about something specific, like the starting price, free sample, or product description.');
             return;
         }
         const q = question.toLowerCase();
         const p = this.lastProductDetails;
         const productName = this.getProductName(p) || 'Product';
         const minPrice = this.formatOptionalCurrencyValue(p.minimum_price);
-        const freeSample = String(p.pei_ecomFreeSample) === '1' ? 'Yes' : 'No';
+        const hasFreeSample = this.hasFreeSample(p);
         const freeSamplePrice = this.formatOptionalCurrencyValue(p.pei_ecomsampleprice);
         const description = this.stripHtml(p.pi_productdescription || '');
 
-        if (q.includes('minimum') || q.includes('min price') || q.includes('price')) {
-            this.addMessage('ai', `${productName} minimum price is ${minPrice}.`);
+        if (q.includes('minimum') || q.includes('min price') || q.includes('starting price')) {
+            this.addMessage('ai', `${productName} starts from ${minPrice}.`);
             return;
         }
         if (q.includes('free sample') || q.includes('sample')) {
-            this.addMessage('ai', `Free sample available: ${freeSample}. Sample price: ${freeSamplePrice}.`);
+            this.addMessage(
+                'ai',
+                hasFreeSample
+                    ? `Free sample for ${productName}: Yes. Sample price: ${freeSamplePrice}.`
+                    : `Free sample is not available for ${productName}.`
+            );
             return;
         }
         if (q.includes('description') || q.includes('describe')) {
-            this.addMessage('ai', `Description: ${description}`);
+            this.addMessage('ai', `Description for ${productName}: ${description || 'No description available.'}`);
             return;
         }
         if (q.includes('recipe')) {
-            this.addMessage('ai', `Recipe ID: ${p.recipeid ?? 'N/A'}.`);
+            this.addMessage('ai', `Internal recipe ID: ${p.recipeid ?? 'N/A'}.`);
             return;
         }
 
         const keyMatch = this.findProductKeyMatch(q, p);
         if (keyMatch) {
             const value = this.formatProductValue(keyMatch.value);
-            this.addMessage('ai', `${keyMatch.key}: ${value}`);
+            this.addMessage('ai', `${this.humanizeLabel(keyMatch.key)}: ${value}`);
             return;
         }
 
         const summary = [
-            `Name: ${productName}`,
-            `Minimum price: ${minPrice}`,
-            `Free sample available: ${freeSample}`,
-            `Free sample price: ${freeSamplePrice}`,
-            `Description: ${description}`
+            `Product: ${productName}`,
+            `Starting price: ${minPrice}`,
+            ...this.getFreeSampleSummaryLines(p),
+            `Description: ${description || 'No description available.'}`
         ].join('\n');
         this.addMessage('ai', summary);
     }
 
+    private hasFreeSample(product: any): boolean {
+        return String(product?.pei_ecomFreeSample) === '1';
+    }
+
+    private getFreeSampleSummaryLines(product: any): string[] {
+        if (!this.hasFreeSample(product)) {
+            return [];
+        }
+
+        return [
+            '- Free sample: Yes',
+            `- Free sample price: ${this.formatOptionalCurrencyValue(product?.pei_ecomsampleprice)}`
+        ];
+    }
+
     private stripHtml(value: string): string {
         return value.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+    }
+
+    private shortenText(value: string, maxLength: number = 180): string {
+        const clean = this.stripHtml(value || '');
+        if (clean.length <= maxLength) {
+            return clean;
+        }
+
+        const truncated = clean.slice(0, maxLength).trimEnd();
+        const lastSpace = truncated.lastIndexOf(' ');
+        return `${(lastSpace > 60 ? truncated.slice(0, lastSpace) : truncated).trimEnd()}...`;
+    }
+
+    private humanizeLabel(value: string): string {
+        return value
+            .replace(/_/g, ' ')
+            .replace(/([a-z])([A-Z])/g, '$1 $2')
+            .replace(/\b\w/g, char => char.toUpperCase());
     }
 
     private normalizeCurrencySymbol(symbol: string | null | undefined): string {
@@ -889,13 +1133,13 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
             tap((results: any) => {
                 if (results) {
                     this.processInitialResults(results);
-                    this.addMessage('ai', `Product loaded${this.selectedProductName ? `: ${this.selectedProductName}` : ''}. Let's go one by one.`);
+                    this.addMessage('ai', `Great choice${this.selectedProductName ? `: ${this.selectedProductName}` : ''}. I will guide you through the options step by step.`);
                     this.applyDefaults(() => this.startGuidedOptions());
                 }
             }),
             finalize(() => this.isLoading = false)
         ).subscribe({
-            error: (err: any) => this.addMessage('system', `Error: ${err.message}`)
+            error: (err: any) => this.addMessage('system', `I could not load that product. ${err.message}`)
         });
     }
 
@@ -1232,7 +1476,12 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
     }
 
     listAvailableOptions() {
-        let msg = "Available Options:\n";
+        if (!this.parameters_data.length) {
+            this.addMessage('ai', 'Choose a product first and I will show the available options.');
+            return;
+        }
+
+        let msg = "Here are the options for this product:\n";
         this.parameters_data.forEach(field => {
             if (field.hidden) return;
             const control = this.orderForm.get(`field_${field.fieldid}`);
@@ -1241,10 +1490,10 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
 
             if (opts && opts.length) {
                 const selectedName = opts.find((o: any) => o.optionid == val)?.optionname || val;
-                msg += `- ${field.fieldname}: ${val ? 'Selected: ' + selectedName : 'Not Selected'} (${opts.length} options)\n`;
+                msg += `- ${field.fieldname}: ${val ? 'Selected ' + selectedName : 'Not selected yet'} (${opts.length} choices)\n`;
             } else if ([7, 8, 11, 31, 9, 10, 12, 32].includes(field.fieldtypeid)) {
                 const dimVal = field.fieldtypeid === this.widthField?.fieldtypeid ? this.orderForm.get('width')?.value : this.orderForm.get('drop')?.value;
-                msg += `- ${field.fieldname}: ${dimVal} (Input)\n`;
+                msg += `- ${field.fieldname}: ${dimVal || 'Not entered yet'}\n`;
             }
         });
         this.addMessage('ai', msg);
@@ -1252,7 +1501,20 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
 
     startGuidedOptions() {
         if (!this.parameters_data.length) {
-            this.addMessage('ai', 'Load a product first.');
+            const currentProductId = this.product_id ?? this.getNumericProductId(this.lastProductDetails);
+            const currentProductName = this.selectedProductName || this.getProductName(this.lastProductDetails);
+
+            if (currentProductId !== null) {
+                this.loadProduct(currentProductId, currentProductName);
+                return;
+            }
+
+            if (this.selectedProductName) {
+                this.searchProducts(this.selectedProductName, true);
+                return;
+            }
+
+            this.addMessage('ai', 'Choose a product first and then I can guide you step by step.');
             return;
         }
         this.rebuildGuidedFields(false);
@@ -1340,7 +1602,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
 
         if ((min !== null && total < min) || (max !== null && total > max)) {
             const hint = this.getMinMaxHint(field);
-            return `That number is out of range. Please enter a valid value${hint}.`;
+            return `That size is outside the allowed range. Please enter a value${hint}.`;
         }
 
         return null;
@@ -1355,7 +1617,19 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         return this.hasMandatoryRequirement(field);
     }
 
+    private isMaterialSelectionField(field: any): boolean {
+        return [5, 20, 21].includes(Number(field?.fieldtypeid));
+    }
+
+    private isAlwaysRequiredGuidedField(field: any): boolean {
+        return this.isMaterialSelectionField(field) || Number(field?.fieldtypeid) === 34;
+    }
+
     private isFieldSkippable(field: any): boolean {
+        if (this.isAlwaysRequiredGuidedField(field)) {
+            return false;
+        }
+
         return !this.hasMandatoryRequirement(field);
     }
 
@@ -1383,8 +1657,8 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         }
 
         const field = this.guidedFields[this.guidedIndex];
-        if (this.isFieldMandatory(field)) {
-            this.addMessage('ai', `${field.fieldname} is required, so it cannot be skipped.`);
+        if (!this.isFieldSkippable(field)) {
+            this.addMessage('ai', `${field.fieldname} needs to be chosen before continuing.`);
             return;
         }
 
@@ -1395,7 +1669,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
 
     goBackGuidedField() {
         if (this.guidedIndex < 0 || this.guidedIndex >= this.guidedFields.length) {
-            this.addMessage('ai', 'There is no active guided step to go back from.');
+            this.addMessage('ai', 'There is no active step to go back to right now.');
             return;
         }
 
@@ -1414,7 +1688,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         if (this.guidedIndex < 0 || this.guidedIndex >= this.guidedFields.length) {
             this.guidedIndex = -1;
             this.currentPromptMessageIndex = null;
-            this.addMessage('system', 'All options reviewed. Getting the price...');
+            this.addMessage('system', 'Everything looks complete. I am calculating the price now...');
             this.calculatePrice();
             return;
         }
@@ -1434,34 +1708,41 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
             const unitLabel = dimensionType ? this.getCurrentUnitLabel() : '';
             const hint = this.getMinMaxHint(field);
             const inputLabel = unitLabel ? `${label} (${unitLabel})` : `${label} (number)`;
-            const idx = this.addMessage('ai', `Enter ${inputLabel}${hint}.`, this.getPromptActions(field));
+            const idx = this.addMessage('ai', `Please enter ${inputLabel}${hint}.`, this.getPromptActions(field));
             this.currentPromptMessageIndex = idx;
             return;
         }
         if (isText && opts.length === 0) {
             const label = field.fieldname || 'value';
-            const idx = this.addMessage('ai', `Enter ${label}.`, this.getPromptActions(field));
+            const idx = this.addMessage('ai', `Please enter ${label}.`, this.getPromptActions(field));
             this.currentPromptMessageIndex = idx;
             return;
         }
         const top = opts.slice(0, 8);
-        let msg = `Choose ${field.fieldname}. Options:\n`;
+        let msg = `Please choose ${field.fieldname}:\n`;
         top.forEach((o: any, i: number) => {
             msg += `${i + 1}. ${o.optionname}\n`;
         });
         if (opts.length > top.length) {
-            msg += `...and ${opts.length - top.length} more. Reply with a number or name.`;
+            msg += `...and ${opts.length - top.length} more. Reply with a number or a name, or tap "Show all".`;
         } else {
-            msg += 'Reply with a number or name.';
+            msg += 'Reply with a number or a name.';
         }
         const suggestions = top.map((o: any) => ({
             label: o.optionname,
             value: o.optionname
         }));
         const allowModal = opts.length > top.length;
+        const modalItems = opts.map((o: any) => ({
+            label: o.optionname,
+            value: o.optionname
+        }));
         const idx = this.addMessage('ai', msg, {
             suggestions,
             showAll: allowModal,
+            modalTitle: field.fieldname || 'Options',
+            modalSubtitle: 'Choose an option',
+            modalItems,
             ...this.getPromptActions(field)
         });
         this.currentPromptMessageIndex = idx;
@@ -1490,7 +1771,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
                         control.updateValueAndValidity({ emitEvent: false });
                         if (control.invalid) {
                             const hint = this.getMinMaxHint(field);
-                            this.addMessage('ai', `That number is out of range. Please enter a valid value${hint}.`);
+                            this.addMessage('ai', `That size is outside the allowed range. Please enter a value${hint}.`);
                             return;
                         }
                         control.markAsDirty();
@@ -1548,7 +1829,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
                     });
                 return;
             }
-            this.addMessage('ai', `I couldn't match "${search}". Reply with a number or name from the list.`);
+            this.addMessage('ai', `I couldn't match "${search}". Please choose one of the options shown, or tap "Show all".`);
             return;
         }
 
@@ -1575,7 +1856,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         }
 
         if (!found) {
-            this.addMessage('ai', `Could not find option "${search}".`);
+            this.addMessage('ai', `I could not find an option called "${search}".`);
         }
     }
 
@@ -1596,7 +1877,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         if (!control) return of(void 0);
         control.setValue(val);
         this.userConfiguredFields.add(Number(field.fieldid));
-        this.addMessage('system', `Set ${field.fieldname} to ${optionObj.optionname}`);
+        this.addMessage('system', `${field.fieldname} set to ${optionObj.optionname}.`);
         return this.applyFieldValue(this.getCurrentRouteParams(), field, val, false, optionObj);
     }
 
@@ -2393,13 +2674,13 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
 
     calculatePrice() {
         if (!this.product_id) {
-            this.addMessage('ai', 'Load a product first before asking for a price.');
+            this.addMessage('ai', 'Choose a product first and then I can prepare a price.');
             return;
         }
 
         const missingFields = this.getMissingMandatoryFields();
         if (missingFields.length > 0) {
-            this.addMessage('ai', `Please complete the required fields first: ${missingFields.join(', ')}.`);
+            this.addMessage('ai', `I still need a few required details before I can price this: ${missingFields.join(', ')}.`);
             return;
         }
 
@@ -2410,7 +2691,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         const pricingColorId = this.productCategory === 2 ? '' : this.colorid;
 
         this.isLoading = true;
-        this.addMessage('system', 'Calculating price...');
+        this.addMessage('system', 'Calculating the quote...');
 
         this.apiService.getVat(pricingParams).pipe(
             switchMap(vatRes => {
@@ -2529,11 +2810,11 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
                 const breakdown = this.buildPriceBreakdown(priceRes.fullpriceobject);
                 this.addMessage(
                     'ai',
-                    breakdown || `The price is ${this.currencySymbol}${Number(priceRes.fullpriceobject.grossprice).toFixed(2)}.`
+                    breakdown || `Your price is ${this.currencySymbol}${Number(priceRes.fullpriceobject.grossprice).toFixed(2)}.`
                 );
             } else {
                 this.grossPrice = null;
-                this.addMessage('ai', 'Could not calculate the price with the current selections.');
+                this.addMessage('ai', 'I could not calculate a price with the current selections.');
             }
         });
     }
