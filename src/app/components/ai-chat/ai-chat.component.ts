@@ -141,6 +141,13 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
     }
 
     addMessage(sender: 'user' | 'system' | 'ai', text: string, data?: any): number {
+        if (sender === 'user') {
+            this.messages.forEach(msg => {
+                if (msg.data) {
+                    msg.data.disabled = true;
+                }
+            });
+        }
         this.messages.push({ sender, text, data });
         this.cd.markForCheck();
         this.scrollToBottom();
