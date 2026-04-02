@@ -166,6 +166,8 @@ interface SelectProductOption {
   fieldtypeid: number;
   optionqty?: number;
   fieldoptionlinkid?: number;
+  fieldid?: number;
+  hasprice?: any;
 }
 
 interface FractionOption {
@@ -2723,7 +2725,8 @@ public onToggleLoopAnimate(): void {
           fieldtypeid: field.fieldtypeid,
           optionqty: field.optionquantity || 1,
           fieldoptionlinkid: opt.fieldoptionlinkid,
-          fieldid: field.fieldid
+          fieldid: field.fieldid,
+          hasprice: opt?.hasprice
         };
 
         const index = this.selected_option_data.findIndex(
@@ -3497,8 +3500,12 @@ public onToggleLoopAnimate(): void {
     return index;
   }
 
+  optionHasPrice(option: { hasprice?: any } | null | undefined): boolean {
+    return Number(option?.hasprice) === 1;
+  }
+
   getOptionDisplayPrice(option: ProductOption | null | undefined): number | null {
-    if (!option) {
+    if (!option || !this.optionHasPrice(option)) {
       return null;
     }
 
@@ -3506,7 +3513,7 @@ public onToggleLoopAnimate(): void {
   }
 
   getOptionFallbackPrice(option: ProductOption | null | undefined): number | null {
-    if (!option || this.parsePositivePrice(option.unitcost) !== null) {
+    if (!option || !this.optionHasPrice(option) || this.parsePositivePrice(option.unitcost) !== null) {
       return null;
     }
 

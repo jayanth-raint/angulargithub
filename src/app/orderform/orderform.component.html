@@ -310,7 +310,7 @@
                               style="vertical-align: middle; margin-right: 8px; border-radius: 3px;">
                           </ng-container>
                           {{ option.optionname }}
-                            <span *ngIf="option.unitcost > 0">
+                            <span *ngIf="optionHasPrice(option) && option.unitcost > 0">
                                 — {{currencySymbol}}{{ option.unitcost }}
                               </span>
                           <span *ngIf="getOptionFallbackPrice(option) as optionPrice">
