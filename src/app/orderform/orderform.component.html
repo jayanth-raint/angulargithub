@@ -313,6 +313,9 @@
                             <span *ngIf="option.unitcost > 0">
                                 — {{currencySymbol}}{{ option.unitcost }}
                               </span>
+                          <span *ngIf="getOptionFallbackPrice(option) as optionPrice">
+                            - {{ currencySymbol }}{{ optionPrice | number:'1.0-2' }}
+                          </span>
                         </mat-option>
                       </mat-select>
                     </mat-form-field>
@@ -396,6 +399,9 @@
                           </ng-container>
 
                           {{ option.optionname }}
+                          <span *ngIf="getOptionDisplayPrice(option) as optionPrice">
+                            - {{ currencySymbol }}{{ optionPrice | number:'1.0-2' }}
+                          </span>
                       </mat-option>
 
                   </mat-select>

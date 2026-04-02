@@ -156,8 +156,9 @@ interface ProductOption {
   pricegroupid: string;
   optioncode?: string;
   optionquantity?: any;
-  unitcost?:any;
-  hasprice?:any;
+  unitcost?: any;
+  ecom_unitcost?: string | number | null;
+  hasprice?: any;
   forchildfieldoptionlinkid?: string;
 }
 interface SelectProductOption {
@@ -3494,6 +3495,33 @@ public onToggleLoopAnimate(): void {
 
   trackByIndex(index: number): number {
     return index;
+  }
+
+  getOptionDisplayPrice(option: ProductOption | null | undefined): number | null {
+    if (!option) {
+      return null;
+    }
+
+    return this.parsePositivePrice(option.ecom_unitcost) ?? this.parsePositivePrice(option.unitcost);
+  }
+
+  getOptionFallbackPrice(option: ProductOption | null | undefined): number | null {
+    if (!option || this.parsePositivePrice(option.unitcost) !== null) {
+      return null;
+    }
+
+    return this.parsePositivePrice(option.ecom_unitcost);
+  }
+
+  private parsePositivePrice(value: unknown): number | null {
+    if (value === null || value === undefined || value === '') {
+      return null;
+    }
+
+    const normalizedValue = typeof value === 'string' ? value.replace(/,/g, '').trim() : value;
+    const parsedValue = Number(normalizedValue);
+
+    return Number.isFinite(parsedValue) && parsedValue > 0 ? parsedValue : null;
   }
 
   // Public API: toggle search globally
