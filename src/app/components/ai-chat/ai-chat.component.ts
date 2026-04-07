@@ -1773,6 +1773,15 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         this.currentPromptMessageIndex = idx;
     }
 
+    private findOptionByName(options: any[], search: string): any | undefined {
+        const lower = search.trim().toLowerCase();
+        if (!lower) return undefined;
+
+        return options.find((option: any) => String(option?.optionname || '').toLowerCase() === lower)
+            ?? options.find((option: any) => String(option?.optionname || '').toLowerCase().startsWith(lower))
+            ?? options.find((option: any) => String(option?.optionname || '').toLowerCase().includes(lower));
+    }
+
     trySelectOption(search: string) {
         if (this.guidedIndex >= 0 && this.guidedIndex < this.guidedFields.length) {
             const field = this.guidedFields[this.guidedIndex];
@@ -1837,12 +1846,9 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
 
             if (/^\d+$/.test(trimmed)) {
                 const idx = Number(trimmed) - 1;
-                match = opts[idx];
+                match = idx >= 0 && idx < opts.length ? opts[idx] : this.findOptionByName(opts, trimmed);
             } else {
-                const lower = trimmed.toLowerCase();
-                match = opts.find((o: any) => o.optionname.toLowerCase() === lower)
-                    ?? opts.find((o: any) => o.optionname.toLowerCase().startsWith(lower))
-                    ?? opts.find((o: any) => o.optionname.toLowerCase().includes(lower));
+                match = this.findOptionByName(opts, trimmed);
             }
 
             if (match) {
@@ -1862,10 +1868,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
 
         for (const fieldId in this.option_data) {
             const opts = this.option_data[fieldId];
-            const lower = search.toLowerCase();
-            const match = opts.find((o: any) => o.optionname.toLowerCase() === lower)
-                ?? opts.find((o: any) => o.optionname.toLowerCase().startsWith(lower))
-                ?? opts.find((o: any) => o.optionname.toLowerCase().includes(lower));
+            const match = this.findOptionByName(opts, search);
 
             if (match) {
                 const field = this.parameters_data.find(f => f.fieldid == fieldId);
