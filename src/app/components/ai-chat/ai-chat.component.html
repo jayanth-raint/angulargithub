@@ -163,7 +163,10 @@
         <div *ngIf="configSummary.length > 0" class="config-list">
           <div *ngFor="let item of configSummary" class="config-item">
             <span class="config-label">{{ item.label }}</span>
-            <span class="config-value">{{ item.value }}</span>
+            <span class="config-value">
+              <img *ngIf="item.image" [src]="item.image" [alt]="item.imageAlt || item.value" class="config-thumb" />
+              <span>{{ item.value }}</span>
+            </span>
           </div>
         </div>
 

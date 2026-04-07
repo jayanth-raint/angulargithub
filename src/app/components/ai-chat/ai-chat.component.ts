@@ -19,6 +19,13 @@ interface ProductMatch {
     score: number;
 }
 
+interface ConfigSummaryItem {
+    label: string;
+    value: string;
+    image?: string;
+    imageAlt?: string;
+}
+
 @Component({
     selector: 'app-ai-chat',
     standalone: true,
@@ -223,18 +230,51 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         return option?.label || option?.optionname || '';
     }
 
-    get configSummary(): Array<{ label: string; value: string }> {
+    private buildConfigSummaryItem(field: any, value: string, option?: any): ConfigSummaryItem {
+        const image = this.getSummaryOptionImage(field, option);
+        return {
+            label: field.fieldname as string,
+            value,
+            ...(image ? { image, imageAlt: `${field.fieldname} ${value}` } : {})
+        };
+    }
+
+    private getSummaryOptionImage(field: any, option?: any): string {
+        if (!this.isMaterialSelectionField(field)) {
+            return '';
+        }
+
+        const candidates = [
+            option,
+            ...(Array.isArray(field?.optionvalue)
+                ? field.optionvalue
+                : field?.optionvalue
+                    ? [field.optionvalue]
+                    : [])
+        ].filter(Boolean);
+
+        for (const candidate of candidates) {
+            const imageUrl = this.getOptionImageUrl(candidate);
+            if (imageUrl) {
+                return imageUrl;
+            }
+        }
+
+        return '';
+    }
+
+    get configSummary(): ConfigSummaryItem[] {
         return this.parameters_data
             .filter(f => f.fieldname && f.fieldtypeid !== 17 && this.userConfiguredFields.has(Number(f.fieldid)))
             .map(f => {
                 // valuename is set by updateFieldValues when an option is selected
                 if (f.valuename) {
-                    return { label: f.fieldname as string, value: f.valuename };
+                    return this.buildConfigSummaryItem(f, f.valuename);
                 }
 
                 const controlVal = this.orderForm.get(`field_${f.fieldid}`)?.value;
                 if (controlVal === '' || controlVal === null || controlVal === undefined) {
-                    return { label: f.fieldname as string, value: '' };
+                    return this.buildConfigSummaryItem(f, '');
                 }
 
                 // Look up option name from option_data by matching the stored option id
@@ -242,11 +282,11 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
                 if (options && options.length > 0) {
                     const matched = options.find((o: any) => String(o.optionid) === String(controlVal));
                     if (matched?.optionname) {
-                        return { label: f.fieldname as string, value: matched.optionname };
+                        return this.buildConfigSummaryItem(f, matched.optionname, matched);
                     }
                 }
 
-                return { label: f.fieldname as string, value: String(controlVal) };
+                return this.buildConfigSummaryItem(f, String(controlVal));
             })
             .filter(item => item.value !== '');
     }

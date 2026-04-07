@@ -709,7 +709,7 @@
 .config-item {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
   padding: 6px 6px;
   border-radius: 8px;
@@ -732,12 +732,32 @@
 }
 
 .config-value {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
   color: var(--text);
   font-weight: 600;
   text-align: right;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   max-width: 55%;
+  min-width: 0;
+}
+
+.config-value span {
+  min-width: 0;
   word-break: break-word;
+}
+
+.config-thumb {
+  width: 32px;
+  height: 32px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid rgba(22, 32, 40, 0.12);
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 6px 14px rgba(22, 32, 40, 0.08);
+  flex-shrink: 0;
 }
 
 /* Price cards */
