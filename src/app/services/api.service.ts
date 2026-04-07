@@ -103,6 +103,23 @@ export class ApiService {
     return `${prefix}:${JSON.stringify(params)}`;
   }
 
+  private filterPricedOptionData(optiondata: any): any {
+    if (!Array.isArray(optiondata)) {
+      return optiondata;
+    }
+
+    return optiondata
+      .filter(option => Number(option?.hasprice) === 1)
+      .map(option => {
+        if (!option || typeof option !== 'object') {
+          return option;
+        }
+
+        const { hasprice, ...rest } = option;
+        return rest;
+      });
+  }
+
   private fromCacheOr<T extends ApiResponse>(key: string, factory: () => Observable<T>): Observable<T> {
     const cached = this.cache.get(key) as Observable<T> | undefined;
     if (cached) return cached;
@@ -441,6 +458,7 @@ export class ApiService {
     fabricFieldType: number = 0
   ) {
     const { api_url, api_key, api_name, recipeid, product_id } = params;
+    const filteredOptionData = this.filterPricedOptionData(optiondata);
     const payload = {
       blindopeningwidth: [],
       productid: product_id,
@@ -450,7 +468,7 @@ export class ApiService {
       drop: drop,
       pricegroup: [pricegroup],
       customertype: 4,
-      optiondata: optiondata,
+      optiondata: filteredOptionData,
       unittype: unittype,
       orderitemqty: 1,
       jobid: null,

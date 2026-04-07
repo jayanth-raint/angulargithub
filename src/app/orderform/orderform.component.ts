@@ -156,8 +156,9 @@ interface ProductOption {
   pricegroupid: string;
   optioncode?: string;
   optionquantity?: any;
-  unitcost?:any;
-  hasprice?:any;
+  unitcost?: any;
+  ecom_unitcost?: string | number | null;
+  hasprice?: any;
   forchildfieldoptionlinkid?: string;
 }
 interface SelectProductOption {
@@ -165,6 +166,8 @@ interface SelectProductOption {
   fieldtypeid: number;
   optionqty?: number;
   fieldoptionlinkid?: number;
+  fieldid?: number;
+  hasprice?: any;
 }
 
 interface FractionOption {
@@ -2722,7 +2725,8 @@ public onToggleLoopAnimate(): void {
           fieldtypeid: field.fieldtypeid,
           optionqty: field.optionquantity || 1,
           fieldoptionlinkid: opt.fieldoptionlinkid,
-          fieldid: field.fieldid
+          fieldid: field.fieldid,
+          hasprice: opt?.hasprice
         };
 
         const index = this.selected_option_data.findIndex(
@@ -3013,6 +3017,29 @@ public onToggleLoopAnimate(): void {
     this.updateFieldValues(field, value, 'Totalwidth');
     this.threeService.setDimensions(this.width, this.drop);
     // Only update toggle visibility; do not auto-change mode
+    this.updateShowDimensionsToggle();
+  }
+  private syncDimensionTotalsFromField(field: ProductField): void {
+    const control = this.orderForm.get(`field_${field.fieldid}`);
+    if (!control) {
+      return;
+    }
+
+    if ([7, 8, 11, 31].includes(field.fieldtypeid)) {
+      const fractionValue = this.showFractions
+        ? Number(this.orderForm.get('widthfraction')?.value) || 0
+        : 0;
+      this.width = (Number(control.value) || 0) + fractionValue;
+    } else if ([9, 10, 12, 32].includes(field.fieldtypeid)) {
+      const fractionValue = this.showFractions
+        ? Number(this.orderForm.get('dropfraction')?.value) || 0
+        : 0;
+      this.drop = (Number(control.value) || 0) + fractionValue;
+    } else {
+      return;
+    }
+
+    this.threeService.setDimensions(this.width, this.drop);
     this.updateShowDimensionsToggle();
   }
   getUnitLabel(): string {
@@ -3336,14 +3363,18 @@ public onToggleLoopAnimate(): void {
                       if (selectedOption) {
                         control.setValue(numericOptionId, { emitEvent: false });
                         this.updateFieldValues(field, selectedOption, 'rules update select');
+                        this.syncDimensionTotalsFromField(field);
                       }
                     } else if (optionvalue && optionid !== 0) {
                       control.setValue(optionid, { emitEvent: false });
                       this.updateFieldValues(field, optionvalue, 'rules update text');
+                      this.syncDimensionTotalsFromField(field);
                     }
-                    this.updateAccordionData();
                   });
                 });
+                this.rulesorderitem = this.orderitemdata(true);
+                this.previousFormValue = { ...this.orderForm.getRawValue() };
+                this.updateAccordionData();
               }
 
               if (this.formulacount > 0) {
@@ -3467,6 +3498,37 @@ public onToggleLoopAnimate(): void {
 
   trackByIndex(index: number): number {
     return index;
+  }
+
+  optionHasPrice(option: { hasprice?: any } | null | undefined): boolean {
+    return Number(option?.hasprice) === 1;
+  }
+
+  getOptionDisplayPrice(option: ProductOption | null | undefined): number | null {
+    if (!option || !this.optionHasPrice(option)) {
+      return null;
+    }
+
+    return this.parsePositivePrice(option.ecom_unitcost) ?? this.parsePositivePrice(option.unitcost);
+  }
+
+  getOptionFallbackPrice(option: ProductOption | null | undefined): number | null {
+    if (!option || !this.optionHasPrice(option) || this.parsePositivePrice(option.unitcost) !== null) {
+      return null;
+    }
+
+    return this.parsePositivePrice(option.ecom_unitcost);
+  }
+
+  private parsePositivePrice(value: unknown): number | null {
+    if (value === null || value === undefined || value === '') {
+      return null;
+    }
+
+    const normalizedValue = typeof value === 'string' ? value.replace(/,/g, '').trim() : value;
+    const parsedValue = Number(normalizedValue);
+
+    return Number.isFinite(parsedValue) && parsedValue > 0 ? parsedValue : null;
   }
 
   // Public API: toggle search globally
