@@ -112,13 +112,12 @@
                 [(ngModel)]="userInput"
                 (keyup.enter)="sendMessage()"
                 type="text"
-                placeholder="Try: I need roller blinds / show price / 1000x1200"
+                placeholder="Try: I need roller blinds"
               />
               <button (click)="sendMessage()" [disabled]="!userInput.trim()">Send</button>
             </div>
             <div class="input-help">
-              You can type naturally. Examples: "I need roller blinds", "Tell me about vertical blinds",
-              "Guide me step by step", "Show price".
+              You can type naturally. Examples: "I need roller blinds", "Tell me about vertical blinds".
             </div>
           </div>
         </div>
