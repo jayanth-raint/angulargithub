@@ -317,6 +317,9 @@ hasDescriptionContent = false;
   private prevIs3DOn: boolean = false;
   private viewInitialized = false;
   private pendingVisualizerProductName: string | null = null;
+  private pendingQuickQuoteMeasurements:
+    | { unit: string; width: number; drop: number }
+    | null = null;
 
   private updateShowDimensionsToggle(): void {
     try {
@@ -354,6 +357,118 @@ hasDescriptionContent = false;
     }
 
     return '';
+  }
+
+  private captureQuickQuoteMeasurementParams(params?: any): void {
+    const unit = String(params?.unit || '').trim().toLowerCase();
+    const width = Number(params?.width);
+    const drop = Number(params?.drop);
+
+    if (!unit || !Number.isFinite(width) || width <= 0 || !Number.isFinite(drop) || drop <= 0) {
+      this.pendingQuickQuoteMeasurements = null;
+      return;
+    }
+
+    this.pendingQuickQuoteMeasurements = {
+      unit,
+      width,
+      drop
+    };
+  }
+
+  private resolveRequestedUnitType(unit: string): number {
+    const normalized = String(unit || '').trim().toLowerCase();
+    if (!normalized) {
+      return 0;
+    }
+
+    if (normalized === 'inches' || normalized === 'inch' || normalized === 'in') {
+      return 4;
+    }
+    if (normalized === 'cm') {
+      return 1;
+    }
+    if (normalized === 'mm') {
+      return 2;
+    }
+
+    const matchedOption = (this.unitOption || []).find((option: any) =>
+      String(option?.optionname || '').trim().toLowerCase() === normalized
+    );
+    return Number(matchedOption?.optionid || 0);
+  }
+
+  private findClosestFractionValue(decimalPart: number): number {
+    const target = Math.max(0, decimalPart || 0);
+    const options = Array.isArray(this.inchfraction_array) ? this.inchfraction_array : [];
+    if (!options.length || target <= 0) {
+      return 0;
+    }
+
+    const closest = options.reduce((best: any, current: any) => {
+      const bestValue = Number(best?.decimalvalue ?? best ?? 0);
+      const currentValue = Number(current?.decimalvalue ?? 0);
+      return Math.abs(currentValue - target) < Math.abs(bestValue - target) ? current : best;
+    }, options[0]);
+
+    return Number(closest?.decimalvalue ?? 0) || 0;
+  }
+
+  private applyPendingQuickQuoteMeasurementsToForm(): void {
+    const pending = this.pendingQuickQuoteMeasurements;
+    if (!pending || !this.orderForm || !this.widthField || !this.dropField) {
+      return;
+    }
+
+    const widthControl = this.orderForm.get(`field_${this.widthField.fieldid}`);
+    const dropControl = this.orderForm.get(`field_${this.dropField.fieldid}`);
+    if (!widthControl || !dropControl) {
+      return;
+    }
+
+    let widthValue = pending.width;
+    let dropValue = pending.drop;
+    let widthFractionValue = 0;
+    let dropFractionValue = 0;
+
+    if (this.unittype === 4) {
+      const widthWhole = Math.floor(widthValue);
+      const dropWhole = Math.floor(dropValue);
+      widthFractionValue = this.findClosestFractionValue(widthValue - widthWhole);
+      dropFractionValue = this.findClosestFractionValue(dropValue - dropWhole);
+      widthValue = widthWhole;
+      dropValue = dropWhole;
+    }
+
+    widthControl.setValue(widthValue, { emitEvent: false });
+    dropControl.setValue(dropValue, { emitEvent: false });
+    this.orderForm.get('widthfraction')?.setValue(widthFractionValue, { emitEvent: false });
+    this.orderForm.get('dropfraction')?.setValue(dropFractionValue, { emitEvent: false });
+
+    this.handleWidthChange(this.routeParams, this.widthField, widthValue);
+    this.handleDropChange(this.routeParams, this.dropField, dropValue);
+    this.previousFormValue = { ...this.orderForm.getRawValue() };
+    this.priceUpdate.next();
+    this.updateAccordionData();
+    this.get_freesample();
+    this.pendingQuickQuoteMeasurements = null;
+  }
+
+  private applyPendingQuickQuoteMeasurements(): void {
+    const pending = this.pendingQuickQuoteMeasurements;
+    if (!pending || !this.unitField || !this.orderForm) {
+      return;
+    }
+
+    const requestedUnitType = this.resolveRequestedUnitType(pending.unit);
+    const unitControl = this.orderForm.get(`field_${this.unitField.fieldid}`);
+
+    if (requestedUnitType > 0 && unitControl && requestedUnitType !== this.unittype) {
+      unitControl.setValue(requestedUnitType);
+      return;
+    }
+
+    this.applyPendingQuickQuoteMeasurementsToForm();
   }
 
   get_freesample() {
@@ -584,9 +699,11 @@ hasDescriptionContent = false;
       this.route.params.pipe(
         takeUntil(this.destroy$)
       ).subscribe(paramsFromRoute => {
+        const liveQueryParams = this.route.snapshot.queryParams || {};
         const params = {
+          ...liveQueryParams,
           ...paramsFromRoute,
-          cart_productid: this.resolveCartProductId(paramsFromRoute),
+          cart_productid: this.resolveCartProductId({ ...liveQueryParams, ...paramsFromRoute }),
           api_url: environment.apiUrl,
           api_key: environment.apiKey,
           api_name: environment.apiName,
@@ -1350,6 +1467,7 @@ hasDescriptionContent = false;
     productData$.pipe(
       takeUntil(this.destroy$),
       switchMap((productData: any) => {
+        this.captureQuickQuoteMeasurementParams(params);
         if (productData.result?.EcomProductlist?.length > 0) {
           const data: ProductDetails = productData.result.EcomProductlist[0];
           this.shutter_product_details = productData.result.ShutterProductDetails;
@@ -1549,6 +1667,7 @@ hasDescriptionContent = false;
               const selectedunitOption = this.unitField.optionsvalue.find(opt => `${opt.optionid}` === `${this.unittype}`);
               this.updateFieldValues(this.unitField, selectedunitOption, 'updateunittype');
             }
+            this.applyPendingQuickQuoteMeasurements();
           }
         }
       }),
@@ -3221,6 +3340,7 @@ hasDescriptionContent = false;
         this.showFractions = false;
         this.inchfraction_array = [];
       }
+      this.applyPendingQuickQuoteMeasurementsToForm();
       this.updateAccordionData();
       this.cd.markForCheck();
     });

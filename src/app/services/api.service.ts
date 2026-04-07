@@ -119,6 +119,12 @@ export class ApiService {
     return this.fromCacheOr(key, () => this.callApi('GET', passData, payload, false, false, api_url, api_key, api_name));
   }
 
+  getProducts(params: ApiCommonParams): Observable<ApiResponse> {
+    const { api_url, api_key, api_name } = params;
+    const passData = 'getproducts';
+    return this.callApi('GET', passData, null, false, false, api_url, api_key, api_name);
+  }
+
   getRecipeList(params: ApiCommonParams): Observable<ApiResponse> {
     const { api_url, api_key, api_name, product_id, ...payload } = params;
     const passData = `products/recipe/list/${product_id}`;
@@ -335,15 +341,22 @@ relatedProducts(
   colorid: number = 0
 ): Observable<ApiResponse> {
 
- const { api_url, api_key, api_name, product_id, ...rest } = params;
+ const { api_url, api_key, api_name, product_id } = params;
 
   let fabric_id = related_fabric || colorid;
 
-  const payload = {
-    related_fabric: fabric_id,
-    colorid: colorid,
+  const payload: Record<string, any> = {
     productid: product_id,
   };
+
+  if (fabric_id > 0) {
+    payload['related_fabric'] = fabric_id;
+  }
+
+  if (colorid > 0) {
+    payload['colorid'] = colorid;
+  }
+
     const passData = `fabriclistview/${category_id}/${product_id}/?page=1&perpage=2000`;
 
     return this.callApi('POST', passData, payload, false, false, api_url, api_key, api_name);

@@ -1,0 +1,426 @@
+<div class="quick-quote-container">
+  <div class="quick-quote-skeleton" *ngIf="loading && products.length === 0" aria-hidden="true">
+    <div class="quick-quote-skeleton-header">
+      <div class="skeleton qq-skeleton-title"></div>
+      <div class="skeleton qq-skeleton-subtitle"></div>
+    </div>
+
+    <div class="quick-quote-skeleton-step">
+      <div class="skeleton qq-skeleton-step-head"></div>
+      <div class="quick-quote-skeleton-products">
+        <div class="qq-skeleton-product-card" *ngFor="let _ of skeletonProductCards">
+          <div class="skeleton qq-skeleton-product-image"></div>
+          <div class="skeleton qq-skeleton-product-line"></div>
+          <div class="skeleton qq-skeleton-product-line short"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="quick-quote-skeleton-step">
+      <div class="skeleton qq-skeleton-step-head"></div>
+      <div class="quick-quote-skeleton-fields">
+        <div class="skeleton qq-skeleton-field"></div>
+        <div class="skeleton qq-skeleton-field"></div>
+      </div>
+    </div>
+
+    <div class="quick-quote-skeleton-step">
+      <div class="skeleton qq-skeleton-step-head"></div>
+      <div class="quick-quote-skeleton-fields">
+        <div class="skeleton qq-skeleton-field"></div>
+        <div class="skeleton qq-skeleton-field"></div>
+        <div class="skeleton qq-skeleton-button"></div>
+      </div>
+    </div>
+  </div>
+
+  <ng-container *ngIf="!(loading && products.length === 0)">
+  <div class="quick-quote-header">
+    <h2>Quick Quote</h2>
+    <p class="quick-quote-description">
+      Choose your blind and product type, then enter your measurements to get an instant estimate.
+      Based on your selected fabric, the corresponding options are shown automatically.
+    </p>
+  </div>
+  <form [formGroup]="form" (ngSubmit)="onSubmit()">
+    <section class="step-accordion" [class.locked]="!canAccessStep(1)">
+      <div class="step-header">
+        <div class="step-head-left">
+          <span class="step-title">1. Choose Blinds</span>
+          <span class="step-summary">{{ getChooseBlindsSummary() }}</span>
+        </div>
+        <div class="step-head-right">
+          <button
+            type="button"
+            class="step-edit-btn"
+            aria-label="Toggle choose blinds"
+            (click)="toggleStep(1)">
+            <mat-icon>{{ isStepExpanded(1) ? 'expand_less' : 'expand_more' }}</mat-icon>
+          </button>
+          <span class="step-state" [class.visible]="isChooseStepComplete()">✓</span>
+        </div>
+      </div>
+      <div class="step-content" *ngIf="isStepExpanded(1)">
+        <div class="product-picker">
+          <div class="product-grid">
+            <button
+              type="button"
+              class="product-card"
+              *ngFor="let product of products"
+              [class.active]="form.get('product')?.value === product.id"
+              (click)="selectProduct(product)">
+              <span class="product-selected-badge" *ngIf="form.get('product')?.value === product.id">✓</span>
+              <img
+                *ngIf="product.imageUrl; else noImageTpl"
+                class="product-thumb-img"
+                [src]="product.imageUrl"
+                [alt]="product.name"
+                (error)="product.imageUrl = ''" />
+              <ng-template #noImageTpl>
+                <div class="product-thumb">No Image</div>
+              </ng-template>
+              <div class="product-card-body">
+                <div class="product-name">{{ product.name }}</div>
+                <div class="product-min-price" *ngIf="product.minPrice > 0">
+                  Price from {{ currencySymbol }}{{ product.minPrice | number:'1.2-2' }}
+                </div>
+              </div>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="step-accordion" [class.locked]="!canAccessStep(2)">
+      <div class="step-header" [attr.title]="!canAccessStep(2) ? 'Complete previous step first' : null">
+        <div class="step-head-left">
+          <span class="step-title">2. Choose Measurements</span>
+          <span class="step-summary">{{ getMeasurementSummary() }}</span>
+        </div>
+        <div class="step-head-right">
+          <button
+            type="button"
+            class="step-edit-btn"
+            aria-label="Toggle measurements"
+            [disabled]="!canAccessStep(2)"
+            (click)="toggleStep(2)">
+            <mat-icon>{{ isStepExpanded(2) ? 'expand_less' : 'expand_more' }}</mat-icon>
+          </button>
+          <span class="step-state" [class.visible]="isMeasurementStepComplete()">✓</span>
+        </div>
+      </div>
+      <div class="step-content" *ngIf="isStepExpanded(2)">
+        <div class="unit-row">
+          <label class="unit-label">Unit Type</label>
+          <div class="unit-toggle" role="radiogroup" aria-label="Unit Type">
+            <button
+              *ngFor="let option of unitOptions"
+              type="button"
+              class="unit-toggle-btn"
+              [class.active]="form.get('unit')?.value === option.value"
+              (click)="selectUnit(option.value)">
+              {{ option.label }}
+            </button>
+          </div>
+        </div>
+
+        <div class="dimension-row">
+          <mat-form-field class="dimension-main">
+            <mat-label>Width</mat-label>
+            <input matInput type="number" formControlName="width" />
+          </mat-form-field>
+
+          <mat-form-field class="dimension-fraction" *ngIf="form.get('unit')?.value === 'inches'">
+            <mat-select formControlName="widthFraction">
+              <mat-option *ngFor="let fraction of widthFractionOptions" [value]="fraction.decimalvalue">{{ fraction.name }}</mat-option>
+            </mat-select>
+          </mat-form-field>
+        </div>
+
+        <div class="dimension-row">
+          <mat-form-field class="dimension-main">
+            <mat-label>Height</mat-label>
+            <input matInput type="number" formControlName="height" />
+          </mat-form-field>
+
+          <mat-form-field class="dimension-fraction" *ngIf="form.get('unit')?.value === 'inches'">
+            <mat-select formControlName="heightFraction">
+              <mat-option *ngFor="let fraction of heightFractionOptions" [value]="fraction.decimalvalue">{{ fraction.name }}</mat-option>
+            </mat-select>
+          </mat-form-field>
+        </div>
+      </div>
+    </section>
+
+    <section class="step-accordion" [class.locked]="!canAccessStep(3)">
+      <div class="step-header" [attr.title]="!canAccessStep(3) ? 'Complete previous step first' : null">
+        <div class="step-head-left">
+          <span class="step-title">3. Choose Product Details</span>
+          <span class="step-summary">{{ getProductDetailsSummary() }}</span>
+        </div>
+        <div class="step-head-right">
+          <button
+            type="button"
+            class="step-edit-btn"
+            aria-label="Toggle product details"
+            [disabled]="!canAccessStep(3)"
+            (click)="toggleStep(3)">
+            <mat-icon>{{ isStepExpanded(3) ? 'expand_less' : 'expand_more' }}</mat-icon>
+          </button>
+          <span class="step-state" [class.visible]="isProductDetailsStepComplete()">✓</span>
+        </div>
+      </div>
+      <div class="step-content" *ngIf="isStepExpanded(3)">
+        <mat-form-field>
+          <mat-label>Product Type</mat-label>
+          <mat-select formControlName="productType" (selectionChange)="onProductTypeChange()">
+            <mat-option *ngFor="let type of productTypes" [value]="type.id">{{ type.name }}</mat-option>
+          </mat-select>
+        </mat-form-field>
+
+        <mat-form-field *ngIf="selectedProductCategory === 3">
+          <mat-label>{{ materialFieldLabel }}</mat-label>
+          <mat-select formControlName="fabric">
+            <mat-option *ngFor="let fabric of fabrics" [value]="fabric.id">{{ fabric.name }}</mat-option>
+          </mat-select>
+        </mat-form-field>
+
+        <button mat-raised-button type="submit" class="qq-btn-blue qq-submit-btn" [disabled]="form.invalid || loading">
+          <span class="qq-submit-content" *ngIf="!loading; else quoteLoadingTpl">GET QUOTE</span>
+          <ng-template #quoteLoadingTpl>
+            <span class="qq-submit-content is-loading">
+              <span class="qq-submit-spinner" aria-hidden="true"></span>
+              <span>Loading...</span>
+            </span>
+          </ng-template>
+        </button>
+      </div>
+    </section>
+  </form>
+
+  <div *ngIf="loading" class="loading">Loading...</div>
+
+  <div class="related-products" *ngIf="quoteProductCards.length > 0">
+    <div class="related-header">
+      <div class="related-header-main">
+        <h3>Quick Quote Products</h3>
+        <div class="fabric-view-toggle" *ngIf="canUseFabricView()">
+          <span class="fabric-view-label">Fabric Grouping</span>
+          <button
+            type="button"
+            class="fabric-switch"
+            role="switch"
+            [attr.aria-checked]="fabricViewEnabled"
+            [class.active]="fabricViewEnabled"
+            [attr.title]="fabricViewEnabled ? 'Grouping enabled' : 'Grouping disabled'"
+            aria-label="Toggle fabric grouping"
+            (click)="setFabricView(!fabricViewEnabled)">
+            <span class="fabric-switch-track">
+              <span class="fabric-switch-thumb"></span>
+            </span>
+          </button>
+        </div>
+      </div>
+      <div class="related-meta">
+        <span>{{ quoteProductCards.length }} items</span>
+        <span *ngIf="getSelectedDimensionLabel()">|</span>
+        <span *ngIf="getSelectedDimensionLabel()">Dimensions: {{ getSelectedDimensionLabel() }}</span>
+      </div>
+    </div>
+    <div class="quote-products-grid quote-products-skeleton-grid" *ngIf="quoteProductsRefreshing" aria-hidden="true">
+      <article class="quote-product-card quote-product-card-skeleton" *ngFor="let _ of skeletonProductCards">
+        <div class="quote-card-image skeleton quote-skeleton-image"></div>
+        <div class="quote-card-content">
+          <div class="skeleton quote-skeleton-kicker"></div>
+          <div class="skeleton quote-skeleton-title"></div>
+          <div class="skeleton quote-skeleton-line"></div>
+          <div class="skeleton quote-skeleton-line short"></div>
+          <div class="quote-skeleton-chip-row">
+            <span class="skeleton quote-skeleton-chip" *ngFor="let __ of [1,2,3,4,5]"></span>
+          </div>
+          <div class="skeleton quote-skeleton-price"></div>
+          <div class="quote-skeleton-actions">
+            <span class="skeleton quote-skeleton-btn"></span>
+            <span class="skeleton quote-skeleton-btn"></span>
+          </div>
+        </div>
+      </article>
+    </div>
+    <div class="quote-products-grid" *ngIf="!quoteProductsRefreshing">
+      <article class="quote-product-card" *ngFor="let card of paginatedQuoteProductCards">
+        <div class="quote-card-image" [class.quote-card-image-zoomed]="quoteZoomCardKey === card.key">
+          <button
+            *ngIf="selectedProductCategory !== 4"
+            type="button"
+            class="quote-card-zoom-btn"
+            [class.is-close]="quoteZoomCardKey === card.key"
+            [attr.aria-label]="(quoteZoomCardKey === card.key ? 'Close zoom for ' : 'Zoom image for ') + (card.fabricName || 'product')"
+            (click)="quoteZoomCardKey === card.key ? closeQuoteCardZoom($event) : openQuoteCardZoom(card, $event)">
+            <mat-icon aria-hidden="true">{{ quoteZoomCardKey === card.key ? 'close' : 'zoom_in' }}</mat-icon>
+          </button>
+          <button
+            *ngIf="quoteZoomCardKey !== card.key; else zoomedInlineImageTpl"
+            type="button"
+            class="quote-card-image-btn"
+            [attr.aria-label]="'Customize ' + (card.fabricName || 'product')"
+            (click)="onQuoteCustomizeClick(card, $event)">
+            <img
+              class="quote-card-color-image"
+              [src]="getQuoteCardImageForSlot(getQuoteCardSlotKey(card), card)"
+              [class.frame-loading]="isQuoteCardImageLoading(getQuoteCardSlotKey(card))"
+              [alt]="card.fabricName || 'Quick quote product'"
+              (load)="onQuoteCardImageLoad(getQuoteCardSlotKey(card))"
+              (error)="onQuoteCardImageLoad(getQuoteCardSlotKey(card))"
+              loading="lazy" />
+            <img
+              *ngIf="showFrameInQuickQuote && getQuoteCardFrameImage()"
+              class="product-frame quote-card-frame-overlay"
+              [src]="getQuoteCardFrameImage()"
+              [alt]="(card.fabricName || 'Quick quote product') + ' frame'"
+              loading="lazy" />
+          </button>
+          <ng-template #zoomedInlineImageTpl>
+            <div class="quote-card-zoom-inline-shell" (click)="$event.stopPropagation()">
+              <img
+                class="quote-zoom-inline-image"
+                [src]="card.selectedVariant?.image || 'assets/no-image.jpg'"
+                [alt]="card.fabricName || 'Quick quote product zoomed image'"
+                loading="lazy" />
+            </div>
+          </ng-template>
+        </div>
+        <div class="quote-card-content">
+          <div class="quote-product-type">{{ card.productLabel }}</div>
+          <h4>{{ card.fabricName }}</h4>
+          <div
+            class="quote-color-count"
+            *ngIf="selectedProductCategory !== 4 && card.isFabricGrouped && (card.variants?.length || 0)">
+            {{ card.variants?.length || 0 }} available colors
+          </div>
+          <p class="quote-product-desc">{{ card.description != 'description' ? card.description:'Stylish and versatile design for any space.' }}</p>
+
+          <div class="quote-color-row" *ngIf="selectedProductCategory !== 4 && card.isFabricGrouped && card.previewVariants?.length">
+            <button
+              type="button"
+              class="quote-color-chip"
+              *ngFor="let variant of card.previewVariants"
+              [class.active]="card.selectedVariant === variant"
+              [style.background-image]="'url(' + (variant.image || 'assets/no-image.jpg') + ')'"
+              [attr.aria-label]="variant.colorName || 'Color'"
+              [title]="variant.colorName || 'Color'"
+              (click)="selectQuoteCardColor(card, variant)">
+            </button>
+            <button
+              *ngIf="card.hasMoreVariants"
+              type="button"
+              class="quote-color-chip quote-color-chip-more"
+              [attr.aria-label]="'Show ' + card.hiddenVariantCount + ' more colors for ' + (card.fabricName || 'product')"
+              [title]="'Show all ' + (card.variants?.length || 0) + ' colors'"
+              (click)="openQuoteCardColorPopup(card, $event)">
+              <span class="quote-color-chip-more-dots" aria-hidden="true">...</span>
+            </button>
+          </div>
+
+          <div class="quote-selected-color" *ngIf="selectedProductCategory !== 4 && card.isFabricGrouped && card.selectedVariant?.colorName">
+            Selected color: {{ card.selectedVariant?.colorName }}
+          </div>
+
+          <div class="quote-price-block" *ngIf="card.startPrice > 0">
+            <div class="quote-price-label">Starting from</div>
+            <div class="quote-price">£{{ card.startPrice | number:'1.2-2' }}</div>
+          </div>
+
+          <div class="quote-card-actions" [class.single-action]="!canShowQuoteFreeSample(card)">
+            <button
+              type="button"
+              class="quote-action-btn primary"
+              (click)="onQuoteCustomizeClick(card, $event)">
+              Customize <mat-icon aria-hidden="true">arrow_forward</mat-icon>
+            </button>
+            <app-freesample
+              *ngIf="canShowQuoteFreeSample(card)"
+              mode="button"
+              buttonStyle="stroked"
+              buttonClass="quote-action-btn quote-sample-btn"
+              buttonIcon="shopping_cart"
+              buttonLabel="Add Sample"
+              buttonLoadingLabel="Adding..."
+              [freesampledata]="card.freeSampleData">
+            </app-freesample>
+          </div>
+        </div>
+      </article>
+    </div>
+    <div class="quote-products-pagination" *ngIf="quoteProductCards.length > quoteProductsPerPage">
+      <div class="quote-products-pagination-meta">
+        Showing {{ visibleQuoteProductsStart }}-{{ visibleQuoteProductsEnd }} of {{ quoteProductCards.length }}
+      </div>
+      <div class="quote-products-pagination-controls">
+        <button
+          type="button"
+          class="quote-page-btn"
+          [disabled]="quoteProductsPage === 1"
+          (click)="goToQuoteProductsPage(quoteProductsPage - 1)">
+          Previous
+        </button>
+        <span class="quote-page-status">Page {{ quoteProductsPage }} / {{ quoteProductsTotalPages }}</span>
+        <button
+          type="button"
+          class="quote-page-btn"
+          [disabled]="quoteProductsPage === quoteProductsTotalPages"
+          (click)="goToQuoteProductsPage(quoteProductsPage + 1)">
+          Next
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="related-products-empty" *ngIf="quoteRequested && !loading && relatedProductsList.length === 0">
+    <p style="display:none;">No quick quote products found for the selected combination.</p>
+  </div>
+
+  <div
+    class="quote-color-popup-backdrop"
+    *ngIf="activeQuoteColorPopupCard as popupCard"
+    (click)="closeQuoteColorPopup($event)">
+    <div
+      class="quote-color-popup-panel"
+      role="dialog"
+      aria-modal="true"
+      [attr.aria-label]="'Select color for ' + (popupCard.fabricName || 'product')"
+      (click)="onQuoteColorPopupPanelClick($event)">
+      <div class="quote-color-popup-head">
+        <div>
+          <h3>{{ popupCard.fabricName }}</h3>
+          <div class="quote-color-popup-subtitle">{{ popupCard.variants?.length || 0 }} colors</div>
+        </div>
+        <button
+          type="button"
+          class="quote-color-popup-close"
+          aria-label="Close color selection"
+          (click)="closeQuoteColorPopup($event)">
+          ×
+        </button>
+      </div>
+
+      <div class="quote-color-popup-grid">
+        <button
+          type="button"
+          class="quote-color-chip quote-color-chip-popup"
+          *ngFor="let variant of popupCard.variants"
+          [class.active]="popupCard.selectedVariant === variant"
+          [style.background-image]="'url(' + (variant.image || 'assets/no-image.jpg') + ')'"
+          [attr.aria-label]="variant.colorName || 'Color'"
+          [title]="variant.colorName || 'Color'"
+          (click)="onQuotePopupVariantSelect(popupCard, variant, $event)">
+        </button>
+      </div>
+
+      <div class="quote-color-popup-selected" *ngIf="popupCard.selectedVariant?.colorName">
+        Selected: {{ popupCard.selectedVariant?.colorName }}
+      </div>
+    </div>
+  </div>
+
+  </ng-container>
+</div>

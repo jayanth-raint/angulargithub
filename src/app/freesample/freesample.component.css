@@ -197,6 +197,58 @@
   border: 1px solid var(--primary-color) !important;
 }
 
+.quote-sample-btn {
+  width: 100% !important;
+  min-width: 0 !important;
+  height: 44px !important;
+  min-height: 44px !important;
+  padding: 0 18px !important;
+  border-radius: 999px !important;
+  background: #fff !important;
+  color: #2956ff !important;
+  border: 1px solid #2956ff !important;
+  box-shadow: none !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  line-height: 1 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+  white-space: nowrap !important;
+}
+
+.quote-sample-btn .btn-label {
+  color: #2956ff !important;
+}
+
+.quote-sample-btn .mat-icon {
+  width: 18px !important;
+  height: 18px !important;
+  font-size: 18px !important;
+  line-height: 18px !important;
+  color: #2956ff !important;
+  margin: 0 !important;
+}
+
+.quote-sample-btn:hover,
+.quote-sample-btn:focus-visible,
+.quote-sample-btn:active {
+  background: #fff !important;
+  color: #2956ff !important;
+  border: 1px solid #2956ff !important;
+  box-shadow: none !important;
+}
+
+.quote-sample-btn:hover .btn-label,
+.quote-sample-btn:hover .mat-icon,
+.quote-sample-btn:focus-visible .btn-label,
+.quote-sample-btn:focus-visible .mat-icon,
+.quote-sample-btn:active .btn-label,
+.quote-sample-btn:active .mat-icon {
+  color: #2956ff !important;
+}
+
 .sample-btn .btn-label,
 .sample-btn .mat-icon {
   transition: color 0.14s ease;
