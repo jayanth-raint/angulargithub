@@ -277,6 +277,10 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         return '';
     }
 
+    trackBySummaryItem(_index: number, item: ConfigSummaryItem): string {
+        return item.label + item.value;
+    }
+
     get configSummary(): ConfigSummaryItem[] {
         return this.parameters_data
             .filter(f => f.fieldname && f.fieldtypeid !== 17 && this.userConfiguredFields.has(Number(f.fieldid)))
