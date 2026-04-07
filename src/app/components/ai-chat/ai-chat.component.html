@@ -125,11 +125,16 @@
 
       <aside class="summary-panel">
         <div class="summary-heading">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="3" y="3" width="18" height="18" rx="3" />
-            <path d="M3 9h18M9 21V9" />
-          </svg>
-          Quote Summary
+          <div class="summary-heading-left">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="18" height="18" rx="3" />
+              <path d="M3 9h18M9 21V9" />
+            </svg>
+            Quote Summary
+          </div>
+          <button type="button" class="summary-action" (click)="copyQuote()" [disabled]="!canCopyQuote">
+            {{ quoteCopyStatus || 'Copy Quote' }}
+          </button>
         </div>
 
         <div class="demo-guide" *ngIf="!product_id && !selectedProductName">
@@ -168,6 +173,18 @@
               <span>{{ item.value }}</span>
             </span>
           </div>
+        </div>
+
+        <div *ngIf="product_id" class="summary-toolbar">
+          <div class="live-price-state" [class.is-busy]="isPriceRefreshing" [class.is-ready]="!!pricedata && !isPriceRefreshing">
+            <span class="live-price-dot"></span>
+            <span>{{ livePriceStatus }}</span>
+          </div>
+        </div>
+
+        <div *ngIf="product_id && !pricedata" class="price-empty" [class.is-busy]="isPriceRefreshing">
+          <span class="price-empty-label">{{ isPriceRefreshing ? 'Updating price' : 'Live price pending' }}</span>
+          <p>{{ livePriceStatus }}</p>
         </div>
 
         <ng-container *ngIf="pricedata">

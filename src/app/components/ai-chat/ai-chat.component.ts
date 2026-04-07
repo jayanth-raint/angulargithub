@@ -5,7 +5,7 @@ import { ApiService } from '../../services/api.service';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
 import { Subject, forkJoin, of, from, Observable } from 'rxjs';
-import { takeUntil, switchMap, catchError, tap, map, finalize, mergeMap, concatMap, toArray } from 'rxjs/operators';
+import { takeUntil, switchMap, catchError, tap, map, finalize, mergeMap, concatMap, toArray, debounceTime } from 'rxjs/operators';
 import { ActivatedRoute } from '@angular/router';
 
 interface ChatMessage {
@@ -73,10 +73,15 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
     // Pricing
     pricedata: any = null;
     grossPrice: string | null = null;
+    isPriceRefreshing = false;
+    livePriceStatus = 'Choose a product to see live pricing.';
+    quoteCopyStatus = '';
     currencySymbol: string = '£';
     vatpercentage: any = 0;
     allProducts: any[] = [];
     lastProductDetails: any = null;
+    private livePriceRefresh$ = new Subject<void>();
+    private quoteCopyStatusTimer: ReturnType<typeof setTimeout> | null = null;
 
     // Helpers
     widthField: any;
@@ -123,9 +128,14 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
 
         this.loadCurrencySymbol();
         this.addWelcomeMessage();
+        this.initializeLivePriceRefresh();
     }
 
     ngOnDestroy() {
+        if (this.quoteCopyStatusTimer) {
+            clearTimeout(this.quoteCopyStatusTimer);
+            this.quoteCopyStatusTimer = null;
+        }
         this.destroy$.next();
         this.destroy$.complete();
     }
@@ -230,6 +240,10 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         return option?.label || option?.optionname || '';
     }
 
+    get canCopyQuote(): boolean {
+        return !!this.pricedata;
+    }
+
     private buildConfigSummaryItem(field: any, value: string, option?: any): ConfigSummaryItem {
         const image = this.getSummaryOptionImage(field, option);
         return {
@@ -312,6 +326,117 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
                 behavior: initial ? 'auto' : 'smooth'
             });
         }, 0);
+    }
+
+    private initializeLivePriceRefresh(): void {
+        this.livePriceRefresh$
+            .pipe(
+                takeUntil(this.destroy$),
+                debounceTime(350),
+                switchMap(() => this.refreshLivePrice())
+            )
+            .subscribe();
+    }
+
+    private queueLivePriceRefresh(): void {
+        this.livePriceRefresh$.next();
+    }
+
+    private setLivePriceStatus(message: string): void {
+        this.livePriceStatus = message;
+        this.cd.markForCheck();
+    }
+
+    private clearPricingState(message: string): void {
+        this.pricedata = null;
+        this.grossPrice = null;
+        this.setLivePriceStatus(message);
+    }
+
+    private buildPendingPriceMessage(missingFields: string[]): string {
+        if (!missingFields.length) {
+            return 'Complete the required selections to see live pricing.';
+        }
+
+        const visibleFields = missingFields.slice(0, 3);
+        const suffix = missingFields.length > visibleFields.length ? ' and more' : '';
+        return `Complete ${visibleFields.join(', ')}${suffix} to see live pricing.`;
+    }
+
+    private buildQuoteSummaryText(): string {
+        const lines: string[] = ['Quote Summary'];
+
+        if (this.selectedProductName) {
+            lines.push(`Product: ${this.selectedProductName}`);
+        }
+
+        if (this.configSummary.length > 0) {
+            lines.push('');
+            this.configSummary.forEach(item => {
+                lines.push(`${item.label}: ${item.value}`);
+            });
+        }
+
+        lines.push('');
+        if (this.pricedata) {
+            lines.push(`Net: ${this.currencySymbol}${this.formatPrice(this.pricedata.netprice)}`);
+            lines.push(`VAT: ${this.currencySymbol}${this.formatPrice(this.pricedata.vatprice)}`);
+            lines.push(`Total: ${this.currencySymbol}${this.formatPrice(this.pricedata.grossprice)}`);
+        } else {
+            lines.push(`Pricing Status: ${this.livePriceStatus}`);
+        }
+
+        return lines.join('\n');
+    }
+
+    private updateQuoteCopyStatus(message: string): void {
+        this.quoteCopyStatus = message;
+        if (this.quoteCopyStatusTimer) {
+            clearTimeout(this.quoteCopyStatusTimer);
+        }
+        this.quoteCopyStatusTimer = setTimeout(() => {
+            this.quoteCopyStatus = '';
+            this.quoteCopyStatusTimer = null;
+            this.cd.markForCheck();
+        }, 2200);
+        this.cd.markForCheck();
+    }
+
+    private writeTextToClipboard(text: string): Promise<void> {
+        if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+            return navigator.clipboard.writeText(text);
+        }
+
+        if (typeof document === 'undefined') {
+            return Promise.reject(new Error('Clipboard API unavailable.'));
+        }
+
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.setAttribute('readonly', 'true');
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+
+        const copied = document.execCommand('copy');
+        document.body.removeChild(textarea);
+
+        return copied ? Promise.resolve() : Promise.reject(new Error('Copy command failed.'));
+    }
+
+    copyQuote(): void {
+        if (!this.canCopyQuote) {
+            this.updateQuoteCopyStatus('Nothing to copy');
+            return;
+        }
+
+        this.writeTextToClipboard(this.buildQuoteSummaryText())
+            .then(() => this.updateQuoteCopyStatus('Copied'))
+            .catch((error) => {
+                console.error('Error copying quote summary:', error);
+                this.updateQuoteCopyStatus('Copy failed');
+            });
     }
 
     private disableSuggestionsAt(index: number | null) {
@@ -573,6 +698,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
 
                     this.handleWidthChange(w);
                     this.handleDropChange(d);
+                    this.queueLivePriceRefresh();
                     this.addMessage('system', `Dimensions updated: width ${w}, drop ${d}.`);
                     return;
                 }
@@ -1188,7 +1314,10 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
                 if (results) {
                     this.processInitialResults(results);
                     this.addMessage('ai', `Great choice${this.selectedProductName ? `: ${this.selectedProductName}` : ''}. I will guide you through the options step by step.`);
-                    this.applyDefaults(() => this.startGuidedOptions());
+                    this.applyDefaults(() => {
+                        this.queueLivePriceRefresh();
+                        this.startGuidedOptions();
+                    });
                 }
             }),
             finalize(() => this.isLoading = false)
@@ -1213,6 +1342,13 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         this.modalOptions = [];
         this.pricedata = null;
         this.grossPrice = null;
+        this.isPriceRefreshing = false;
+        this.livePriceStatus = 'Choose a product to see live pricing.';
+        this.quoteCopyStatus = '';
+        if (this.quoteCopyStatusTimer) {
+            clearTimeout(this.quoteCopyStatusTimer);
+            this.quoteCopyStatusTimer = null;
+        }
         this.pricegroup = '';
         this.colorid = '';
         this.fabricid = '';
@@ -1937,6 +2073,9 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         } else {
             this.guidedIndex += 1;
         }
+        if (this.guidedIndex >= 0 && this.guidedIndex < this.guidedFields.length) {
+            this.queueLivePriceRefresh();
+        }
         this.askNextOption();
     }
 
@@ -1946,7 +2085,13 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         control.setValue(val);
         this.userConfiguredFields.add(Number(field.fieldid));
         this.addMessage('system', `${field.fieldname} set to ${optionObj.optionname}.`);
-        return this.applyFieldValue(this.getCurrentRouteParams(), field, val, false, optionObj);
+        return this.applyFieldValue(this.getCurrentRouteParams(), field, val, false, optionObj).pipe(
+            tap(() => {
+                if (this.guidedIndex < 0) {
+                    this.queueLivePriceRefresh();
+                }
+            })
+        );
     }
 
     private refreshTopLevelOptions(params: any): Observable<any> {
@@ -2740,28 +2885,20 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         return lines.join('\n');
     }
 
-    calculatePrice() {
-        if (!this.product_id) {
-            this.addMessage('ai', 'Choose a product first and then I can prepare a price.');
-            return;
-        }
+    private getPricingRequestContext() {
+        return {
+            pricingParams: this.getCurrentRouteParams(),
+            width: Number(this.orderForm.get('width')?.value) || Number(this.orderForm.get(`field_${this.widthField?.fieldid}`)?.value) || 0,
+            drop: Number(this.orderForm.get('drop')?.value) || Number(this.orderForm.get(`field_${this.dropField?.fieldid}`)?.value) || 0,
+            pricingFabricId: this.productCategory === 2 ? '' : this.fabricid,
+            pricingColorId: this.productCategory === 2 ? '' : this.colorid
+        };
+    }
 
-        const missingFields = this.getMissingMandatoryFields();
-        if (missingFields.length > 0) {
-            this.addMessage('ai', `I still need a few required details before I can price this: ${missingFields.join(', ')}.`);
-            return;
-        }
+    private requestPriceQuote(): Observable<any> {
+        const { pricingParams, width, drop, pricingFabricId, pricingColorId } = this.getPricingRequestContext();
 
-        const pricingParams = this.getCurrentRouteParams();
-        const width = Number(this.orderForm.get('width')?.value) || Number(this.orderForm.get(`field_${this.widthField?.fieldid}`)?.value) || 0;
-        const drop = Number(this.orderForm.get('drop')?.value) || Number(this.orderForm.get(`field_${this.dropField?.fieldid}`)?.value) || 0;
-        const pricingFabricId = this.productCategory === 2 ? '' : this.fabricid;
-        const pricingColorId = this.productCategory === 2 ? '' : this.colorid;
-
-        this.isLoading = true;
-        this.addMessage('system', 'Calculating the quote...');
-
-        this.apiService.getVat(pricingParams).pipe(
+        return this.apiService.getVat(pricingParams).pipe(
             switchMap(vatRes => {
                 const vatPercentage = vatRes?.data || 0;
 
@@ -2863,25 +3000,89 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
                     );
                 }
 
-                this.vatpercentage = vatPercentage;
                 return fetchPrice();
+            })
+        );
+    }
+
+    private applyPriceResult(priceRes: any, statusMessage: string = 'Live price is up to date.'): boolean {
+        if (priceRes?.fullpriceobject?.grossprice !== undefined && priceRes?.fullpriceobject?.grossprice !== null) {
+            this.pricedata = priceRes.fullpriceobject;
+            this.grossPrice = `${Number(priceRes.fullpriceobject.grossprice).toFixed(2)}`;
+            this.setLivePriceStatus(statusMessage);
+            return true;
+        }
+
+        return false;
+    }
+
+    private refreshLivePrice(): Observable<void> {
+        if (!this.product_id) {
+            this.clearPricingState('Choose a product to see live pricing.');
+            return of(void 0);
+        }
+
+        const missingFields = this.getMissingMandatoryFields();
+        if (missingFields.length > 0) {
+            this.clearPricingState(this.buildPendingPriceMessage(missingFields));
+            return of(void 0);
+        }
+
+        this.isPriceRefreshing = true;
+        this.setLivePriceStatus('Updating live price...');
+
+        return this.requestPriceQuote().pipe(
+            tap(priceRes => {
+                if (!this.applyPriceResult(priceRes)) {
+                    this.clearPricingState('Live price unavailable for the current selections.');
+                }
             }),
+            catchError(error => {
+                console.error('Error refreshing live price in chat:', error);
+                this.clearPricingState('Live price unavailable right now.');
+                return of(null);
+            }),
+            finalize(() => {
+                this.isPriceRefreshing = false;
+                this.cd.markForCheck();
+            }),
+            map(() => void 0)
+        );
+    }
+
+    calculatePrice() {
+        if (!this.product_id) {
+            this.clearPricingState('Choose a product to see live pricing.');
+            this.addMessage('ai', 'Choose a product first and then I can prepare a price.');
+            return;
+        }
+
+        const missingFields = this.getMissingMandatoryFields();
+        if (missingFields.length > 0) {
+            this.clearPricingState(this.buildPendingPriceMessage(missingFields));
+            this.addMessage('ai', `I still need a few required details before I can price this: ${missingFields.join(', ')}.`);
+            return;
+        }
+
+        this.isLoading = true;
+        this.setLivePriceStatus('Calculating quote...');
+        this.addMessage('system', 'Calculating the quote...');
+
+        this.requestPriceQuote().pipe(
             catchError(error => {
                 console.error('Error calculating price in chat:', error);
                 return of(null);
             }),
             finalize(() => this.isLoading = false)
         ).subscribe(priceRes => {
-            if (priceRes?.fullpriceobject?.grossprice !== undefined && priceRes?.fullpriceobject?.grossprice !== null) {
-                this.pricedata = priceRes.fullpriceobject;
-                this.grossPrice = `${Number(priceRes.fullpriceobject.grossprice).toFixed(2)}`;
+            if (this.applyPriceResult(priceRes)) {
                 const breakdown = this.buildPriceBreakdown(priceRes.fullpriceobject);
                 this.addMessage(
                     'ai',
                     breakdown || `Your price is ${this.currencySymbol}${Number(priceRes.fullpriceobject.grossprice).toFixed(2)}.`
                 );
             } else {
-                this.grossPrice = null;
+                this.clearPricingState('Live price unavailable right now.');
                 this.addMessage('ai', 'I could not calculate a price with the current selections.');
             }
         });
