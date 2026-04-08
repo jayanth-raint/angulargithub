@@ -46,7 +46,7 @@
             <div class="message-text">{{ msg.text }}</div>
 
             <div
-              *ngIf="msg.sender === 'ai' && (msg.data?.suggestions?.length || msg.data?.showAll || msg.data?.allowSkip || msg.data?.allowBack)"
+              *ngIf="msg.sender === 'ai' && (msg.data?.suggestions?.length || msg.data?.showAll || msg.data?.allowSkip || msg.data?.allowBack || msg.data?.allowDone)"
               class="message-suggestions"
             >
               <button
@@ -54,6 +54,7 @@
                 *ngFor="let s of msg.data?.suggestions || []"
                 [disabled]="msg.data?.disabled || modalOpen"
                 [class.has-thumb]="s.image"
+                [class.is-selected]="isPromptOptionSelected(msg.data?.field, s)"
                 (click)="selectSuggestion(s.value)"
               >
                 <img *ngIf="s.image" [src]="s.image" [alt]="s.label" class="suggestion-thumb" />
@@ -88,6 +89,16 @@
                 (click)="goBackGuidedField()"
               >
                 Back
+              </button>
+
+              <button
+                *ngIf="msg.data?.allowDone"
+                type="button"
+                class="utility done"
+                [disabled]="msg.data?.disabled || modalOpen || !canFinishGuidedMultiSelect(msg.data?.field)"
+                (click)="finishCurrentMultiSelect()"
+              >
+                Done
               </button>
             </div>
           </div>
@@ -231,9 +242,27 @@
     </div>
 
     <div class="modal-list">
-      <button type="button" *ngFor="let opt of filteredModalOptions" [class.has-modal-thumb]="opt.image" (click)="selectModalOption(opt)">
+      <button
+        type="button"
+        *ngFor="let opt of filteredModalOptions"
+        [class.has-modal-thumb]="opt.image"
+        [class.is-selected]="isPromptOptionSelected(modalField, opt)"
+        (click)="selectModalOption(opt)"
+      >
         <img *ngIf="opt.image" [src]="opt.image" [alt]="getModalOptionLabel(opt)" class="modal-option-thumb" />
         <span>{{ getModalOptionLabel(opt) }}</span>
+      </button>
+    </div>
+
+    <div class="modal-actions" *ngIf="isModalMultiSelect()">
+      <button type="button" class="modal-action modal-action--secondary" (click)="closeOptionModal()">Close</button>
+      <button
+        type="button"
+        class="modal-action modal-action--primary"
+        [disabled]="!canFinishGuidedMultiSelect(modalField)"
+        (click)="completeModalMultiSelect()"
+      >
+        Done
       </button>
     </div>
   </div>

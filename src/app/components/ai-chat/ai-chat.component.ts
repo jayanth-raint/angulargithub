@@ -178,29 +178,34 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
             if (promptIndex !== null && this.messages[promptIndex]?.data?.disabled) {
                 return;
             }
-            this.disableSuggestionsAt(promptIndex);
+            const field = this.guidedFields[this.guidedIndex];
+            if (!this.isMultiSelectField(field)) {
+                this.disableSuggestionsAt(promptIndex);
+            }
             this.trySelectOption(value);
             return;
         }
         this.sendQuick(value);
     }
 
-    private buildModalItems(items: Array<{ label: string; value: string; image?: string }>): any[] {
+    private buildModalItems(items: Array<{ label: string; value: string; image?: string; optionid?: any }>): any[] {
         return (items || []).map(item => ({
             label: item.label,
             value: item.value,
-            ...(item.image ? { image: item.image } : {})
+            ...(item.image ? { image: item.image } : {}),
+            ...(item.optionid !== undefined ? { optionid: item.optionid } : {})
         }));
     }
 
     openOptionModal(field: any, options: any[]) {
         this.modalField = field;
         this.modalTitle = field?.fieldname || 'Options';
-        this.modalSubtitle = 'Choose an option';
+        this.modalSubtitle = this.isMultiSelectField(field) ? 'Choose one or more options' : 'Choose an option';
         this.modalOptions = this.buildModalItems(
             (options || []).map((option: any) => ({
                 label: option?.optionname || '',
-                value: option?.optionname || ''
+                value: option?.optionname || '',
+                optionid: option?.optionid
             })).filter((item: { label: string; value: string }) => !!item.label)
         );
         this.modalSearch = '';
@@ -212,7 +217,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
             return;
         }
 
-        this.modalField = null;
+        this.modalField = messageData.field || null;
         this.modalTitle = messageData.modalTitle || 'Options';
         this.modalSubtitle = messageData.modalSubtitle || 'Choose an option';
         this.modalOptions = this.buildModalItems(messageData.modalItems);
@@ -297,6 +302,15 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
 
                 // Look up option name from option_data by matching the stored option id
                 const options = this.option_data[f.fieldid];
+                if (Array.isArray(controlVal)) {
+                    const selectedOptions = Array.isArray(options)
+                        ? options.filter((o: any) => controlVal.some((selected: any) => `${selected}` === `${o.optionid}`))
+                        : [];
+                    const selectedNames = selectedOptions.map((o: any) => o?.optionname).filter(Boolean).join(', ');
+                    if (selectedNames) {
+                        return this.buildConfigSummaryItem(f, selectedNames);
+                    }
+                }
                 if (options && options.length > 0) {
                     const matched = options.find((o: any) => String(o.optionid) === String(controlVal));
                     if (matched?.optionname) {
@@ -317,8 +331,14 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
     selectModalOption(option: any) {
         if (!option) return;
         const name = option.value || option.optionname || option.label || '';
-        this.closeOptionModal();
+        if (!this.isModalMultiSelect()) {
+            this.closeOptionModal();
+        }
         this.selectSuggestion(name);
+    }
+
+    completeModalMultiSelect() {
+        this.finishCurrentMultiSelect();
     }
 
     private scrollToBottom(initial: boolean = false) {
@@ -1555,8 +1575,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
                     validators.push(Validators.max(field.numeric_maxvalue));
                 }
             }
-            const isWidthOrDrop = [7, 8, 11, 31, 9, 10, 12, 32].includes(Number(field.fieldtypeid));
-            const initialValue = isWidthOrDrop ? '' : (field.value || '');
+            const initialValue = this.getInitialFieldControlValue(field);
             this.orderForm.addControl(`field_${field.fieldid}`, this.fb.control(initialValue, validators));
         });
         // Add standard controls
@@ -1583,7 +1602,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
             }
         }
 
-        this.orderForm.addControl(controlName, this.fb.control(field.value || '', validators));
+        this.orderForm.addControl(controlName, this.fb.control(this.getInitialFieldControlValue(field), validators));
     }
 
     private shouldIncludeInGuided(field: any): boolean {
@@ -1896,6 +1915,219 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         return [5, 20, 21].includes(Number(field?.fieldtypeid));
     }
 
+    private isMultiSelectField(field: any): boolean {
+        return Number(field?.fieldtypeid) === 3 && Number(field?.selection) === 1;
+    }
+
+    private normalizeSelectedOptionIds(value: any): any[] {
+        if (Array.isArray(value)) {
+            return value.filter((item: any) => item !== null && item !== undefined && `${item}` !== '');
+        }
+        if (value === null || value === undefined || value === '') {
+            return [];
+        }
+        return String(value)
+            .split(',')
+            .map(item => item.trim())
+            .filter(item => item !== '')
+            .map(item => {
+                const numeric = Number(item);
+                return Number.isFinite(numeric) ? numeric : item;
+            });
+    }
+
+    private getInitialFieldControlValue(field: any): any {
+        const isWidthOrDrop = [7, 8, 11, 31, 9, 10, 12, 32].includes(Number(field?.fieldtypeid));
+        if (isWidthOrDrop) {
+            return '';
+        }
+        if (this.isMultiSelectField(field)) {
+            const rawValue = field?.value !== undefined && field?.value !== null && field?.value !== ''
+                ? field.value
+                : field?.optiondefault;
+            return this.normalizeSelectedOptionIds(rawValue);
+        }
+        return field?.value || '';
+    }
+
+    private getSelectedOptionsForField(field: any): any[] {
+        if (!field) {
+            return [];
+        }
+
+        const options = this.option_data[field.fieldid] || field.optionsvalue || [];
+        const controlValue = this.orderForm.get(`field_${field.fieldid}`)?.value;
+
+        if (Array.isArray(controlValue)) {
+            return options.filter((option: any) =>
+                controlValue.some((selected: any) => `${selected}` === `${option.optionid}`)
+            );
+        }
+
+        if (controlValue === null || controlValue === undefined || controlValue === '') {
+            return [];
+        }
+
+        const selectedOption = options.find((option: any) => `${option.optionid}` === `${controlValue}`);
+        return selectedOption ? [selectedOption] : [];
+    }
+
+    isPromptOptionSelected(field: any, option: any): boolean {
+        return this.getSelectedOptionsForField(field)
+            .some((selectedOption: any) => `${selectedOption?.optionid}` === `${option?.optionid}`);
+    }
+
+    isModalMultiSelect(): boolean {
+        return this.isMultiSelectField(this.modalField);
+    }
+
+    canFinishGuidedMultiSelect(field: any): boolean {
+        if (!this.isMultiSelectField(field)) {
+            return true;
+        }
+        return this.getSelectedOptionsForField(field).length > 0 || !this.isFieldMandatory(field);
+    }
+
+    private buildGuidedPromptText(field: any, options: any[]): string {
+        const top = options.slice(0, 8);
+        const isMultiSelect = this.isMultiSelectField(field);
+        let msg = isMultiSelect
+            ? `Please choose one or more options for ${field.fieldname}:\n`
+            : `Please choose ${field.fieldname}:\n`;
+
+        top.forEach((option: any, index: number) => {
+            msg += `${index + 1}. ${option.optionname}\n`;
+        });
+
+        if (options.length > top.length) {
+            msg += isMultiSelect
+                ? `...and ${options.length - top.length} more. Reply with numbers or names, separate multiple choices with commas, or tap "Show all".`
+                : `...and ${options.length - top.length} more. Reply with a number or a name, or tap "Show all".`;
+        } else {
+            msg += isMultiSelect
+                ? 'Reply with numbers or names. You can separate multiple choices with commas.'
+                : 'Reply with a number or a name.';
+        }
+
+        if (isMultiSelect) {
+            msg += '\nTap options to toggle them, then tap "Done" when finished.';
+        }
+
+        return msg;
+    }
+
+    private buildGuidedSuggestionItems(options: any[], isMaterial: boolean): any[] {
+        return options.map((option: any) => ({
+            label: option.optionname,
+            value: option.optionname,
+            optionid: option.optionid,
+            ...(isMaterial ? { image: this.getOptionImageUrl(option) } : {})
+        }));
+    }
+
+    private isMultiSelectCompletionCommand(value: string): boolean {
+        const normalized = value.trim().toLowerCase();
+        return ['done', 'finish', 'finished', 'continue', 'next', "that's all", 'thats all'].includes(normalized);
+    }
+
+    private parseMultiSelectMatches(options: any[], value: string): { matches: any[]; unmatched: string[] } {
+        const parts = value
+            .split(',')
+            .map(part => part.trim())
+            .filter(part => part.length > 0);
+
+        if (!parts.length) {
+            return { matches: [], unmatched: [] };
+        }
+
+        const matches: any[] = [];
+        const unmatched: string[] = [];
+        const seen = new Set<string>();
+
+        parts.forEach(part => {
+            let match: any | undefined;
+            if (/^\d+$/.test(part)) {
+                const index = Number(part) - 1;
+                match = index >= 0 && index < options.length ? options[index] : this.findOptionByName(options, part);
+            } else {
+                match = this.findOptionByName(options, part);
+            }
+
+            if (!match) {
+                unmatched.push(part);
+                return;
+            }
+
+            const key = `${match.optionid}`;
+            if (!seen.has(key)) {
+                seen.add(key);
+                matches.push(match);
+            }
+        });
+
+        return { matches, unmatched };
+    }
+
+    private toggleSelectedOptionIds(currentValue: any, optionIds: any[]): any[] {
+        const nextValue = [...this.normalizeSelectedOptionIds(currentValue)];
+
+        optionIds.forEach(optionId => {
+            const existingIndex = nextValue.findIndex(current => `${current}` === `${optionId}`);
+            if (existingIndex >= 0) {
+                nextValue.splice(existingIndex, 1);
+                return;
+            }
+
+            const numericValue = Number(optionId);
+            nextValue.push(Number.isFinite(numericValue) ? numericValue : optionId);
+        });
+
+        return nextValue;
+    }
+
+    private applyMultiSelectSelection(field: any, optionsToToggle: any[], announceChange: boolean): Observable<void> {
+        const control = this.orderForm.get(`field_${field.fieldid}`);
+        if (!control) {
+            return of(void 0);
+        }
+
+        const nextValue = this.toggleSelectedOptionIds(
+            control.value,
+            optionsToToggle.map((option: any) => option.optionid)
+        );
+
+        control.setValue(nextValue, { emitEvent: false });
+        control.updateValueAndValidity({ emitEvent: false });
+        control.markAsDirty();
+
+        if (nextValue.length > 0) {
+            this.userConfiguredFields.add(Number(field.fieldid));
+        } else {
+            this.userConfiguredFields.delete(Number(field.fieldid));
+        }
+
+        return this.applyFieldValue(this.getCurrentRouteParams(), field, nextValue, false).pipe(
+            tap(() => {
+                if (announceChange) {
+                    const selectedNames = this.getSelectedOptionsForField(field)
+                        .map((option: any) => option.optionname)
+                        .filter(Boolean)
+                        .join(', ');
+                    this.addMessage(
+                        'system',
+                        selectedNames ? `${field.fieldname} updated: ${selectedNames}.` : `${field.fieldname} cleared.`
+                    );
+                }
+
+                if (this.guidedIndex < 0) {
+                    this.queueLivePriceRefresh();
+                }
+
+                this.cd.markForCheck();
+            })
+        );
+    }
+
     getOptionImageUrl(option: any): string {
         if (option?.optionimage && option.optionimage.trim()) {
             return this.apiUrl + '/api/public' + option.optionimage;
@@ -1918,7 +2150,8 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
     private getPromptActions(field: any): any {
         return {
             allowSkip: this.isFieldSkippable(field),
-            allowBack: this.findPreviousGuidedIndex(this.guidedIndex) >= 0
+            allowBack: this.findPreviousGuidedIndex(this.guidedIndex) >= 0,
+            allowDone: this.isMultiSelectField(field)
         };
     }
 
@@ -2007,6 +2240,28 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
             });
     }
 
+    finishCurrentMultiSelect() {
+        if (this.guidedIndex < 0 || this.guidedIndex >= this.guidedFields.length) {
+            this.closeOptionModal();
+            return;
+        }
+
+        const field = this.guidedFields[this.guidedIndex];
+        if (!this.isMultiSelectField(field)) {
+            this.closeOptionModal();
+            return;
+        }
+
+        if (!this.canFinishGuidedMultiSelect(field)) {
+            this.addMessage('ai', `Please choose at least one option for ${field.fieldname} before continuing.`);
+            return;
+        }
+
+        this.disableSuggestionsAt(this.currentPromptMessageIndex);
+        this.closeOptionModal();
+        this.advanceGuided(field);
+    }
+
     askNextOption() {
         if (this.guidedIndex < 0 || this.guidedIndex >= this.guidedFields.length) {
             this.guidedIndex = -1;
@@ -2043,32 +2298,16 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         }
         const isMaterial = this.isMaterialSelectionField(field);
         const top = opts.slice(0, 8);
-        let msg = `Please choose ${field.fieldname}:\n`;
-        top.forEach((o: any, i: number) => {
-            msg += `${i + 1}. ${o.optionname}\n`;
-        });
-        if (opts.length > top.length) {
-            msg += `...and ${opts.length - top.length} more. Reply with a number or a name, or tap "Show all".`;
-        } else {
-            msg += 'Reply with a number or a name.';
-        }
-        const suggestions = top.map((o: any) => ({
-            label: o.optionname,
-            value: o.optionname,
-            ...(isMaterial ? { image: this.getOptionImageUrl(o) } : {})
-        }));
+        const suggestions = this.buildGuidedSuggestionItems(top, isMaterial);
         const allowModal = opts.length > top.length;
-        const modalItems = opts.map((o: any) => ({
-            label: o.optionname,
-            value: o.optionname,
-            ...(isMaterial ? { image: this.getOptionImageUrl(o) } : {})
-        }));
-        const idx = this.addMessage('ai', msg, {
+        const modalItems = this.buildGuidedSuggestionItems(opts, isMaterial);
+        const idx = this.addMessage('ai', this.buildGuidedPromptText(field, opts), {
             suggestions,
             showAll: allowModal,
             isMaterial,
+            field,
             modalTitle: field.fieldname || 'Options',
-            modalSubtitle: 'Choose an option',
+            modalSubtitle: this.isMultiSelectField(field) ? 'Choose one or more options' : 'Choose an option',
             modalItems,
             ...this.getPromptActions(field)
         });
@@ -2091,6 +2330,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
             const trimmed = search.trim();
             const isNumeric = [7, 8, 11, 31, 9, 10, 12, 32, 14, 6].includes(field.fieldtypeid);
             const isText = [18, 29].includes(field.fieldtypeid);
+            const isMultiSelect = this.isMultiSelectField(field);
             let match: any | undefined;
 
             if (isNumeric && opts.length === 0) {
@@ -2143,6 +2383,31 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
                 this.updateFieldValues(field, trimmed, 'guidedText');
                 this.disableSuggestionsAt(this.currentPromptMessageIndex);
                 this.advanceGuided(field);
+                return;
+            }
+
+            if (isMultiSelect && this.isMultiSelectCompletionCommand(trimmed)) {
+                this.finishCurrentMultiSelect();
+                return;
+            }
+
+            if (isMultiSelect) {
+                const { matches, unmatched } = this.parseMultiSelectMatches(opts, trimmed);
+                if (matches.length > 0) {
+                    this.applyMultiSelectSelection(field, matches, false)
+                        .pipe(takeUntil(this.destroy$))
+                        .subscribe(() => {
+                            if (unmatched.length > 0) {
+                                this.addMessage('ai', `I couldn't match ${unmatched.map(item => `"${item}"`).join(', ')}.`);
+                            }
+                        });
+                    return;
+                }
+
+                this.addMessage(
+                    'ai',
+                    `I couldn't match "${search}". Please choose options shown, separate multiple choices with commas, or tap "Done" when finished.`
+                );
                 return;
             }
 
@@ -2208,7 +2473,12 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
     handleOptionSelection(field: any, val: any, optionObj: any): Observable<void> {
         const control = this.orderForm.get(`field_${field.fieldid}`);
         if (!control) return of(void 0);
-        control.setValue(val);
+
+        if (this.isMultiSelectField(field)) {
+            return this.applyMultiSelectSelection(field, [optionObj], this.guidedIndex < 0);
+        }
+
+        control.setValue(val, { emitEvent: false });
         this.userConfiguredFields.add(Number(field.fieldid));
         this.addMessage('system', `${field.fieldname} set to ${optionObj.optionname}.`);
         return this.applyFieldValue(this.getCurrentRouteParams(), field, val, false, optionObj).pipe(
@@ -2557,7 +2827,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         const controlName = `field_${subfield.fieldid}`;
         if (this.orderForm.get(controlName)) return;
         const validators = this.hasMandatoryRequirement(subfield) ? [Validators.required] : [];
-        this.orderForm.addControl(controlName, this.fb.control(subfield.value || '', validators));
+        this.orderForm.addControl(controlName, this.fb.control(this.getInitialFieldControlValue(subfield), validators));
     }
 
     private removeFieldSafely(fieldId: number, fieldPath?: string): void {
@@ -2593,7 +2863,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
 
         this.removeSelectedOptionData([field]);
 
-        if (value === null || value === undefined || value === '') {
+        if (value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0)) {
             this.updateFieldValues(field, null, 'valueChangedToEmpty');
             this.clearExistingSubfields(field.fieldid, field.allparentFieldId);
             return of(void 0);
@@ -2609,7 +2879,10 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
 
         if (Array.isArray(value)) {
             const selectedOptions = options.filter((opt: any) => value.includes(opt.optionid));
-            if (selectedOptions.length === 0) return of(void 0);
+            if (selectedOptions.length === 0) {
+                this.updateFieldValues(field, null, 'arrayValueChangedToEmpty');
+                return of(void 0);
+            }
 
             return from(selectedOptions).pipe(
                 mergeMap((opt: any) => this.processSelectedOption(params, field, opt)),
