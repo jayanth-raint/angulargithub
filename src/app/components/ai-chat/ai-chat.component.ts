@@ -568,6 +568,82 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
             || lower.includes('tell me more');
     }
 
+    private detectRoom(text: string): string | null {
+        const roomPatterns: Array<{ pattern: RegExp; room: string }> = [
+            { pattern: /\b(bathroom|bath room)\b/, room: 'bathroom' },
+            { pattern: /\b(kitchen)\b/, room: 'kitchen' },
+            { pattern: /\b(living room|lounge|sitting room)\b/, room: 'living room' },
+            { pattern: /\b(bedroom|bed room)\b/, room: 'bedroom' },
+            { pattern: /\b(office|study|workspace|home office)\b/, room: 'office' },
+            { pattern: /\b(dining room|dining)\b/, room: 'dining room' },
+            { pattern: /\b(conservatory)\b/, room: 'conservatory' },
+        ];
+        for (const { pattern, room } of roomPatterns) {
+            if (pattern.test(text)) {
+                return room;
+            }
+        }
+        return null;
+    }
+
+    private getRoomSuggestions(room: string): Array<{ label: string; value: string }> {
+        const roomMap: Record<string, Array<{ label: string; value: string }>> = {
+            'bathroom': [
+                { label: 'Roller Blinds', value: 'I need roller blinds' },
+                { label: 'Venetian Blinds', value: 'I need venetian blinds' },
+                { label: 'Waterproof Blinds', value: 'I need waterproof blinds' },
+            ],
+            'kitchen': [
+                { label: 'Roller Blinds', value: 'I need roller blinds' },
+                { label: 'Venetian Blinds', value: 'I need venetian blinds' },
+                { label: 'Roman Blinds', value: 'I need roman blinds' },
+            ],
+            'living room': [
+                { label: 'Roman Blinds', value: 'I need roman blinds' },
+                { label: 'Vertical Blinds', value: 'I need vertical blinds' },
+                { label: 'Roller Blinds', value: 'I need roller blinds' },
+                { label: 'Curtains', value: 'I need curtains' },
+            ],
+            'bedroom': [
+                { label: 'Blackout Roller Blinds', value: 'I need blackout roller blinds' },
+                { label: 'Roman Blinds', value: 'I need roman blinds' },
+                { label: 'Venetian Blinds', value: 'I need venetian blinds' },
+            ],
+            'office': [
+                { label: 'Venetian Blinds', value: 'I need venetian blinds' },
+                { label: 'Vertical Blinds', value: 'I need vertical blinds' },
+                { label: 'Roller Blinds', value: 'I need roller blinds' },
+            ],
+            'dining room': [
+                { label: 'Roman Blinds', value: 'I need roman blinds' },
+                { label: 'Roller Blinds', value: 'I need roller blinds' },
+                { label: 'Venetian Blinds', value: 'I need venetian blinds' },
+            ],
+            'conservatory': [
+                { label: 'Roller Blinds', value: 'I need roller blinds' },
+                { label: 'Venetian Blinds', value: 'I need venetian blinds' },
+                { label: 'Vertical Blinds', value: 'I need vertical blinds' },
+            ],
+        };
+        return roomMap[room] ?? [
+            { label: 'Roller Blinds', value: 'I need roller blinds' },
+            { label: 'Venetian Blinds', value: 'I need venetian blinds' },
+            { label: 'Roman Blinds', value: 'I need roman blinds' },
+        ];
+    }
+
+    private showRoomSuggestions(room: string): void {
+        const suggestions = this.getRoomSuggestions(room);
+        this.addMessage(
+            'ai',
+            `Great choice! Here are some popular window treatment options for a ${room}. Which one interests you?`,
+            {
+                suggestions,
+                roomContext: room
+            }
+        );
+    }
+
     processUserCommand(text: string) {
         if (this.handleBasicChat(text)) return;
 
@@ -656,6 +732,15 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         }
 
         if (!this.product_id) {
+            const room = this.detectRoom(lower);
+            if (room) {
+                const productKeywords = ['blind', 'curtain', 'shutter', 'roman', 'roller', 'venetian', 'vertical', 'pleated', 'fabric'];
+                const hasProductKeyword = productKeywords.some(kw => lower.includes(kw));
+                if (!hasProductKeyword) {
+                    this.showRoomSuggestions(room);
+                    return;
+                }
+            }
             this.searchProducts(searchQuery || trimmed, true);
             return;
         }
