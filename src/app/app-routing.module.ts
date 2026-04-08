@@ -3,8 +3,11 @@ import { ExtraOptions, RouterModule, Routes } from '@angular/router';
 import { NotFoundComponent } from './not-found/not-found.component';
 import { OrderformComponent } from './orderform/orderform.component';
 import { ProductListingComponent } from './product-listing/product-listing.component';
+import { QuickQuoteComponent } from './quick-quote/quick-quote.component';
 
 const routes: Routes = [
+  { path: 'quick-quote/:product_id/:product/:cart_productid', component: QuickQuoteComponent },
+  { path: 'quick-quote/:product_id/:product', component: QuickQuoteComponent },
   { path: 'product-listing/:product_id/:product/:cart_productid', component: ProductListingComponent },
   { path: 'product-listing/:product_id/:product', component: ProductListingComponent },
   { path: '', component: OrderformComponent },

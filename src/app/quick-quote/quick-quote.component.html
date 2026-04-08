@@ -1,0 +1,387 @@
+<div class="quick-quote-page">
+  <div class="quick-quote-shell" *ngIf="isLoading">
+    <section class="hero hero-skeleton" aria-hidden="true">
+      <div class="skeleton skeleton-back-link"></div>
+      <div class="skeleton skeleton-hero-title"></div>
+      <div class="skeleton skeleton-hero-copy"></div>
+      <div class="skeleton skeleton-hero-copy short"></div>
+    </section>
+
+    <mat-card class="quote-form-card quick-quote-skeleton" aria-hidden="true">
+      <section class="form-section">
+        <div class="section-head">
+          <div>
+            <div class="skeleton skeleton-kicker"></div>
+            <div class="skeleton skeleton-section-title"></div>
+          </div>
+        </div>
+
+        <div class="product-tile-grid skeleton-product-tile-grid">
+          <div class="product-tile skeleton-product-tile" *ngFor="let _ of skeletonProductTiles">
+            <span class="product-tile-media">
+              <span class="skeleton skeleton-product-tile-media"></span>
+            </span>
+            <span class="skeleton skeleton-product-tile-title"></span>
+          </div>
+        </div>
+      </section>
+
+      <section class="form-section">
+        <div class="section-head split">
+          <div>
+            <div class="skeleton skeleton-kicker"></div>
+            <div class="skeleton skeleton-section-title"></div>
+          </div>
+
+          <div class="measurement-units">
+            <div class="skeleton skeleton-field-label"></div>
+            <div class="unit-toggle">
+              <span class="skeleton skeleton-unit-chip"></span>
+              <span class="skeleton skeleton-unit-chip"></span>
+              <span class="skeleton skeleton-unit-chip"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="measurement-grid">
+          <div class="field-block">
+            <div class="skeleton skeleton-field-label"></div>
+            <div class="skeleton skeleton-field-input"></div>
+            <div class="skeleton skeleton-field-hint"></div>
+          </div>
+
+          <div class="field-block">
+            <div class="skeleton skeleton-field-label"></div>
+            <div class="skeleton skeleton-field-input"></div>
+            <div class="skeleton skeleton-field-hint"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="form-section">
+        <div class="section-head">
+          <div>
+            <div class="skeleton skeleton-kicker"></div>
+            <div class="skeleton skeleton-section-title"></div>
+          </div>
+        </div>
+
+        <div class="field-block">
+          <div class="skeleton skeleton-field-label"></div>
+          <div class="skeleton skeleton-field-input"></div>
+        </div>
+      </section>
+
+      <div class="quote-actions single-column">
+        <div class="skeleton skeleton-submit"></div>
+      </div>
+    </mat-card>
+
+    <section class="summary-strip quick-quote-skeleton summary-strip-skeleton" aria-hidden="true">
+      <div class="skeleton skeleton-summary-item"></div>
+      <div class="skeleton skeleton-summary-item"></div>
+      <div class="skeleton skeleton-summary-item"></div>
+      <div class="skeleton skeleton-summary-item"></div>
+      <div class="skeleton skeleton-summary-item"></div>
+    </section>
+
+    <section class="results-grid skeleton-results-grid" aria-hidden="true">
+      <mat-card class="result-card skeleton-result-card" *ngFor="let _ of skeletonResultCards">
+        <div class="skeleton skeleton-result-image"></div>
+        <div class="card-copy">
+          <div class="skeleton skeleton-result-title"></div>
+          <div class="skeleton skeleton-result-line"></div>
+          <div class="skeleton skeleton-result-price"></div>
+        </div>
+        <div class="card-actions">
+          <div class="skeleton skeleton-result-btn"></div>
+          <div class="skeleton skeleton-result-btn"></div>
+        </div>
+      </mat-card>
+    </section>
+  </div>
+
+  <div class="quick-quote-shell" *ngIf="!isLoading && errorMessage">
+    <mat-card class="quick-quote-state error-state">
+      <p>{{ errorMessage }}</p>
+      <button mat-stroked-button type="button" (click)="backToListing()">Back to Listing</button>
+    </mat-card>
+  </div>
+
+  <div class="quick-quote-shell" *ngIf="!isLoading && !errorMessage">
+    <section class="hero">
+      <button type="button" class="back-link" (click)="backToListing()">
+        <mat-icon aria-hidden="true">arrow_back</mat-icon>
+        <span>Back to Listing</span>
+      </button>
+
+      <h1>Get your Quick Quote</h1>
+      <p>
+        Transform your space with a fast blind quote using the current catalog workflow.
+        Quick Quote is available only for blind products in categories 3 and 4.
+      </p>
+    </section>
+
+    <div class="quote-form-layout">
+      <mat-card class="quote-form-card">
+        <section class="form-section">
+          <div class="section-head">
+            <div>
+              <span class="section-kicker">Step 1</span>
+              <h2>Product Selection</h2>
+            </div>
+            <span class="field-hint" *ngIf="isLoadingProductOptions">Loading available blind products...</span>
+          </div>
+
+          <div
+            class="product-tile-grid"
+            *ngIf="!isLoadingProductOptions || productOptions.length; else productTileSkeleton">
+            <button
+              type="button"
+              class="product-tile"
+              *ngFor="let option of productOptions"
+              [class.active]="selectedProductId === option.productId"
+              (click)="onProductChange(option.productId)">
+              <span class="product-tile-media">
+                <img [src]="option.imageUrl || 'assets/no-image.jpg'" [alt]="option.title">
+              </span>
+              <span class="product-tile-title">{{ option.title }}</span>
+            </button>
+          </div>
+          <ng-template #productTileSkeleton>
+            <div class="product-tile-grid skeleton-product-tile-grid" aria-hidden="true">
+              <div class="product-tile skeleton-product-tile" *ngFor="let _ of skeletonProductTiles">
+                <span class="product-tile-media">
+                  <span class="skeleton skeleton-product-tile-media"></span>
+                </span>
+                <span class="skeleton skeleton-product-tile-title"></span>
+              </div>
+            </div>
+          </ng-template>
+        </section>
+      </mat-card>
+
+      <mat-card class="quote-form-card">
+        <section class="form-section">
+          <div class="section-head split">
+            <div>
+              <span class="section-kicker">Step 2</span>
+              <h2>Measurement</h2>
+            </div>
+
+            <div class="measurement-units">
+              <label>Measurement Units</label>
+              <div class="unit-toggle">
+                <button
+                  type="button"
+                  *ngFor="let option of unitOptions"
+                  [class.active]="selectedUnit === option.id"
+                  (click)="selectUnit(option.id)">
+                  {{ option.label }}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="measurement-grid">
+            <div class="field-block">
+              <label for="widthInput">Width ({{ selectedUnitLabel }})</label>
+              <div class="dimension-input-row" [class.has-fraction]="showFractions">
+                <input
+                  id="widthInput"
+                  type="number"
+                  [class.input-invalid]="!!widthValidationError"
+                  [min]="minWidthLimit"
+                  [max]="maxWidthLimit"
+                  step="0.01"
+                  [(ngModel)]="widthInput"
+                  placeholder="Enter width">
+                <span class="field-hint input-field-hint">Min: {{ minWidthLimit }}, Max: {{ maxWidthLimit }}</span>
+                <select
+                  *ngIf="showFractions"
+                  class="fraction-select"
+                  aria-label="Width fraction"
+                  [ngModel]="widthFraction"
+                  (ngModelChange)="widthFraction = $event">
+                  <option [ngValue]="0">0</option>
+                  <option *ngFor="let fraction of fractionOptions" [ngValue]="+fraction.decimalvalue">
+                    Fraction: {{ fraction.name }}
+                  </option>
+                </select>
+                <span class="field-hint fraction-field-hint" *ngIf="showFractions">Width fraction</span>
+              </div>
+              <span class="field-error" *ngIf="widthValidationError">{{ widthValidationError }}</span>
+            </div>
+
+            <div class="field-block">
+              <label for="heightInput">Height ({{ selectedUnitLabel }})</label>
+              <div class="dimension-input-row" [class.has-fraction]="showFractions">
+                <input
+                  id="heightInput"
+                  type="number"
+                  [class.input-invalid]="!!heightValidationError"
+                  [min]="minHeightLimit"
+                  [max]="maxHeightLimit"
+                  step="0.01"
+                  [(ngModel)]="heightInput"
+                  placeholder="Enter height">
+                <span class="field-hint input-field-hint">Min: {{ minHeightLimit }}, Max: {{ maxHeightLimit }}</span>
+                <select
+                  *ngIf="showFractions"
+                  class="fraction-select"
+                  aria-label="Height fraction"
+                  [ngModel]="heightFraction"
+                  (ngModelChange)="heightFraction = $event">
+                  <option [ngValue]="0">0</option>
+                  <option *ngFor="let fraction of fractionOptions" [ngValue]="+fraction.decimalvalue">
+                    Fraction: {{ fraction.name }}
+                  </option>
+                </select>
+                <span class="field-hint fraction-field-hint" *ngIf="showFractions">Height fraction</span>
+              </div>
+              <span class="field-error" *ngIf="heightValidationError">{{ heightValidationError }}</span>
+            </div>
+          </div>
+        </section>
+      </mat-card>
+
+      <mat-card class="quote-form-card">
+        <section class="form-section">
+          <div class="section-head">
+            <div>
+              <span class="section-kicker">Step 3</span>
+              <h2>Colour/Material</h2>
+            </div>
+          </div>
+
+          <div class="field-block">
+            <label for="materialSelect">Select Material</label>
+            <select
+              id="materialSelect"
+              [ngModel]="selectedMaterialKey"
+              (ngModelChange)="onMaterialChange($event)">
+              <option *ngFor="let option of materialOptions" [value]="option.key">
+                {{ option.label }} ({{ option.itemCount }})
+              </option>
+            </select>
+          </div>
+        </section>
+      </mat-card>
+
+      <div class="quote-actions single-column">
+        <button
+          mat-flat-button
+          color="primary"
+          type="button"
+          class="quote-submit"
+          [disabled]="isSubmitting || hasMeasurementValidationErrors || !selectedUnit"
+          (click)="onSubmitQuote()">
+          {{ isSubmitting ? 'Calculating...' : 'Get Quote' }}
+        </button>
+      </div>
+
+      <div class="quote-error" *ngIf="quoteError">{{ quoteError }}</div>
+    </div>
+
+    <section class="summary-strip" *ngIf="materialOptions.length > 0">
+      <div class="summary-label">
+        <span class="summary-accent"></span>
+        <span>Quick Quote</span>
+      </div>
+      <div>{{ productTitle }}</div>
+      <div>{{ getSummaryLabel() }}</div>
+      <div>
+        {{ widthInput || 0 }}<span *ngIf="widthFractionLabel"> {{ widthFractionLabel }}</span> {{ selectedUnitLabel }}
+        x
+        {{ heightInput || 0 }}<span *ngIf="heightFractionLabel"> {{ heightFractionLabel }}</span> {{ selectedUnitLabel }}
+      </div>
+      <div>Showing {{ showingFrom }}-{{ showingTo }} of {{ totalQuotedItems }}</div>
+    </section>
+
+    <section class="results-grid" *ngIf="shouldShowResults">
+      <mat-card class="result-card" *ngFor="let product of currentPageProducts; trackBy: trackProduct">
+        <div class="card-image-wrap">
+          <span class="offer-badge" *ngIf="hasExtraOffer(product)">
+            {{ getOfferBadgeLabel(product) }}
+          </span>
+          <img class="product-frame" [src]="getResultCardImage(product)" [alt]="getDisplayName(product)">
+          <span class="availability-tag" [class.unavailable]="!getQuoteResult(product)?.available">
+            {{
+              hasRequestedQuote
+                ? (getQuoteResult(product)?.available === false ? 'Unavailable' : 'Quoted')
+                : 'Ready'
+            }}
+          </span>
+        </div>
+
+        <div class="card-copy">
+          <h3>{{ getDisplayName(product) }}</h3>
+          <p>{{ product.productname || productTitle }}</p>
+          <div class="price-line">
+            <span>{{ hasRequestedQuote ? 'Estimated Price:' : 'Min Price:' }}</span>
+            <strong>{{ currencySymbol }}{{ getQuotePrice(product) | number:'1.2-2' }}</strong>
+          </div>
+          <div class="price-note">Price may vary on customization.</div>
+          <div class="price-hint" *ngIf="getQuoteResult(product)?.message">
+            {{ getQuoteResult(product)?.message }}
+          </div>
+        </div>
+
+        <div class="card-actions">
+          <app-freesample
+            class="sample-action"
+            *ngIf="canShowSample(product)"
+            mode="button"
+            buttonStyle="stroked"
+            buttonClass="sample-btn"
+            buttonIcon="shopping_cart"
+            buttonLabel="Add Sample"
+            buttonLoadingLabel="Adding..."
+            [freesampledata]="buildFreeSampleData(product)">
+          </app-freesample>
+
+          <button
+            mat-stroked-button
+            type="button"
+            class="customize-btn"
+            (click)="openCustomize(product, $event)">
+            Customize
+          </button>
+        </div>
+      </mat-card>
+    </section>
+
+    <mat-card class="quick-quote-state" *ngIf="!isLoading && !shouldShowResults">
+      No products are available for the selected filters.
+    </mat-card>
+
+    <nav class="pagination" *ngIf="totalPages > 1">
+      <button
+        type="button"
+        class="page-chip"
+        [disabled]="currentPage === 1"
+        (click)="goToPage(currentPage - 1)">
+        <mat-icon>chevron_left</mat-icon>
+      </button>
+
+      <button
+        type="button"
+        class="page-chip"
+        *ngFor="let page of paginationTokens; trackBy: trackPage"
+        [class.active]="currentPage === page"
+        [class.ellipsis]="page === '...'"
+        [disabled]="page === '...'"
+        (click)="page !== '...' && goToPage(+page)">
+        {{ page }}
+      </button>
+
+      <button
+        type="button"
+        class="page-chip"
+        [disabled]="currentPage === totalPages"
+        (click)="goToPage(currentPage + 1)">
+        <mat-icon>chevron_right</mat-icon>
+      </button>
+    </nav>
+  </div>
+</div>

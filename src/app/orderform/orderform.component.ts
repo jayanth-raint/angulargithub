@@ -175,6 +175,14 @@ interface FractionOption {
   frac_decimalvalue: string;
 }
 
+interface QuickQuoteMeasurementState {
+  unitId: number;
+  widthInput: number;
+  heightInput: number;
+  widthFraction: number;
+  heightFraction: number;
+}
+
 @Component({
   selector: 'app-orderform',
   templateUrl: './orderform.component.html',
@@ -489,6 +497,7 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
   accordionData: { label: string, value: any }[] = [];
   routeParams: any;
   listingReturnUrl: string = '';
+  pendingQuickQuoteMeasurement: QuickQuoteMeasurementState | null = null;
   unittype: number = 1;
   pricegroup: string = "";
   show_image_icons = false;
@@ -575,6 +584,9 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
     if (typeof backLinkFromState === 'string' && backLinkFromState.trim()) {
       this.listingReturnUrl = backLinkFromState.trim();
     }
+    this.pendingQuickQuoteMeasurement = this.getQuickQuoteMeasurementState(
+      navigationState?.['quickQuoteMeasurement'] || history.state?.quickQuoteMeasurement
+    );
     // Check if running on localhost
     const isLocalhost = window.location.hostname === 'localhost';
     const pathParams = this.route.snapshot.params;
@@ -1552,6 +1564,7 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
               this.updateFieldValues(this.unitField, selectedunitOption, 'updateunittype');
             }
           }
+          this.applyPendingQuickQuoteMeasurement();
         }
       }),
       catchError(err => {
@@ -1680,7 +1693,6 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
               matrial = 0;
               filter = filterresponseData.optionarray[field.fieldid];
             } else if (field.fieldtypeid === 5) {
-              console.log(field);
               this.fabricLabelName = field.fieldname;
               matrial = 1;
               filter = filterresponseData.coloridsarray;
@@ -2063,7 +2075,7 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
       return false;
     }
 
-    if (this.listingReturnUrl) {
+    if (this.getProductListingReturnUrl()) {
       return true;
     }
     const productId = this.route.snapshot.params['product_id'] || this.routeParams?.product_id || this.product_id;
@@ -2071,12 +2083,9 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
   }
 
   goBackToListing(): void {
-    if (this.listingReturnUrl) {
-      if (typeof window !== 'undefined' && window.history.length > 1) {
-        window.history.back();
-      } else {
-        this.router.navigateByUrl(this.listingReturnUrl);
-      }
+    const listingUrl = this.getProductListingReturnUrl();
+    if (listingUrl) {
+      this.router.navigateByUrl(listingUrl);
       return;
     }
 
@@ -2096,6 +2105,11 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
       return ['/product-listing', productId, productSlug];
     }
     return ['/'];
+  }
+
+  private getProductListingReturnUrl(): string {
+    const url = String(this.listingReturnUrl || '').trim();
+    return url.startsWith('/product-listing/') ? url : '';
   }
 
   private toRouteSlug(value: string): string {
@@ -3147,7 +3161,7 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
   private handleRestChange(params: any, field: ProductField, value: any): void {
     this.updateFieldValues(field, value, 'handleRestChange');
   }
-  handleUnitTypeChange(value: any, params: any): void {
+  handleUnitTypeChange(value: any, params: any, afterChange?: () => void): void {
     const unitValue = typeof value === 'string' ? parseInt(value, 10) : value;
     // Capture current fraction contributions before changing flags/controls
     const prevWidthFraction = Number(this.orderForm.get('widthfraction')?.value) || 0;
@@ -3200,9 +3214,79 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
         this.showFractions = false;
         this.inchfraction_array = [];
       }
+      afterChange?.();
       this.updateAccordionData();
       this.cd.markForCheck();
     });
+  }
+
+  private getQuickQuoteMeasurementState(value: any): QuickQuoteMeasurementState | null {
+    if (!value || typeof value !== 'object') {
+      return null;
+    }
+
+    const unitId = Number(value.unitId);
+    const widthInput = Number(value.widthInput);
+    const heightInput = Number(value.heightInput);
+    const widthFraction = Number(value.widthFraction ?? 0);
+    const heightFraction = Number(value.heightFraction ?? 0);
+
+    if (!Number.isFinite(unitId) || unitId <= 0) {
+      return null;
+    }
+
+    return {
+      unitId,
+      widthInput: Number.isFinite(widthInput) ? Math.max(0, widthInput) : 0,
+      heightInput: Number.isFinite(heightInput) ? Math.max(0, heightInput) : 0,
+      widthFraction: Number.isFinite(widthFraction) ? Math.max(0, widthFraction) : 0,
+      heightFraction: Number.isFinite(heightFraction) ? Math.max(0, heightFraction) : 0
+    };
+  }
+
+  private applyPendingQuickQuoteMeasurement(): void {
+    const measurement = this.pendingQuickQuoteMeasurement;
+    if (!measurement || !this.routeParams || !this.widthField || !this.dropField) {
+      return;
+    }
+
+    const applyDimensions = () => {
+      const widthControl = this.orderForm.get(`field_${this.widthField.fieldid}`);
+      const dropControl = this.orderForm.get(`field_${this.dropField.fieldid}`);
+      if (!widthControl || !dropControl) {
+        return;
+      }
+
+      const nextWidthFraction = measurement.unitId === 4 ? measurement.widthFraction : 0;
+      const nextDropFraction = measurement.unitId === 4 ? measurement.heightFraction : 0;
+
+      this.orderForm.get('widthfraction')?.setValue(nextWidthFraction, { emitEvent: false });
+      this.orderForm.get('dropfraction')?.setValue(nextDropFraction, { emitEvent: false });
+
+      widthControl.setValue(measurement.widthInput, { emitEvent: false });
+      dropControl.setValue(measurement.heightInput, { emitEvent: false });
+
+      this.handleWidthChange(this.routeParams, this.widthField, measurement.widthInput);
+      this.handleDropChange(this.routeParams, this.dropField, measurement.heightInput);
+      if (this.unitField) {
+        this.handleRestOptionChange(this.routeParams, this.unitField, measurement.unitId);
+      }
+
+      this.previousFormValue = { ...this.orderForm.value };
+      this.pendingQuickQuoteMeasurement = null;
+      this.priceUpdate.next();
+      this.updateAccordionData();
+      this.cd.markForCheck();
+    };
+
+    const unitControl = this.unitField ? this.orderForm.get(`field_${this.unitField.fieldid}`) : null;
+    if (unitControl && Number(unitControl.value) !== measurement.unitId) {
+      unitControl.setValue(measurement.unitId, { emitEvent: false });
+      this.handleUnitTypeChange(measurement.unitId, this.routeParams, applyDimensions);
+      return;
+    }
+
+    applyDimensions();
   }
   private cleanSubchild(fields: any[]): any[] {
     return fields
@@ -3941,7 +4025,6 @@ getClassNameAccessories(field: any,list_field:boolean = false): string {
           hiddenField.value = dataUrl;
         }
 
-        console.log("Hidden field updated with image URL");
       })
       .catch(error => {
         console.error("Image conversion failed", error);

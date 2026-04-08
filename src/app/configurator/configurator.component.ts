@@ -639,7 +639,6 @@ export class ConfiguratorComponent implements AfterViewInit, OnDestroy {
 
       (window as any).tierontier = '';
     } else {
-      console.log('Something went wrong. Please refresh the page and try again.');
       (window as any).tierontier = 1;
     }
   }

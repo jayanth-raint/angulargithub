@@ -1588,6 +1588,20 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     );
   }
 
+  openQuickQuote(event?: Event): void {
+    event?.preventDefault();
+    event?.stopPropagation();
+    if (!this.productId || !this.canUseQuickQuote) {
+      return;
+    }
+
+    const commands = this.cartProductId > 0
+      ? ['/quick-quote', this.productId, this.productSlug || this.slugify(this.productTitle), this.cartProductId]
+      : ['/quick-quote', this.productId, this.productSlug || this.slugify(this.productTitle)];
+
+    this.router.navigate(commands);
+  }
+
   onCustomizeClick(product: ListingProductItem, event: Event): void {
     event.preventDefault();
     event.stopPropagation();
@@ -2863,6 +2877,10 @@ export class ProductListingComponent implements OnInit, OnDestroy {
 
   get homeUrl(): string {
     return this.params?.site || '/';
+  }
+
+  get canUseQuickQuote(): boolean {
+    return this.productCategory === 3 || this.productCategory === 4;
   }
 
   get visibleResultCount(): number {

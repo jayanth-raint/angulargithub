@@ -155,7 +155,6 @@ export class FreesampleComponent {
 
       },
       error: (err) => {
-        console.log(err, "error");
         Swal.fire({
           icon: 'error',
           title: 'Failed',

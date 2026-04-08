@@ -102,6 +102,15 @@
 
         <div class="header-tools">
           <button
+            *ngIf="canUseQuickQuote"
+            type="button"
+            class="wishlist-launch-btn"
+            (click)="openQuickQuote($event)">
+            <mat-icon>request_quote</mat-icon>
+            <span>Quick Quote</span>
+          </button>
+
+          <button
             *ngIf="isMobileViewport && hasSidebar"
             type="button"
             class="mobile-filter-btn"

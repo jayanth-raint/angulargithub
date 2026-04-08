@@ -13,6 +13,7 @@ import { NotFoundComponent } from './not-found/not-found.component';
 import { HttpLoadingInterceptor } from './services/http-loading.interceptor';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { ProductListingComponent } from './product-listing/product-listing.component';
+import { QuickQuoteComponent } from './quick-quote/quick-quote.component';
 
 @NgModule({
   declarations: [
@@ -26,6 +27,7 @@ import { ProductListingComponent } from './product-listing/product-listing.compo
     AppRoutingModule,
     OrderformComponent,
     ProductListingComponent,
+    QuickQuoteComponent,
     NotFoundComponent,
     BrowserAnimationsModule,
     MatProgressBarModule

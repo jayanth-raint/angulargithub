@@ -2004,7 +2004,6 @@ public enableDimensions(on: boolean): void {
     this.textureMaterial = this.cube5Meshes[0]
       .material as THREE.MeshStandardMaterial;
 
-    console.log('Pattern applied with blind profile ✔', this.type);
   }
 
   private generatePlanarUVs(geometry: THREE.BufferGeometry): void {
