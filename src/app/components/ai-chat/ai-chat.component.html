@@ -141,7 +141,7 @@
               </svg>
               Quote Summary
             </div>
-            <button type="button" class="summary-action" (click)="copyQuote()" [disabled]="!canCopyQuote">
+            <button *ngIf="canCopyQuote" type="button" class="summary-action" (click)="copyQuote()">
               {{ quoteCopyStatus || 'Copy Quote' }}
             </button>
           </div>
@@ -189,7 +189,7 @@
           </div>
         </div>
 
-<ng-container *ngIf="pricedata">
+<ng-container *ngIf="canCopyQuote">
           <div class="price-section-heading">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <line x1="12" y1="1" x2="12" y2="23" />

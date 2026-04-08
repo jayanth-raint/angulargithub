@@ -241,7 +241,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
     }
 
     get canCopyQuote(): boolean {
-        return !!this.pricedata;
+        return !!this.pricedata && Number(this.pricedata.grossprice) > 0;
     }
 
     private buildConfigSummaryItem(field: any, value: string, option?: any): ConfigSummaryItem {
@@ -1539,17 +1539,6 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         if (this.unittype) {
             this.handleUnitTypeChange(this.unittype, false);
         }
-        // Default dimensions
-        if (this.widthField) {
-            const control = this.orderForm.get(`field_${this.widthField.fieldid}`);
-            if (control) control.setValue(1000, { emitEvent: false });
-            this.handleWidthChange(1000);
-        }
-        if (this.dropField) {
-            const control = this.orderForm.get(`field_${this.dropField.fieldid}`);
-            if (control) control.setValue(1000, { emitEvent: false });
-            this.handleDropChange(1000);
-        }
         this.updateMinMaxValidators(!!this.colorid, onReady);
     }
 
@@ -1566,12 +1555,14 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
                     validators.push(Validators.max(field.numeric_maxvalue));
                 }
             }
-            this.orderForm.addControl(`field_${field.fieldid}`, this.fb.control(field.value || '', validators));
+            const isWidthOrDrop = [7, 8, 11, 31, 9, 10, 12, 32].includes(Number(field.fieldtypeid));
+            const initialValue = isWidthOrDrop ? '' : (field.value || '');
+            this.orderForm.addControl(`field_${field.fieldid}`, this.fb.control(initialValue, validators));
         });
         // Add standard controls
         this.orderForm.addControl('unit', this.fb.control('mm'));
-        this.orderForm.addControl('width', this.fb.control(1000));
-        this.orderForm.addControl('drop', this.fb.control(1000));
+        this.orderForm.addControl('width', this.fb.control(''));
+        this.orderForm.addControl('drop', this.fb.control(''));
         this.orderForm.addControl('widthfraction', this.fb.control(0));
         this.orderForm.addControl('dropfraction', this.fb.control(0));
         this.orderForm.addControl('qty', this.fb.control(1));
@@ -3143,9 +3134,16 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
     }
 
     private applyPriceResult(priceRes: any, statusMessage: string = 'Live price is up to date.'): boolean {
-        if (priceRes?.fullpriceobject?.grossprice !== undefined && priceRes?.fullpriceobject?.grossprice !== null) {
+        const gross = priceRes?.fullpriceobject?.grossprice;
+        if (gross !== undefined && gross !== null) {
+            if (Number(gross) <= 0) {
+                this.pricedata = null;
+                this.grossPrice = null;
+                this.setLivePriceStatus('Complete all required selections to see live pricing.');
+                return false;
+            }
             this.pricedata = priceRes.fullpriceobject;
-            this.grossPrice = `${Number(priceRes.fullpriceobject.grossprice).toFixed(2)}`;
+            this.grossPrice = `${Number(gross).toFixed(2)}`;
             this.setLivePriceStatus(statusMessage);
             return true;
         }
