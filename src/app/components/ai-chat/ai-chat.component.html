@@ -65,7 +65,7 @@
                 type="button"
                 class="show-all"
                 [disabled]="modalOpen || msg.data?.disabled"
-                (click)="openMessageModal(msg.data); $event.stopPropagation(); $event.preventDefault();"
+                (click)="openMessageModal(msg.data)"
               >
                 Show all
               </button>
@@ -215,9 +215,8 @@
       </aside>
     </div>
   </div>
-</div>
 
-<div class="modal-backdrop" *ngIf="modalOpen">
+  <div class="modal-backdrop" *ngIf="modalOpen">
   <div class="modal-card">
     <div class="modal-header">
       <div>
@@ -239,4 +238,3 @@
     </div>
   </div>
 </div>
-

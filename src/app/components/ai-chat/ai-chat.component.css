@@ -1007,6 +1007,7 @@
   height: 100%;
   border-radius: 0;
   max-width: none;
+  border: 0;
 }
 
 @media (max-width: 980px) {

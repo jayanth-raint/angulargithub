@@ -217,9 +217,8 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         this.modalSubtitle = messageData.modalSubtitle || 'Choose an option';
         this.modalOptions = this.buildModalItems(messageData.modalItems);
         this.modalSearch = '';
-        setTimeout(() => {
-            this.modalOpen = true;
-        }, 50);
+        this.modalOpen = true;
+        this.cd.markForCheck();
     }
 
     closeOptionModal() {
