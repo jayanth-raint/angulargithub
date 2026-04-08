@@ -664,7 +664,8 @@
 .summary-heading-left {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 3px;
+  font-size: 13px;
 }
 
 .price-section-heading {

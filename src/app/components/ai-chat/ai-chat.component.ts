@@ -1841,6 +1841,38 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         };
     }
 
+    private getClearedFieldValue(field: any): any {
+        const control = this.orderForm.get(`field_${field.fieldid}`);
+        if (Array.isArray(control?.value) || (Number(field?.fieldtypeid) === 3 && Number(field?.selection) === 1)) {
+            return [];
+        }
+        return '';
+    }
+
+    private clearGuidedFieldSelection(field: any): Observable<void> {
+        const control = this.orderForm.get(`field_${field.fieldid}`);
+        const clearedValue = this.getClearedFieldValue(field);
+
+        if (control) {
+            control.setValue(clearedValue, { emitEvent: false });
+            control.markAsPristine();
+            control.markAsUntouched();
+            control.updateValueAndValidity({ emitEvent: false });
+        }
+
+        this.userConfiguredFields.delete(Number(field?.fieldid));
+
+        if (this.widthField && field.fieldid === this.widthField.fieldid) {
+            this.orderForm.patchValue({ width: 0, widthfraction: 0 }, { emitEvent: false });
+        }
+
+        if (this.dropField && field.fieldid === this.dropField.fieldid) {
+            this.orderForm.patchValue({ drop: 0, dropfraction: 0 }, { emitEvent: false });
+        }
+
+        return this.applyFieldValue(this.getCurrentRouteParams(), field, clearedValue, false);
+    }
+
     private findPreviousGuidedIndex(fromIndex: number): number {
         for (let idx = fromIndex - 1; idx >= 0; idx -= 1) {
             const field = this.guidedFields[idx];
@@ -1864,8 +1896,12 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         }
 
         this.disableSuggestionsAt(this.currentPromptMessageIndex);
-        this.guidedIndex += 1;
-        this.askNextOption();
+        this.clearGuidedFieldSelection(field)
+            .pipe(takeUntil(this.destroy$))
+            .subscribe(() => {
+                this.guidedIndex += 1;
+                this.askNextOption();
+            });
     }
 
     goBackGuidedField() {
@@ -1880,9 +1916,14 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
             return;
         }
 
+        const previousField = this.guidedFields[previousIndex];
         this.disableSuggestionsAt(this.currentPromptMessageIndex);
-        this.guidedIndex = previousIndex;
-        this.askNextOption();
+        this.clearGuidedFieldSelection(previousField)
+            .pipe(takeUntil(this.destroy$))
+            .subscribe(() => {
+                this.guidedIndex = previousIndex;
+                this.askNextOption();
+            });
     }
 
     askNextOption() {
@@ -2182,6 +2223,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         // Remove from selected_option_data
         const removeFieldIds = new Set(fieldsToRemove.map(f => f.fieldid));
         this.selected_option_data = this.selected_option_data.filter(o => !removeFieldIds.has(o.fieldid));
+        fieldsToRemove.forEach(field => this.userConfiguredFields.delete(Number(field?.fieldid)));
 
         // Remove from parameters_data and Form
         this.parameters_data = this.parameters_data.filter(f =>
@@ -2618,6 +2660,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
             targetField.id = targetField.fieldid ?? '';
             targetField.labelname = targetField.fieldname ?? '';
             targetField.type = targetField.fieldtypeid ?? '';
+            targetField.valuename = '';
             targetField.optionid = '';
             targetField.optionvalue = [];
             targetField.optionquantity = '';
