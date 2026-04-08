@@ -1,11 +1,11 @@
-<div class="chat-shell">
+<div class="chat-shell" [class.fullscreen]="isFullscreen">
   <div class="chat-card">
     <div class="chat-header">
       <div class="title">
         <span class="status-dot" aria-hidden="true"></span>
         <div class="header-copy">
           <span class="eyebrow">Live</span>
-          <h3>Customer Quote Assistant</h3>
+          <h3>Quote Assistant</h3>
           <p>Find products, answer simple questions, and build a quote through a clear guided chat.</p>
         </div>
       </div>
@@ -24,6 +24,14 @@
           }}
         </span>
       </div>
+      <button type="button" class="fullscreen-btn icon-btn" (click)="toggleFullscreen()" [title]="isFullscreen ? 'Exit full screen' : 'Full screen'">
+        <svg *ngIf="!isFullscreen" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 3H5a2 2 0 00-2 2v3m18 0V5a2 2 0 00-2-2h-3m0 18h3a2 2 0 002-2v-3M3 16v3a2 2 0 002 2h3"/>
+        </svg>
+        <svg *ngIf="isFullscreen" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 3v3a2 2 0 01-2 2H3m18 0h-3a2 2 0 01-2-2V3m0 18v-3a2 2 0 012-2h3M3 16h3a2 2 0 012 2v3"/>
+        </svg>
+      </button>
     </div>
 
     <div class="chat-body">

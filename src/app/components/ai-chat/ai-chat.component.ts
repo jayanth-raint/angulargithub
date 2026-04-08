@@ -62,6 +62,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
     unittypename: string = '';
     guidedFields: any[] = [];
     guidedIndex = -1;
+    isFullscreen = false;
     modalOpen = false;
     modalSearch = '';
     modalField: any = null;
@@ -441,6 +442,11 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
                 console.error('Error copying quote summary:', error);
                 this.updateQuoteCopyStatus('Copy failed');
             });
+    }
+
+    toggleFullscreen(): void {
+        this.isFullscreen = !this.isFullscreen;
+        this.cd.markForCheck();
     }
 
     private disableSuggestionsAt(index: number | null) {
