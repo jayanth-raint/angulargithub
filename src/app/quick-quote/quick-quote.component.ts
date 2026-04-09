@@ -750,7 +750,7 @@ export class QuickQuoteComponent implements OnInit, OnDestroy {
     if (existing > -1) {
       this.productOptions[existing] = currentOption;
     } else {
-      this.productOptions = [...this.productOptions, currentOption].sort((a, b) => a.title.localeCompare(b.title));
+      this.productOptions = [...this.productOptions, currentOption];
     }
   }
 
@@ -880,7 +880,7 @@ export class QuickQuoteComponent implements OnInit, OnDestroy {
       }
       merged.set(option.productId, option);
     });
-    return Array.from(merged.values()).sort((a, b) => a.title.localeCompare(b.title));
+    return Array.from(merged.values());
   }
 
   private hasMissingProductTileImages(options: QuickQuoteProductOption[]): boolean {
