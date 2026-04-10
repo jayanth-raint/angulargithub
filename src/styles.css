@@ -7,6 +7,21 @@ body { margin: 0; font-family: 'Inter', sans-serif;  }
   --mat-typography-font-family: 'Inter', sans-serif;
 }
 
+h1, h2, h3, h4, h5, h6,
+.mat-typography h1,
+.mat-typography h2,
+.mat-typography h3,
+.mat-typography h4,
+.mat-typography h5,
+.mat-typography h6 {
+    color: var(--text-color-dark);
+}
+
+p,
+.mat-typography p {
+    color: var(--text-color-light);
+}
+
 /* 2. Target all .mat- classes EXCEPT mat-icon and its variants */
 [class*="mat-"]:not(.mat-icon):not([class*="mat-icon"]),
 .mat-h1, .mat-h2, .mat-h3, 
@@ -139,4 +154,10 @@ body { margin: 0; font-family: 'Inter', sans-serif;  }
 }
 .header-tools .mat-form-field-infix {
   padding: .5em 0!important;
+}
+
+mat-button-toggle.mat-button-toggle-checked {
+  background-color:var(--primary-color) !important; 
+  color: #fff !important;              
+  border-color: var(--primary-color) !important;     
 }

@@ -1,7 +1,7 @@
 @use '@angular/material' as mat;
 
 
-$brand-primary: #1E3A5F; 
+$brand-primary: #c59d5f; 
 
 
 
@@ -38,5 +38,6 @@ $custom-theme: mat.define-light-theme((
 :root {
   --primary-color: #{$brand-primary}; 
   --primary-color-rgb: #{red($brand-primary)}, #{green($brand-primary)}, #{blue($brand-primary)};
-
+  --text-color-dark: #1d2330;
+  --text-color-light: #616161;
 }

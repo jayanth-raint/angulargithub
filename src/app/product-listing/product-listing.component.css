@@ -290,7 +290,7 @@
   font-size: 30px !important;
   line-height: 1.08 !important;
   font-weight: 600;
-  color: var(--text);
+  color: var(--text-color-dark);
 }
 
 .header-copy p {
@@ -425,7 +425,7 @@
   border: 1px solid #d2ddea;
   border-radius: 999px;
   background: #fff;
-  color: #2f4f73;
+  color: var(--text-color-dark);
   padding: 0 12px;
   display: inline-flex;
   align-items: center;
@@ -743,7 +743,7 @@
   font-size: 14px !important;
   line-height: 1.2 !important;
   font-weight: 700;
-  color: #0c2a53;
+  color: var(--text-color-dark);
 }
 
 .sidebar-head button {
@@ -958,12 +958,12 @@
   min-height: 32px;
   font-size: 14px !important;
   line-height: 1.3 !important;
-  color: #173454;
+  color: var(--text-color-dark);
 }
 
 .filter-option-count {
   margin-left: 4px;
-  color: #66809b;
+  color: var(--text-color-light);
   font-size: 12px !important;
   line-height: 1.2 !important;
   font-weight: 700;
@@ -1315,7 +1315,7 @@
   margin: 0;
   padding: 0;
   background: transparent;
-  color: inherit;
+  color: var(--text-color-dark);
   font: inherit;
   line-height: inherit;
   text-align: left;
@@ -1553,7 +1553,7 @@ button.sort-menu-option {
 
 .fabric-color-name {
   margin-top: 10px;
-  color: #2b4869;
+  color: var(--text-color-dark);
   font-size: 12px !important;
   line-height: 1.3 !important;
   font-weight: 700;
@@ -1561,7 +1561,7 @@ button.sort-menu-option {
 
 .fabric-group-meta {
   margin-top: 4px;
-  color: #3b5a7d;
+  color: var(--text-color-dark);
   font-size: 12px !important;
   line-height: 1.3 !important;
   font-weight: 700;

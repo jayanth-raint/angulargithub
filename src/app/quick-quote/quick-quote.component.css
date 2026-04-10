@@ -1,6 +1,6 @@
 .quick-quote-page {
   min-height: 100vh;
-  color: #1d2330;
+  color: var(--text-color-dark);
 }
 
 .skeleton {
@@ -183,8 +183,8 @@
 }
 
 .product-tile.active {
-  border-color: #d71914;
-  box-shadow: inset 0 0 0 1px #d71914, 0 14px 26px rgba(215, 25, 20, 0.12);
+  border-color: var(--primary-color);
+  box-shadow: inset 0 0 0 1px var(--primary-color), 0 14px 26px rgba(215, 25, 20, 0.12);
 }
 
 .skeleton-product-tile {
@@ -215,8 +215,8 @@
 
 .product-tile-title {
   font-size: 0.8rem;
-  font-weight: 800;
-  color: #1d2330;
+  font-weight: 600;
+  color: var(--text-color-dark);
   text-align: left;
   line-height: 1.25;
 }
@@ -306,13 +306,13 @@
   border-radius: 10px;
   padding: 11px 18px;
   background: transparent;
-  color: #4c586c;
+  color: var(--primary-color); 
   font-weight: 700;
   cursor: pointer;
 }
 
 .unit-toggle button.active {
-  background: #3e5c9c;
+  background: var(--primary-color);
   color: #fff;
   box-shadow: 0 8px 18px rgba(62, 92, 156, 0.28);
 }
@@ -436,7 +436,7 @@
   align-items: center;
   gap: 12px;
   font-weight: 800;
-  color: #141922;
+  color: var(--text-color-dark);
 }
 
 .summary-accent {
@@ -558,7 +558,7 @@
 
 .card-copy p {
   margin: 0 0 14px;
-  color: #5a6475;
+  color: var(--text-color-dark);
 }
 
 .price-line {
@@ -566,7 +566,7 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  color: #203764;
+  color: var(--primary-color);
   font-size: 1rem;
 }
 
@@ -577,7 +577,7 @@
 .price-note {
   margin-top: 6px;
   font-size: 0.8rem;
-  color: #6b7584;
+  color: #8a94a6;
 }
 
 .price-hint {
@@ -612,15 +612,15 @@
 .page-chip {
   width: 40px;
   height: 40px;
-  border: 1px solid #38527f;
+  border: 1px solid var(--primary-color);
   border-radius: 12px;
   background: #fff;
-  color: #27406a;
+  color: var(--primary-color);
   cursor: pointer;
 }
 
 .page-chip.active {
-  background: #415785;
+  background: var(--primary-color);
   color: #fff;
   box-shadow: 0 10px 18px rgba(49, 67, 104, 0.26);
 }
