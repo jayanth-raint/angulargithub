@@ -1090,6 +1090,14 @@ hasDescriptionContent = false;
     return (name || '').replace(/\s+/g, '').toLowerCase();
   }
 
+  private isShutterColorSelectionField(field: any): boolean {
+    if (Number(this.category) !== 5 || Number(field?.fieldtypeid) !== 3) {
+      return false;
+    }
+    const normalizedName = this.normalizeFieldName(field?.fieldname);
+    return this.color_field_names.includes(normalizedName) || this.hinge_color_field_names.includes(normalizedName);
+  }
+
   private markDerivedDirty(): void {
     this.derivedDirty = true;
   }
@@ -1909,7 +1917,9 @@ hasDescriptionContent = false;
             if('single_view' != this.routeParams?.fabric && 2 == this.category && this.chosenAccessoriesFieldId == field.fieldid){
                 field.optiondefault = this.chosenAccessoriesOptionId;
             }
-            if (field.fieldtypeid === 3 && field.selection == 1) {
+            if (this.isShutterColorSelectionField(field)) {
+              valueToSet = +params.color_id || '';
+            } else if (field.fieldtypeid === 3 && field.selection == 1) {
               valueToSet = field.optiondefault
                 ? field.optiondefault.toString().split(',').filter((val: string) => val !== '').map(Number)
                 : [];
@@ -2026,7 +2036,7 @@ hasDescriptionContent = false;
       const selectedOption = options.find(opt => `${opt.optionid}` === `${value}`);
       if (!selectedOption) return;
       
-      const canUpdate = !isInitial || (field.optiondefault && params.color_id);
+      const canUpdate = !isInitial || ((field.optiondefault && params.color_id) || (this.isShutterColorSelectionField(field) && params.color_id));
       const normalizedFieldName = this.normalizeFieldName(field.fieldname);
       const isMaterialField = (field.fieldtypeid === 5 || field.fieldtypeid === 21) && field.level == 1;
 
@@ -2050,7 +2060,7 @@ hasDescriptionContent = false;
         this.colorname = selectedOption.optionname;
         this.updateProductTitle();
       }
-      if (canUpdate && (field.fieldtypeid === 5 && field.level == 2 || field.fieldtypeid === 20) && selectedOption.optionimage) {
+      if (canUpdate && ((field.fieldtypeid === 5 && field.level == 2) || field.fieldtypeid === 20) && selectedOption.optionimage) {
         this.background_color_image_url = this.apiUrl + '/api/public' + selectedOption.optionimage;
         this.get_freesample();
         if (this.is3DOn) {
@@ -2694,7 +2704,9 @@ hasDescriptionContent = false;
               const control = this.orderForm.get(`field_${subfield.fieldid}`);
               if (control) {
                 let valueToSet: any;
-                if (subfield.fieldtypeid === 3 && subfield.selection == 1) {
+                if (this.isShutterColorSelectionField(subfield)) {
+                  valueToSet = +params.color_id || '';
+                } else if (subfield.fieldtypeid === 3 && subfield.selection == 1) {
                   valueToSet = subfield.optiondefault
                     ? subfield.optiondefault.toString().split(',').filter((val: string) => val !== '').map(Number)
                     : [];

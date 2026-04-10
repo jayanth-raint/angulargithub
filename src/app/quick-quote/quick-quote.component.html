@@ -38,15 +38,15 @@
   <div class="quick-quote-header">
     <h2>Quick Quote</h2>
     <p class="quick-quote-description">
-      Choose your blind and product type, then enter your measurements to get an instant estimate.
-      Based on your selected fabric, the corresponding options are shown automatically.
+      Choose your blinds, shutters, or accessories to get an instant estimate.
+      Based on your selected product, the corresponding options are shown automatically.
     </p>
   </div>
   <form [formGroup]="form" (ngSubmit)="onSubmit()">
     <section class="step-accordion" [class.locked]="!canAccessStep(1)">
       <div class="step-header">
         <div class="step-head-left">
-          <span class="step-title">1. Choose Blinds</span>
+          <span class="step-title">1. Choose Products</span>
           <span class="step-summary">{{ getChooseBlindsSummary() }}</span>
         </div>
         <div class="step-head-right">
@@ -62,14 +62,35 @@
       </div>
       <div class="step-content" *ngIf="isStepExpanded(1)">
         <div class="product-picker">
+          <div class="blind-filter-section" *ngIf="blindCategoryFilters.length > 1">
+            <div class="blind-filter-header">
+              <div class="blind-filter-title">Blinds, Shutters & Accessories</div>
+              <div class="blind-filter-subtitle">Choose a group before selecting a product.</div>
+            </div>
+
+            <div class="blind-filter-options">
+              <button
+                type="button"
+                class="blind-filter-chip"
+                *ngFor="let filter of blindCategoryFilters"
+                [class.active]="isBlindCategoryFilterSelected(filter.value)"
+                (click)="setBlindCategoryFilter(filter.value)">
+                <span>{{ filter.label }}</span>
+                <span class="blind-filter-count">{{ filter.count }}</span>
+              </button>
+            </div>
+          </div>
+
           <div class="product-grid">
             <button
               type="button"
               class="product-card"
-              *ngFor="let product of products"
-              [class.active]="form.get('product')?.value === product.id"
+              *ngFor="let product of filteredProducts"
+              [class.active]="selectedProductCardKey === (product.cardKey || ('product:' + product.id))"
               (click)="selectProduct(product)">
-              <span class="product-selected-badge" *ngIf="form.get('product')?.value === product.id">✓</span>
+              <span
+                class="product-selected-badge"
+                *ngIf="selectedProductCardKey === (product.cardKey || ('product:' + product.id))">✓</span>
               <img
                 *ngIf="product.imageUrl; else noImageTpl"
                 class="product-thumb-img"
@@ -80,18 +101,26 @@
                 <div class="product-thumb">No Image</div>
               </ng-template>
               <div class="product-card-body">
-                <div class="product-name">{{ product.name }}</div>
+                <div class="product-name" [class.product-name-shutter]="product.category === 5">{{ product.name }}</div>
+                <div
+                  class="product-description"
+                  [class.product-description-shutter]="product.category === 5"
+                  *ngIf="product.description">{{ product.description }}</div>
                 <div class="product-min-price" *ngIf="product.minPrice > 0">
                   Price from {{ currencySymbol }}{{ product.minPrice | number:'1.2-2' }}
                 </div>
               </div>
             </button>
           </div>
+
+          <div class="blind-filter-empty" *ngIf="filteredProducts.length === 0">
+            No blinds found for the selected category.
+          </div>
         </div>
       </div>
     </section>
 
-    <section class="step-accordion" [class.locked]="!canAccessStep(2)">
+    <section class="step-accordion" *ngIf="selectedProductCategory !== 2" [class.locked]="!canAccessStep(2)">
       <div class="step-header" [attr.title]="!canAccessStep(2) ? 'Complete previous step first' : null">
         <div class="step-head-left">
           <span class="step-title">2. Choose Measurements</span>
@@ -149,10 +178,11 @@
             </mat-select>
           </mat-form-field>
         </div>
+
       </div>
     </section>
 
-    <section class="step-accordion" [class.locked]="!canAccessStep(3)">
+    <section class="step-accordion" *ngIf="shouldShowProductDetailsStep()" [class.locked]="!canAccessStep(3)">
       <div class="step-header" [attr.title]="!canAccessStep(3) ? 'Complete previous step first' : null">
         <div class="step-head-left">
           <span class="step-title">3. Choose Product Details</span>
@@ -184,18 +214,18 @@
             <mat-option *ngFor="let fabric of fabrics" [value]="fabric.id">{{ fabric.name }}</mat-option>
           </mat-select>
         </mat-form-field>
-
-        <button mat-raised-button type="submit" class="qq-btn-blue qq-submit-btn" [disabled]="form.invalid || loading">
-          <span class="qq-submit-content" *ngIf="!loading; else quoteLoadingTpl">GET QUOTE</span>
-          <ng-template #quoteLoadingTpl>
-            <span class="qq-submit-content is-loading">
-              <span class="qq-submit-spinner" aria-hidden="true"></span>
-              <span>Loading...</span>
-            </span>
-          </ng-template>
-        </button>
       </div>
     </section>
+
+    <button mat-raised-button type="submit" class="qq-btn-blue qq-submit-btn" [disabled]="form.invalid || loading">
+      <span class="qq-submit-content" *ngIf="!loading; else quoteLoadingTpl">get quote</span>
+      <ng-template #quoteLoadingTpl>
+        <span class="qq-submit-content is-loading">
+          <span class="qq-submit-spinner" aria-hidden="true"></span>
+          <span>Loading...</span>
+        </span>
+      </ng-template>
+    </button>
   </form>
 
   <div *ngIf="loading" class="loading">Loading...</div>
@@ -203,7 +233,20 @@
   <div class="related-products" *ngIf="quoteProductCards.length > 0">
     <div class="related-header">
       <div class="related-header-main">
-        <h3>Quick Quote Products</h3>
+        <h3>{{ getQuoteProductsTitle() }}</h3>
+      </div>
+      <div class="related-meta">
+        <button
+          type="button"
+          class="wishlist-launch-btn"
+          *ngIf="enableWishlist"
+          [class.has-items]="wishlistCount > 0"
+          [attr.aria-label]="'Open wishlist with ' + wishlistCount + ' items'"
+          (click)="openWishlistPopup($event)">
+          <mat-icon aria-hidden="true">favorite_border</mat-icon>
+          <span>Wishlist</span>
+          <span class="wishlist-launch-count" *ngIf="wishlistCount > 0">{{ wishlistCount }}</span>
+        </button>
         <div class="fabric-view-toggle" *ngIf="canUseFabricView()">
           <span class="fabric-view-label">Fabric Grouping</span>
           <button
@@ -220,11 +263,9 @@
             </span>
           </button>
         </div>
-      </div>
-      <div class="related-meta">
-        <span>{{ quoteProductCards.length }} items</span>
-        <span *ngIf="getSelectedDimensionLabel()">|</span>
         <span *ngIf="getSelectedDimensionLabel()">Dimensions: {{ getSelectedDimensionLabel() }}</span>
+        <span *ngIf="getSelectedDimensionLabel()">|</span>
+        <span>{{ quoteProductCards.length }} items</span>
       </div>
     </div>
     <div class="quote-products-grid quote-products-skeleton-grid" *ngIf="quoteProductsRefreshing" aria-hidden="true">
@@ -249,8 +290,11 @@
     <div class="quote-products-grid" *ngIf="!quoteProductsRefreshing">
       <article class="quote-product-card" *ngFor="let card of paginatedQuoteProductCards">
         <div class="quote-card-image" [class.quote-card-image-zoomed]="quoteZoomCardKey === card.key">
+          <span class="quote-offer-badge quote-offer-badge-image" *ngIf="hasQuoteExtraOffer(card)">
+            {{ getQuoteCardOfferBadgeLabel(card) }}
+          </span>
           <button
-            *ngIf="selectedProductCategory !== 4"
+            *ngIf="canUseQuoteCardZoom(card)"
             type="button"
             class="quote-card-zoom-btn"
             [class.is-close]="quoteZoomCardKey === card.key"
@@ -259,7 +303,7 @@
             <mat-icon aria-hidden="true">{{ quoteZoomCardKey === card.key ? 'close' : 'zoom_in' }}</mat-icon>
           </button>
           <button
-            *ngIf="quoteZoomCardKey !== card.key; else zoomedInlineImageTpl"
+            *ngIf="!canUseQuoteCardZoom(card) || quoteZoomCardKey !== card.key; else zoomedInlineImageTpl"
             type="button"
             class="quote-card-image-btn"
             [attr.aria-label]="'Customize ' + (card.fabricName || 'product')"
@@ -325,9 +369,35 @@
             Selected color: {{ card.selectedVariant?.colorName }}
           </div>
 
-          <div class="quote-price-block" *ngIf="card.startPrice > 0">
-            <div class="quote-price-label">Starting from</div>
-            <div class="quote-price">£{{ card.startPrice | number:'1.2-2' }}</div>
+          <div class="quote-price-block" *ngIf="getQuoteCardOriginalPrice(card) > 0" [class.has-extra-price]="hasQuoteExtraOffer(card)">
+            <div class="quote-price-label">
+              {{ hasQuoteExtraOffer(card) ? 'Offer price' : 'Starting from' }}
+            </div>
+            <div class="quote-price-wrap">
+              <div class="quote-price">£{{ getQuoteCardPrice(card) | number:'1.2-2' }}</div>
+              <div class="quote-price-original" *ngIf="hasQuoteExtraOffer(card)">
+                £{{ getQuoteCardOriginalPrice(card) | number:'1.2-2' }}
+              </div>
+            </div>
+            <div
+              class="quote-offer-save"
+              [class.is-hidden]="!hasQuoteExtraOffer(card) || getQuoteCardSavingsAmount(card) <= 0">
+              <ng-container *ngIf="hasQuoteExtraOffer(card) && getQuoteCardSavingsAmount(card) > 0">
+                You Save: £{{ getQuoteCardSavingsAmount(card) | number:'1.2-2' }}
+              </ng-container>
+            </div>
+          </div>
+
+          <div class="quote-card-utility-row" *ngIf="enableWishlist">
+            <button
+              type="button"
+              class="quote-card-save-btn"
+              [class.active]="isWishlisted(card)"
+              [attr.aria-label]="getWishlistAriaLabel(card)"
+              (click)="toggleWishlist(card, $event)">
+              <mat-icon aria-hidden="true">{{ isWishlisted(card) ? 'favorite' : 'favorite_border' }}</mat-icon>
+              <span>{{ isWishlisted(card) ? 'Saved' : 'Save to Wishlist' }}</span>
+            </button>
           </div>
 
           <div class="quote-card-actions" [class.single-action]="!canShowQuoteFreeSample(card)">
@@ -418,6 +488,81 @@
 
       <div class="quote-color-popup-selected" *ngIf="popupCard.selectedVariant?.colorName">
         Selected: {{ popupCard.selectedVariant?.colorName }}
+      </div>
+      </div>
+    </div>
+
+  <div
+    class="wishlist-popup-backdrop"
+    *ngIf="enableWishlist && isWishlistPopupOpen"
+    (click)="closeWishlistPopup($event)">
+    <div
+      class="wishlist-popup-panel"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Wishlist"
+      (click)="onWishlistPopupPanelClick($event)">
+      <div class="wishlist-popup-head">
+        <div class="wishlist-popup-title-copy">
+          <h3>Wishlist</h3>
+          <div class="wishlist-popup-subtitle">
+            {{ wishlistCount }} saved item{{ wishlistCount === 1 ? '' : 's' }}
+          </div>
+        </div>
+        <div class="wishlist-popup-head-actions">
+          <button mat-button type="button" *ngIf="wishlistCount > 0" (click)="clearWishlist($event)">Clear all</button>
+          <button
+            type="button"
+            class="wishlist-popup-close"
+            aria-label="Close wishlist"
+            (click)="closeWishlistPopup($event)">
+            <mat-icon aria-hidden="true">close</mat-icon>
+          </button>
+        </div>
+      </div>
+
+      <div class="wishlist-popup-empty" *ngIf="wishlistItems.length === 0">
+        <mat-icon aria-hidden="true">favorite_border</mat-icon>
+        Your wishlist is empty.
+      </div>
+
+      <div class="wishlist-popup-list-wrap" *ngIf="wishlistItems.length > 0">
+        <div class="wishlist-popup-list">
+          <div class="wishlist-item-row" *ngFor="let item of wishlistItems">
+            <button type="button" class="wishlist-item-image-btn" (click)="openWishlistItem(item, $event)">
+              <img [src]="item.imageUrl || 'assets/no-image.jpg'" [alt]="item.displayName || item.productName || 'Wishlist item'">
+            </button>
+
+            <div class="wishlist-item-copy">
+              <div class="wishlist-item-product">{{ item.productName || 'Product' }}</div>
+              <h4>{{ item.displayName || item.productName }}</h4>
+              <div class="wishlist-item-meta" *ngIf="item.fabricName || item.colorName">
+                {{ item.fabricName }}<span *ngIf="item.fabricName && item.colorName"> | </span>{{ item.colorName }}
+              </div>
+            </div>
+
+            <div class="wishlist-item-price-wrap">
+              <div class="wishlist-item-price-label">Price</div>
+              <div class="wishlist-item-price" *ngIf="item.price > 0; else noWishlistPrice">
+                {{ currencySymbol }}{{ item.price | number:'1.2-2' }}
+              </div>
+              <ng-template #noWishlistPrice>
+                <div class="wishlist-item-price wishlist-item-price-muted">-</div>
+              </ng-template>
+            </div>
+
+            <div class="wishlist-item-actions">
+              <button type="button" class="wishlist-item-open-btn" (click)="openWishlistItem(item, $event)">Open</button>
+              <button
+                type="button"
+                class="wishlist-item-remove-btn"
+                [attr.aria-label]="'Remove ' + (item.displayName || item.productName) + ' from wishlist'"
+                (click)="removeWishlistItem(item, $event)">
+                <mat-icon aria-hidden="true">delete</mat-icon>
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   </div>

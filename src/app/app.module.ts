@@ -19,7 +19,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { ProductListingComponent } from './product-listing/product-listing.component';
-import { QuickQuoteComponent } from './components/quick-quote/quick-quote.component';
+import { QuickQuoteComponent } from './quick-quote/quick-quote.component';
 import { FreesampleComponent } from './freesample/freesample.component';
 
 @NgModule({

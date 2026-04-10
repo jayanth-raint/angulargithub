@@ -3,7 +3,7 @@ import { ExtraOptions, RouterModule, Routes } from '@angular/router';
 import { NotFoundComponent } from './not-found/not-found.component';
 import { OrderformComponent } from './orderform/orderform.component';
 import { ProductListingComponent } from './product-listing/product-listing.component';
-import { QuickQuoteComponent } from './components/quick-quote/quick-quote.component';
+import { QuickQuoteComponent } from './quick-quote/quick-quote.component';
 
 const routes: Routes = [
   { path: 'quick-quote', redirectTo: 'visualizer/quick-quote', pathMatch: 'full' },
