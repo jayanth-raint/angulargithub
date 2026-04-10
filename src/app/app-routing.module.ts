@@ -14,6 +14,7 @@ const routes: Routes = [
   { path: 'visualizer/:product_id/:product/:fabric/:fabric_id/:color_id/:pricing_group/:supplier', component: OrderformComponent },
   { path: 'visualizer/:product_id/:fabric_id/:cart_productid', component: OrderformComponent },
   { path: 'visualizer/:product_id/:fabric_id', component: OrderformComponent },
+  { path: 'chat', loadComponent: () => import('./components/ai-chat/ai-chat.component').then(m => m.AiChatComponent) },
   { path: '', component: OrderformComponent },
   { path: ':product_id/:product/:fabric/:fabric_id/:color_id/:pricing_group/:supplier/:cart_productid', component: OrderformComponent },
   { path: ':product_id/:product/:fabric/:fabric_id/:color_id/:pricing_group/:supplier', component: OrderformComponent },

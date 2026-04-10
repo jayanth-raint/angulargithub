@@ -18,6 +18,7 @@ interface ApiResponse {
   data: any;
   message?: string;
   [key: string]: any;
+  fullpriceobject?: any;
 }
 
 @Injectable({
@@ -67,7 +68,7 @@ export class ApiService {
     } else {
       url = this.constructUrl(`${api_url}/api/public/api`, passData);
     }
-    
+
     const headers = this.getHeaders(api_name, api_key);
 
     switch (method.toUpperCase()) {
@@ -104,6 +105,23 @@ export class ApiService {
     return `${prefix}:${JSON.stringify(params)}`;
   }
 
+  private filterPricedOptionData(optiondata: any): any {
+    if (!Array.isArray(optiondata)) {
+      return optiondata;
+    }
+
+    return optiondata
+      .filter(option => Number(option?.hasprice) === 1)
+      .map(option => {
+        if (!option || typeof option !== 'object') {
+          return option;
+        }
+
+        const { hasprice, ...rest } = option;
+        return rest;
+      });
+  }
+
   private fromCacheOr<T extends ApiResponse>(key: string, factory: () => Observable<T>): Observable<T> {
     const cached = this.cache.get(key) as Observable<T> | undefined;
     if (cached) return cached;
@@ -123,6 +141,13 @@ export class ApiService {
     const { api_url, api_key, api_name } = params;
     const passData = 'getproducts';
     return this.callApi('GET', passData, null, false, false, api_url, api_key, api_name);
+  }
+  getAllProductData(params: ApiCommonParams): Observable<ApiResponse> {
+    const { api_url, api_key, api_name, product_id, ...payload } = params;
+    const passData = `getproductsdetails`;
+    const key = this.cacheKey('productDataAll', { passData, payload });
+    return this.fromCacheOr(key, () => this.callApi('GET', passData, payload, false, false, api_url, api_key, api_name));
+
   }
 
   getRecipeList(params: ApiCommonParams): Observable<ApiResponse> {
@@ -334,16 +359,17 @@ export class ApiService {
     return this.callApi('POST', passData, payload, true, false, api_url, api_key, api_name);
   }
 
-relatedProducts(
-  params: ApiCommonParams,
-  category_id: number,
-  related_fabric: number = 0,
-  colorid: number = 0
-): Observable<ApiResponse> {
+  relatedProducts(
+    params: ApiCommonParams,
+    category_id: number,
+    related_fabric: number = 0,
+    colorid: number = 0
+  ): Observable<ApiResponse> {
 
  const { api_url, api_key, api_name, product_id } = params;
 
-  let fabric_id = related_fabric || colorid;
+
+    let fabric_id = related_fabric || colorid;
 
   const payload: Record<string, any> = {
     productid: product_id,
@@ -357,10 +383,11 @@ relatedProducts(
     payload['colorid'] = colorid;
   }
 
+
     const passData = `fabriclistview/${category_id}/${product_id}/?page=1&perpage=2000`;
 
     return this.callApi('POST', passData, payload, false, false, api_url, api_key, api_name);
-}
+  }
 
   getOptionlist(
     params: ApiCommonParams,
@@ -497,6 +524,7 @@ relatedProducts(
     fabricFieldType: number = 0
   ) {
     const { api_url, api_key, api_name, recipeid, product_id } = params;
+    const filteredOptionData = this.filterPricedOptionData(optiondata);
     const payload = {
       blindopeningwidth: [],
       productid: product_id,
@@ -506,7 +534,7 @@ relatedProducts(
       drop: drop,
       pricegroup: [pricegroup],
       customertype: 4,
-      optiondata: optiondata,
+      optiondata: filteredOptionData,
       unittype: unittype,
       orderitemqty: 1,
       jobid: null,
@@ -544,5 +572,12 @@ relatedProducts(
     const passData = `orderitems/calculate/option/price`;
     return this.callApi('POST', passData, payload, true, false, api_url, api_key, api_name);
   }
-  
+
+
+  searchProducts(params: ApiCommonParams, query: string): Observable<ApiResponse> {
+    const { api_url, api_key, api_name } = params;
+    const safeQuery = encodeURIComponent(query.trim());
+    const passData = `products/search/${safeQuery}`;
+    return this.callApi('GET', passData, null, true, false, api_url, api_key, api_name);
+  }
 }
