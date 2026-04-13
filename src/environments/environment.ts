@@ -10,8 +10,8 @@ export const environment = {
   apiUrl: 'https://blindmatrix.software',
   apiKey: '0d5b2abe-d707-4eb3-a7cb-3f05a5e5d3fb',
   apiName: 'ECOMMERCE',
-  site: 'https://template3.blindssoftware.com',
-  cart_productid: '3787',
+  site: 'https://template2.blindssoftware.com',
+  cart_productid: '6353',
   loaderMode: 'topbar' as 'overlay' | 'topbar',
   loaderEnabled: true
 };
