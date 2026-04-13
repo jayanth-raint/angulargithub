@@ -1,4 +1,4 @@
-import { Component, Input, OnInit, OnChanges, SimpleChanges, ChangeDetectorRef } from '@angular/core';
+import { Component, Input, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -6,6 +6,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { ApiService } from '../services/api.service';
 import Swal from 'sweetalert2';
 import { environment } from '../../environments/environment';
+import { finalize } from 'rxjs/operators';
 
 @Component({
   selector: 'app-freesample',
@@ -15,9 +16,15 @@ import { environment } from '../../environments/environment';
   styleUrls: ['./freesample.component.css'],
 
 })
-export class FreesampleComponent implements OnInit, OnChanges {
-  @Input() freesampledata: any;
+export class FreesampleComponent {
+  @Input() freesampledata: any = {};
   @Input() swatchSizeLabel: string = 'Approx. 10 × 10';
+  @Input() mode: 'card' | 'button' = 'card';
+  @Input() buttonStyle: 'raised' | 'stroked' = 'raised';
+  @Input() buttonClass = '';
+  @Input() buttonLabel = '';
+  @Input() buttonLoadingLabel = 'Adding...';
+  @Input() buttonIcon = 'shopping_bag';
 
   freeSampleOrderData: any = [];
   button_disable: boolean = false;
@@ -27,32 +34,71 @@ export class FreesampleComponent implements OnInit, OnChanges {
     private apiService: ApiService,
   ) { }
 
-  ngOnInit(): void {
+  get isPaidSample(): boolean {
+    return Number(this.freesampledata?.free_sample_price ?? 0) > 0;
   }
 
-  ngOnChanges(changes: SimpleChanges): void {
-    // console.log(changes);
-    this.cdr.detectChanges();
+  get activeButtonLabel(): string {
+    const configuredLabel = String(this.buttonLabel || '').trim();
+    if (configuredLabel) {
+      return configuredLabel;
+    }
+    return this.isPaidSample ? 'Buy Sample' : 'Get Free Sample';
   }
 
-  buyFreeSample() {
+  get activeLoadingLabel(): string {
+    const configuredLoadingLabel = String(this.buttonLoadingLabel || '').trim();
+    return configuredLoadingLabel || 'Adding...';
+  }
+
+  private isTruthySuccess(value: any): boolean {
+    if (value === true || value === 1) {
+      return true;
+    }
+    const normalized = String(value ?? '').trim().toLowerCase();
+    return normalized === 'true' || normalized === '1' || normalized === 'yes' || normalized === 'success';
+  }
+
+  private resolveSiteBaseUrl(): string {
+    const candidate = String(this.freesampledata?.api_url || environment.site || '').trim();
+    return candidate.replace(/\/+$/, '');
+  }
+
+  buyFreeSample(event?: Event) {
+    event?.preventDefault();
+    event?.stopPropagation();
+    if (this.button_disable) {
+      return;
+    }
     this.button_disable = true;
 
-    let form_data = this.freesampledata.form_data;
-    let cartproductId = this.freesampledata.cart_productid;
-    let product_id = this.freesampledata.product_id;
-    let api_url = this.freesampledata.api_url;
-    let cartproductName = this.freesampledata.cartproductName;
-    let priceData = this.freesampledata.free_sample_price;
-    let vatpercentage = Number(this.freesampledata.vatpercentage);
-    let vatname = this.freesampledata.vatname;
-    let current_url = this.freesampledata.current_url;
-    let productname = this.freesampledata.productname;
-    let categoryId = Number(this.freesampledata.catagory_id);
-    let visualizer_url = this.freesampledata.pei_ecomImage;
-    let action = this.freesampledata.type;
-    let colorid = this.freesampledata.color_id;
-    let fabricid = this.freesampledata.fabric_id;
+    const sampleData = this.freesampledata || {};
+    if (!sampleData?.form_data || !sampleData?.product_id) {
+      this.button_disable = false;
+      this.cdr.markForCheck();
+      Swal.fire({
+        icon: 'info',
+        title: 'Sample Not Ready',
+        text: 'Sample data is still loading. Please try again.'
+      });
+      return;
+    }
+
+    let form_data = sampleData.form_data;
+    let cartproductId = sampleData.cart_productid;
+    let product_id = sampleData.product_id;
+    let api_url = this.resolveSiteBaseUrl() || environment.site;
+    let cartproductName = sampleData.cartproductName;
+    let priceData = sampleData.free_sample_price;
+    let vatpercentage = Number(sampleData.vatpercentage);
+    let vatname = sampleData.vatname;
+    let current_url = sampleData.current_url;
+    let productname = sampleData.productname;
+    let categoryId = Number(sampleData.catagory_id);
+    let visualizer_url = sampleData.pei_ecomImage;
+    let action = sampleData.type;
+    let colorid = sampleData.color_id;
+    let fabricid = sampleData.fabric_id;
 
 
 
@@ -72,12 +118,21 @@ export class FreesampleComponent implements OnInit, OnChanges {
       action,
       colorid,
       fabricid
+    ).pipe(
+      finalize(() => {
+        this.button_disable = false;
+        this.cdr.detectChanges();
+      })
     ).subscribe({
       next: (data) => {
-        if (data.success) {
+        const isSuccess = this.isTruthySuccess(data?.success);
+        const responseMessage = data?.message || data?.['value'];
+        const nextUrl = String(data?.['link_source'] || `${api_url}/cart`).trim();
+
+        if (isSuccess) {
           Swal.fire({
             title: 'Added to Cart!',
-            text: 'Free Sample has been added successfully.',
+            text: responseMessage || 'Free Sample has been added successfully.',
             icon: 'success',
             showConfirmButton: false,
             timer: 3000,
@@ -87,15 +142,25 @@ export class FreesampleComponent implements OnInit, OnChanges {
               popup: 'small-toast'
             }
           }).then(() => {
-            this.button_disable = false;
-             window.location.href = environment.site + '/cart';
-            this.cdr.detectChanges();
+            window.location.href = nextUrl;
           });
+          return;
         }
+
+        Swal.fire({
+          icon: 'info',
+          title: 'Sample Not Added',
+          text: responseMessage || 'Unable to add this sample right now.'
+        });
 
       },
       error: (err) => {
         console.log(err, "error");
+        Swal.fire({
+          icon: 'error',
+          title: 'Failed',
+          text: err?.message || 'Unable to add free sample right now. Please try again.'
+        });
       }
     });
   }

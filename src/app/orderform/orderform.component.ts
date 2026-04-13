@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, ChangeDetectorRef, ChangeDetectionStrategy, ViewChild, ElementRef, AfterViewInit, SimpleChanges, HostListener, Inject, NgZone } from '@angular/core';
+﻿import { Component, OnInit, OnDestroy, ChangeDetectorRef, ChangeDetectionStrategy, ViewChild, ElementRef, AfterViewInit, SimpleChanges, HostListener, Inject, NgZone } from '@angular/core';
 import { FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { environment } from '../../environments/environment';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -32,6 +32,7 @@ import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { MatIconRegistry } from '@angular/material/icon';
 import * as htmlToImage from 'html-to-image';
 import { NgxMatSelectSearchModule } from 'ngx-mat-select-search';
+import { ProductPreloadService } from '../services/product-preload.service';
 
 
 // Interfaces (kept as you had them)
@@ -156,8 +157,9 @@ interface ProductOption {
   pricegroupid: string;
   optioncode?: string;
   optionquantity?: any;
-  unitcost?:any;
-  hasprice?:any;
+  unitcost?: any;
+  ecom_unitcost?: string | number | null;
+  hasprice?: any;
   forchildfieldoptionlinkid?: string;
 }
 interface SelectProductOption {
@@ -165,6 +167,8 @@ interface SelectProductOption {
   fieldtypeid: number;
   optionqty?: number;
   fieldoptionlinkid?: number;
+  fieldid?: number;
+  hasprice?: any;
 }
 
 interface FractionOption {
@@ -268,7 +272,7 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
 hasDescriptionContent = false;
   relatedframeimage:string = ""
   netpricecomesfrom = "";
-  is3DOn = true;
+  is3DOn = false;
   recipeid: number = 0;
   category: number = 0;
   costpricecomesfrom = "";
@@ -316,6 +320,9 @@ hasDescriptionContent = false;
   private prevIs3DOn: boolean = false;
   private viewInitialized = false;
   private pendingVisualizerProductName: string | null = null;
+  private pendingQuickQuoteMeasurements:
+    | { unit: string; width: number; drop: number }
+    | null = null;
 
   private updateShowDimensionsToggle(): void {
     try {
@@ -336,10 +343,141 @@ hasDescriptionContent = false;
     this.updateSkeletonState();
   }
 
+  private resolveCartProductId(params?: any): string {
+    const candidates = [
+      this.route.snapshot.params['cart_productid'],
+      params?.cart_productid,
+      this.route.snapshot.queryParams['cart_productid'],
+      this.routeParams?.cart_productid,
+      environment.cart_productid
+    ];
+
+    for (const candidate of candidates) {
+      const value = String(candidate ?? '').trim();
+      if (value) {
+        return value;
+      }
+    }
+
+    return '';
+  }
+
+  private captureQuickQuoteMeasurementParams(params?: any): void {
+    const unit = String(params?.unit || '').trim().toLowerCase();
+    const width = Number(params?.width);
+    const drop = Number(params?.drop);
+
+    if (!unit || !Number.isFinite(width) || width <= 0 || !Number.isFinite(drop) || drop <= 0) {
+      this.pendingQuickQuoteMeasurements = null;
+      return;
+    }
+
+    this.pendingQuickQuoteMeasurements = {
+      unit,
+      width,
+      drop
+    };
+  }
+
+  private resolveRequestedUnitType(unit: string): number {
+    const normalized = String(unit || '').trim().toLowerCase();
+    if (!normalized) {
+      return 0;
+    }
+
+    if (normalized === 'inches' || normalized === 'inch' || normalized === 'in') {
+      return 4;
+    }
+    if (normalized === 'cm') {
+      return 1;
+    }
+    if (normalized === 'mm') {
+      return 2;
+    }
+
+    const matchedOption = (this.unitOption || []).find((option: any) =>
+      String(option?.optionname || '').trim().toLowerCase() === normalized
+    );
+    return Number(matchedOption?.optionid || 0);
+  }
+
+  private findClosestFractionValue(decimalPart: number): number {
+    const target = Math.max(0, decimalPart || 0);
+    const options = Array.isArray(this.inchfraction_array) ? this.inchfraction_array : [];
+    if (!options.length || target <= 0) {
+      return 0;
+    }
+
+    const closest = options.reduce((best: any, current: any) => {
+      const bestValue = Number(best?.decimalvalue ?? best ?? 0);
+      const currentValue = Number(current?.decimalvalue ?? 0);
+      return Math.abs(currentValue - target) < Math.abs(bestValue - target) ? current : best;
+    }, options[0]);
+
+    return Number(closest?.decimalvalue ?? 0) || 0;
+  }
+
+  private applyPendingQuickQuoteMeasurementsToForm(): void {
+    const pending = this.pendingQuickQuoteMeasurements;
+    if (!pending || !this.orderForm || !this.widthField || !this.dropField) {
+      return;
+    }
+
+    const widthControl = this.orderForm.get(`field_${this.widthField.fieldid}`);
+    const dropControl = this.orderForm.get(`field_${this.dropField.fieldid}`);
+    if (!widthControl || !dropControl) {
+      return;
+    }
+
+    let widthValue = pending.width;
+    let dropValue = pending.drop;
+    let widthFractionValue = 0;
+    let dropFractionValue = 0;
+
+    if (this.unittype === 4) {
+      const widthWhole = Math.floor(widthValue);
+      const dropWhole = Math.floor(dropValue);
+      widthFractionValue = this.findClosestFractionValue(widthValue - widthWhole);
+      dropFractionValue = this.findClosestFractionValue(dropValue - dropWhole);
+      widthValue = widthWhole;
+      dropValue = dropWhole;
+    }
+
+    widthControl.setValue(widthValue, { emitEvent: false });
+    dropControl.setValue(dropValue, { emitEvent: false });
+    this.orderForm.get('widthfraction')?.setValue(widthFractionValue, { emitEvent: false });
+    this.orderForm.get('dropfraction')?.setValue(dropFractionValue, { emitEvent: false });
+
+    this.handleWidthChange(this.routeParams, this.widthField, widthValue);
+    this.handleDropChange(this.routeParams, this.dropField, dropValue);
+    this.previousFormValue = { ...this.orderForm.getRawValue() };
+    this.priceUpdate.next();
+    this.updateAccordionData();
+    this.get_freesample();
+    this.pendingQuickQuoteMeasurements = null;
+  }
+
+  private applyPendingQuickQuoteMeasurements(): void {
+    const pending = this.pendingQuickQuoteMeasurements;
+    if (!pending || !this.unitField || !this.orderForm) {
+      return;
+    }
+
+    const requestedUnitType = this.resolveRequestedUnitType(pending.unit);
+    const unitControl = this.orderForm.get(`field_${this.unitField.fieldid}`);
+
+    if (requestedUnitType > 0 && unitControl && requestedUnitType !== this.unittype) {
+      unitControl.setValue(requestedUnitType);
+      return;
+    }
+
+    this.applyPendingQuickQuoteMeasurementsToForm();
+  }
+
   get_freesample() {
     this.freesample = {
       "status": this?.freesameple_status,
-      "cart_productid": this?.routeParams?.cart_productid,
+      "cart_productid": this.resolveCartProductId(),
       "product_id": this.product_id,
       "type": "free_sample",
       "free_sample_price": this?.freesample_price,
@@ -467,6 +605,7 @@ hasDescriptionContent = false;
   selected_option_data: SelectProductOption[] = [];
   accordionData: { label: string, value: any }[] = [];
   routeParams: any;
+  listingReturnUrl: string = '';
   unittype: number = 1;
   pricegroup: string = "";
   show_image_icons = false;
@@ -500,6 +639,7 @@ hasDescriptionContent = false;
     };
   constructor(
     private apiService: ApiService,
+    private productPreloadService: ProductPreloadService,
     private fb: FormBuilder,
     private route: ActivatedRoute,
     private router: Router,
@@ -546,6 +686,12 @@ hasDescriptionContent = false;
         this.cd.markForCheck();
       });
     const queryParams = this.route.snapshot.queryParams;
+    const currentNavigation = this.router.getCurrentNavigation();
+    const navigationState = currentNavigation?.extras?.state;
+    const backLinkFromState = navigationState?.['listingReturnUrl'] || history.state?.listingReturnUrl;
+    if (typeof backLinkFromState === 'string' && backLinkFromState.trim()) {
+      this.listingReturnUrl = backLinkFromState.trim();
+    }
     // Check if running on localhost
     const isLocalhost = window.location.hostname === 'localhost';
     const pathParams = this.route.snapshot.params;
@@ -556,8 +702,11 @@ hasDescriptionContent = false;
       this.route.params.pipe(
         takeUntil(this.destroy$)
       ).subscribe(paramsFromRoute => {
+        const liveQueryParams = this.route.snapshot.queryParams || {};
         const params = {
+          ...liveQueryParams,
           ...paramsFromRoute,
+          cart_productid: this.resolveCartProductId({ ...liveQueryParams, ...paramsFromRoute }),
           api_url: environment.apiUrl,
           api_key: environment.apiKey,
           api_name: environment.apiName,
@@ -572,6 +721,7 @@ hasDescriptionContent = false;
       ).subscribe(queryParams => {
         const params = {
           ...queryParams,
+          cart_productid: this.resolveCartProductId(queryParams),
           api_url: environment.apiUrl,
           api_key: environment.apiKey,
           api_name: environment.apiName,
@@ -660,7 +810,7 @@ hasDescriptionContent = false;
    this.threeService.loopAnimate();
   }
   
-public onToggleLoopAnimate(): void {
+  public onToggleLoopAnimate(): void {
 
   if (this.isLooping) {
     this.threeService.stopAll();
@@ -950,6 +1100,14 @@ public onToggleLoopAnimate(): void {
 
   private normalizeFieldName(name?: string): string {
     return (name || '').replace(/\s+/g, '').toLowerCase();
+  }
+
+  private isShutterColorSelectionField(field: any): boolean {
+    if (Number(this.category) !== 5 || Number(field?.fieldtypeid) !== 3) {
+      return false;
+    }
+    const normalizedName = this.normalizeFieldName(field?.fieldname);
+    return this.color_field_names.includes(normalizedName) || this.hinge_color_field_names.includes(normalizedName);
   }
 
   private markDerivedDirty(): void {
@@ -1321,10 +1479,15 @@ public onToggleLoopAnimate(): void {
     this.optionsLoaded = false;
     this.updateSkeletonState();
     this.errorMessage = null;
+    const preloadedProductData = this.productPreloadService.consume(params?.product_id);
+    const productData$ = preloadedProductData
+      ? of(preloadedProductData)
+      : this.apiService.getProductData(params);
 
-    this.apiService.getProductData(params).pipe(
+    productData$.pipe(
       takeUntil(this.destroy$),
       switchMap((productData: any) => {
+        this.captureQuickQuoteMeasurementParams(params);
         if (productData.result?.EcomProductlist?.length > 0) {
           const data: ProductDetails = productData.result.EcomProductlist[0];
           this.shutter_product_details = productData.result.ShutterProductDetails;
@@ -1524,6 +1687,7 @@ public onToggleLoopAnimate(): void {
               const selectedunitOption = this.unitField.optionsvalue.find(opt => `${opt.optionid}` === `${this.unittype}`);
               this.updateFieldValues(this.unitField, selectedunitOption, 'updateunittype');
             }
+            this.applyPendingQuickQuoteMeasurements();
           }
         }
       }),
@@ -1765,7 +1929,9 @@ public onToggleLoopAnimate(): void {
             if('single_view' != this.routeParams?.fabric && 2 == this.category && this.chosenAccessoriesFieldId == field.fieldid){
                 field.optiondefault = this.chosenAccessoriesOptionId;
             }
-            if (field.fieldtypeid === 3 && field.selection == 1) {
+            if (this.isShutterColorSelectionField(field)) {
+              valueToSet = +params.color_id || '';
+            } else if (field.fieldtypeid === 3 && field.selection == 1) {
               valueToSet = field.optiondefault
                 ? field.optiondefault.toString().split(',').filter((val: string) => val !== '').map(Number)
                 : [];
@@ -1882,7 +2048,7 @@ public onToggleLoopAnimate(): void {
       const selectedOption = options.find(opt => `${opt.optionid}` === `${value}`);
       if (!selectedOption) return;
       
-      const canUpdate = !isInitial || (field.optiondefault && params.color_id);
+      const canUpdate = !isInitial || ((field.optiondefault && params.color_id) || (this.isShutterColorSelectionField(field) && params.color_id));
       const normalizedFieldName = this.normalizeFieldName(field.fieldname);
       const isMaterialField = (field.fieldtypeid === 5 || field.fieldtypeid === 21) && field.level == 1;
 
@@ -1906,7 +2072,7 @@ public onToggleLoopAnimate(): void {
         this.colorname = selectedOption.optionname;
         this.updateProductTitle();
       }
-      if (canUpdate && (field.fieldtypeid === 5 && field.level == 2 || field.fieldtypeid === 20) && selectedOption.optionimage) {
+      if (canUpdate && ((field.fieldtypeid === 5 && field.level == 2) || field.fieldtypeid === 20) && selectedOption.optionimage) {
         this.background_color_image_url = this.apiUrl + '/api/public' + selectedOption.optionimage;
         this.get_freesample();
         if (this.is3DOn) {
@@ -2026,8 +2192,58 @@ public onToggleLoopAnimate(): void {
     const slug1 = product.productname.toLowerCase().replace(/ /g, '-');
     const slug2 = (product.fabricname + '-' + product.colorname)
                     .toLowerCase().replace(/ /g, '-');
+    const cartProductId = this.resolveCartProductId();
 
-    return `${this.siteurl}/visualizer/${this.product_id}/${slug1}/${slug2}/${product.fd_id}/${product.cd_id}/${product.groupid}/${product.supplierid}/${this.routeParams.cart_productid}`;
+    return `${this.siteurl}/visualizer/${this.product_id}/${slug1}/${slug2}/${product.fd_id}/${product.cd_id}/${product.groupid}/${product.supplierid}/${cartProductId}`;
+  }
+  get canGoBackToListing(): boolean {
+    const isListingCategory = this.category === 3 || this.category === 4;
+    if (!isListingCategory) {
+      return false;
+    }
+
+    if (this.listingReturnUrl) {
+      return true;
+    }
+    const productId = this.route.snapshot.params['product_id'] || this.routeParams?.product_id || this.product_id;
+    return !!productId;
+  }
+
+  goBackToListing(): void {
+    if (this.listingReturnUrl) {
+      if (typeof window !== 'undefined' && window.history.length > 1) {
+        window.history.back();
+      } else {
+        this.router.navigateByUrl(this.listingReturnUrl);
+      }
+      return;
+    }
+
+    this.router.navigate(this.getListingRouteCommands());
+  }
+
+  private getListingRouteCommands(): any[] {
+    const productId = this.route.snapshot.params['product_id'] || this.routeParams?.product_id || this.product_id;
+    const routeProductSlug = this.route.snapshot.params['product'] || this.routeParams?.product;
+    const productSlug = this.toRouteSlug(routeProductSlug || this.productslug || this.productname || this.ecomproductname);
+    const cartProductId = this.resolveCartProductId();
+
+    if (productId && cartProductId) {
+      return ['/product-listing', productId, productSlug, cartProductId];
+    }
+    if (productId) {
+      return ['/product-listing', productId, productSlug];
+    }
+    return ['/'];
+  }
+
+  private toRouteSlug(value: string): string {
+    const normalized = String(value || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+    return normalized || 'product';
   }
   onImageError(event: Event) {
     const img = event.target as HTMLImageElement;
@@ -2500,7 +2716,9 @@ public onToggleLoopAnimate(): void {
               const control = this.orderForm.get(`field_${subfield.fieldid}`);
               if (control) {
                 let valueToSet: any;
-                if (subfield.fieldtypeid === 3 && subfield.selection == 1) {
+                if (this.isShutterColorSelectionField(subfield)) {
+                  valueToSet = +params.color_id || '';
+                } else if (subfield.fieldtypeid === 3 && subfield.selection == 1) {
                   valueToSet = subfield.optiondefault
                     ? subfield.optiondefault.toString().split(',').filter((val: string) => val !== '').map(Number)
                     : [];
@@ -2731,7 +2949,8 @@ public onToggleLoopAnimate(): void {
           fieldtypeid: field.fieldtypeid,
           optionqty: field.optionquantity || 1,
           fieldoptionlinkid: opt.fieldoptionlinkid,
-          fieldid: field.fieldid
+          fieldid: field.fieldid,
+          hasprice: opt?.hasprice
         };
 
         const index = this.selected_option_data.findIndex(
@@ -3000,6 +3219,7 @@ public onToggleLoopAnimate(): void {
       return true;
     }
 
+
     // Also treat embed-only HTML (for example iframe-only content) as valid.
     return div.querySelector('iframe, img, video, audio, object, embed') !== null;
   }
@@ -3022,6 +3242,29 @@ public onToggleLoopAnimate(): void {
     this.updateFieldValues(field, value, 'Totalwidth');
     this.threeService.setDimensions(this.width, this.drop);
     // Only update toggle visibility; do not auto-change mode
+    this.updateShowDimensionsToggle();
+  }
+  private syncDimensionTotalsFromField(field: ProductField): void {
+    const control = this.orderForm.get(`field_${field.fieldid}`);
+    if (!control) {
+      return;
+    }
+
+    if ([7, 8, 11, 31].includes(field.fieldtypeid)) {
+      const fractionValue = this.showFractions
+        ? Number(this.orderForm.get('widthfraction')?.value) || 0
+        : 0;
+      this.width = (Number(control.value) || 0) + fractionValue;
+    } else if ([9, 10, 12, 32].includes(field.fieldtypeid)) {
+      const fractionValue = this.showFractions
+        ? Number(this.orderForm.get('dropfraction')?.value) || 0
+        : 0;
+      this.drop = (Number(control.value) || 0) + fractionValue;
+    } else {
+      return;
+    }
+
+    this.threeService.setDimensions(this.width, this.drop);
     this.updateShowDimensionsToggle();
   }
   getUnitLabel(): string {
@@ -3122,6 +3365,7 @@ public onToggleLoopAnimate(): void {
         this.showFractions = false;
         this.inchfraction_array = [];
       }
+      this.applyPendingQuickQuoteMeasurementsToForm();
       this.updateAccordionData();
       this.cd.markForCheck();
     });
@@ -3151,7 +3395,8 @@ public onToggleLoopAnimate(): void {
     //console.log(this.jsondata);
    
 
-    if (!this.routeParams || !this.routeParams.site || !this.routeParams.cart_productid) {
+    const cartProductId = this.resolveCartProductId();
+    if (!this.routeParams || !this.routeParams.site || !cartProductId) {
       this.errorMessage = 'Missing required route parameters for cart submission.';
       this.isSubmitting = false;
       this.cd.markForCheck();
@@ -3167,7 +3412,7 @@ public onToggleLoopAnimate(): void {
       visualizerImage = this.threeService.getCanvasDataURL(); // string already
     }
 
-    this.apiService.addToCart(this.jsondata, this.routeParams.cart_productid,Number(this.product_id), environment.site,
+    this.apiService.addToCart(this.jsondata, cartProductId,Number(this.product_id), environment.site,
       this.buildProductTitle(this.ecomproductname, this.fabricname, this.colorname),
       this.pricedata,
       this.vatpercentage,
@@ -3345,14 +3590,18 @@ public onToggleLoopAnimate(): void {
                       if (selectedOption) {
                         control.setValue(numericOptionId, { emitEvent: false });
                         this.updateFieldValues(field, selectedOption, 'rules update select');
+                        this.syncDimensionTotalsFromField(field);
                       }
                     } else if (optionvalue && optionid !== 0) {
                       control.setValue(optionid, { emitEvent: false });
                       this.updateFieldValues(field, optionvalue, 'rules update text');
+                      this.syncDimensionTotalsFromField(field);
                     }
-                    this.updateAccordionData();
                   });
                 });
+                this.rulesorderitem = this.orderitemdata(true);
+                this.previousFormValue = { ...this.orderForm.getRawValue() };
+                this.updateAccordionData();
               }
 
               if (this.formulacount > 0) {
@@ -3476,6 +3725,37 @@ public onToggleLoopAnimate(): void {
 
   trackByIndex(index: number): number {
     return index;
+  }
+
+  optionHasPrice(option: { hasprice?: any } | null | undefined): boolean {
+    return Number(option?.hasprice) === 1;
+  }
+
+  getOptionDisplayPrice(option: ProductOption | null | undefined): number | null {
+    if (!option || !this.optionHasPrice(option)) {
+      return null;
+    }
+
+    return this.parsePositivePrice(option.ecom_unitcost) ?? this.parsePositivePrice(option.unitcost);
+  }
+
+  getOptionFallbackPrice(option: ProductOption | null | undefined): number | null {
+    if (!option || !this.optionHasPrice(option) || this.parsePositivePrice(option.unitcost) !== null) {
+      return null;
+    }
+
+    return this.parsePositivePrice(option.ecom_unitcost);
+  }
+
+  private parsePositivePrice(value: unknown): number | null {
+    if (value === null || value === undefined || value === '') {
+      return null;
+    }
+
+    const normalizedValue = typeof value === 'string' ? value.replace(/,/g, '').trim() : value;
+    const parsedValue = Number(normalizedValue);
+
+    return Number.isFinite(parsedValue) && parsedValue > 0 ? parsedValue : null;
   }
 
   // Public API: toggle search globally

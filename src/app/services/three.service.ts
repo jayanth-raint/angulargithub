@@ -134,7 +134,7 @@ export class ThreeService implements OnDestroy {
 
   // Background texture URL requested before GLTF finished loading
   private pendingTextureUrl?: string;
-  // Monotonic token to ignore stale async GLTF loads.
+  // Monotonic token used to ignore stale async GLTF completions.
   private modelLoadRequestId = 0;
 
   // Canvas mouse handlers (for cursor style)

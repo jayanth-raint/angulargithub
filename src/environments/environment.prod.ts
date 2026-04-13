@@ -8,6 +8,7 @@ export const environment = {
   apiKey: '250f9885-11f2-427e-9b1f-0dc7f8b98f8c',
   apiName: 'VISTABLINDSCANADA',
   site: 'https://new-vistablinds.blindsjunction.co.uk',
+  cart_productid: '17710',
   loaderMode: 'topbar' as 'overlay' | 'topbar',
   loaderEnabled: true
 };
