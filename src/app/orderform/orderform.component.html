@@ -159,7 +159,7 @@
                   </div>
                 </div>
 
-                <div class="visualizer-view-controls">
+                <div style="display:none;" class="visualizer-view-controls">
                     <mat-button-toggle-group name="viewMode" *ngIf="show_image_icons"  [value]="is3DOn ? '3d' : '2d'" (change)="toggle3D()"
                       appearance="standard">
                       <mat-button-toggle value="2d" aria-label="2D View">
@@ -321,9 +321,12 @@
                               style="vertical-align: middle; margin-right: 8px; border-radius: 3px;">
                           </ng-container>
                           {{ option.optionname }}
-                            <span *ngIf="option.unitcost > 0">
+                            <span *ngIf="optionHasPrice(option) && option.unitcost > 0">
                                 — {{currencySymbol}}{{ option.unitcost }}
                               </span>
+                          <span *ngIf="getOptionFallbackPrice(option) as optionPrice">
+                            - {{ currencySymbol }}{{ optionPrice | number:'1.0-2' }}
+                          </span>
                         </mat-option>
                       </mat-select>
                     </mat-form-field>
@@ -407,6 +410,9 @@
                           </ng-container>
 
                           {{ option.optionname }}
+                          <span *ngIf="getOptionDisplayPrice(option) as optionPrice">
+                            - {{ currencySymbol }}{{ optionPrice | number:'1.0-2' }}
+                          </span>
                       </mat-option>
 
                   </mat-select>
