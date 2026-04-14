@@ -49,7 +49,7 @@
 .product-title span {
     font-weight: 700;
     font-style: normal;
-    color: var(--dark-gray);
+    color: var(--text-color-dark);
     font-size: 1.4rem;
 }
 
@@ -231,7 +231,7 @@ textarea {
   width: 28px;
 }
 .mat-primary{
-    color:var(--dark-gray);
+    color:var(--primary-color) !important;
 }
 .product-wrapper {
     flex: 1 1 45%;
@@ -252,7 +252,7 @@ textarea {
     text-align: center;
     font-size: 1.2rem;
     font-weight: 500;
-    color: var(--dark-gray);
+    color: var(--text-color-dark);
     display: inline-block;
     margin: 0 0 16px;
 }
@@ -914,7 +914,7 @@ mat-button-toggle.mat-button-toggle-checked {
 }
 
 .mat-tab-label {
-  color: var(--secondary-color) !important;
+  color: var(--text-color-light) !important;
   font-weight: 600;
   opacity: 1 !important;
   transition: var(--transition);
@@ -933,7 +933,7 @@ mat-button-toggle.mat-button-toggle-checked {
 
 /* Active tab text color on first render + after interaction */
 :host ::ng-deep .mat-tab-label.mat-tab-label-active .mat-tab-label-content {
-  color: var(--dark-gray) !important;
+  color: var(--text-color-dark) !important;
   /* font-family: 'Inter', sans-serif !important; */
 }
 
@@ -941,16 +941,15 @@ mat-button-toggle.mat-button-toggle-checked {
   background-color: var(--primary-color) !important;
 }
 
-button.mat-raised-button {
-  background-color: var(--primary-color);
-  color: #fff;
+.mat-flat-button.mat-primary, .mat-raised-button.mat-primary, .mat-fab.mat-primary, .mat-mini-fab.mat-primary {
+  background-color: var(--primary-color) !important;
+  color: #fff !important;
   border-radius: var(--border-radius);
   text-transform: none;
   font-weight: 600;
   transition: var(--transition);
-  padding: 5px 24px; 
+  padding: 4px 15px;
 }
-
 
 button.mat-raised-button:hover {
   transform: translateY(-2px);
@@ -965,7 +964,7 @@ button.mat-raised-button:hover {
   font-weight: 600;
 }
 .tabsproduct {
-    color: var(--text-color);
+    color: var(--text-color-light);
 }
 ::ng-deep .tabsproduct iframe {
   width: 100%;
@@ -1020,7 +1019,7 @@ h1.product-title {
   gap: 6px;
   border: 1px solid #d4dee9;
   background: #f7fafc;
-  color: #1f4473;
+  color: var(--primary-color);
   border-radius: 999px;
   height: 32px;
   padding: 0 12px;

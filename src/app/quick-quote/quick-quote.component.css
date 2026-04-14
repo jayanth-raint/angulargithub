@@ -1,9 +1,9 @@
 .qq-btn-blue {
-  background: #1f5dff !important;
-  border-color: #1f5dff !important;
+  background: var(--primary-color)!important;
+  border-color: var(--primary-color)!important;
   color: #fff !important;
   transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
-  --mdc-protected-button-container-color: #1f5dff;
+  --mdc-protected-button-container-color: var(--primary-color);
   --mdc-protected-button-label-text-color: #ffffff;
   --mat-mdc-button-persistent-ripple-color: rgba(31, 93, 255, 0.22);
 }
@@ -11,38 +11,38 @@
 .qq-btn-blue:hover:not([disabled]),
 .qq-btn-blue:focus-visible:not([disabled]),
 .qq-btn-blue:active:not([disabled]) {
-  background: #194ed9 !important;
-  border-color: #194ed9 !important;
+  background: var(--primary-color) !important;
+  border-color: var(--primary-color) !important;
   color: #fff !important;
   box-shadow: 0 8px 18px rgba(25, 78, 217, 0.24);
-  --mdc-protected-button-container-color: #194ed9;
+  --mdc-protected-button-container-color: var(--primary-color);
   --mdc-protected-button-label-text-color: #ffffff;
   --mat-mdc-button-persistent-ripple-color: rgba(25, 78, 217, 0.28);
 }
 
 .qq-submit-btn.mat-mdc-raised-button {
-  --mdc-protected-button-container-color: #1f5dff;
+  --mdc-protected-button-container-color: var(--primary-color);
   --mdc-protected-button-label-text-color: #ffffff;
 }
 
 .qq-submit-btn.mat-mdc-raised-button:hover:not([disabled]),
 .qq-submit-btn.mat-mdc-raised-button:focus-visible:not([disabled]),
 .qq-submit-btn.mat-mdc-raised-button:active:not([disabled]) {
-  --mdc-protected-button-container-color: #194ed9;
+  --mdc-protected-button-container-color: var(--primary-color);
   --mdc-protected-button-label-text-color: #ffffff;
 }
 
 :host ::ng-deep .quick-quote-container .qq-submit-btn.mat-mdc-raised-button {
-  background-color: #1f5dff !important;
-  border-color: #1f5dff !important;
+  background-color: var(--primary-color)!important;
+  border-color: var(--primary-color)!important;
   color: #fff !important;
 }
 
 :host ::ng-deep .quick-quote-container .qq-submit-btn.mat-mdc-raised-button:hover:not([disabled]),
 :host ::ng-deep .quick-quote-container .qq-submit-btn.mat-mdc-raised-button:focus-visible:not([disabled]),
 :host ::ng-deep .quick-quote-container .qq-submit-btn.mat-mdc-raised-button:active:not([disabled]) {
-  background-color: #194ed9 !important;
-  border-color: #194ed9 !important;
+  background-color: var(--primary-color) !important;
+  border-color: var(--primary-color) !important;
   color: #fff !important;
 }
 
@@ -61,15 +61,8 @@
 }
 
 .quick-quote-container {
-  max-width: 920px;
-  margin: 0 auto;
-  padding: 28px;
-  border: 1px solid #d8dde6;
-  border-radius: 18px;
-  background:
-    radial-gradient(1200px 220px at 100% -20%, #dbe7ff 0%, rgba(219, 231, 255, 0) 70%),
-    linear-gradient(180deg, #f8fafc 0%, #f3f5f9 100%);
-  box-shadow: 0 10px 32px rgba(34, 48, 74, 0.08);
+  max-width: 1200px;
+  margin: 30px auto;
 }
 
 .skeleton {
@@ -170,14 +163,14 @@
   margin: 0;
   font-size: 28px;
   display: inline-block !important;
-  background: linear-gradient(90deg, #00D3F3, #51A2FF, #C27AFF) !important;
+  background: var(--text-color-dark) !important;
   -webkit-background-clip: text !important;
-  -webkit-text-fill-color: transparent !important;
+
 }
 
 .quick-quote-description {
   margin: 10px 0 18px;
-  color: #4d5b75;
+  color: var(--text-color-light);
   font-size: 15px;
   line-height: 1.5;
 }
@@ -195,7 +188,7 @@
   box-sizing: border-box;
   border: 0;
   background: linear-gradient(180deg, #f8fbff 0%, #f2f6fd 100%);
-  color: #1c2a44;
+  color: var(--text-color-dark);
   padding: 16px 18px;
   display: flex;
   align-items: center;
@@ -207,7 +200,7 @@
 .step-title {
   font-size: 18px;
   font-weight: 600;
-  color: #002746;
+  color: var(--text-color-dark);
   text-transform: none;
   letter-spacing: -0.02em;
   line-height: 1.2;
@@ -222,7 +215,7 @@
 
 .step-summary {
   font-size: 13px;
-  color: #5a6b87;
+  color: var(--text-color-light);
   font-weight: 600;
   text-transform: none;
   letter-spacing: 0;
@@ -251,8 +244,8 @@
 }
 
 .step-edit-btn:hover {
-  border-color: #1f5dff;
-  color: #1f5dff;
+  border-color: var(--primary-color);
+  color: var(--primary-color);
   background: #edf3ff;
 }
 
@@ -317,7 +310,7 @@
 
 .blind-filter-subtitle {
   margin-top: 4px;
-  color: #60708b;
+  color: var(--text-color-light);
   font-size: 12px;
   line-height: 1.4;
 }
@@ -335,7 +328,7 @@
   border: 1px solid #cfdbf0;
   border-radius: 999px;
   background: #fff;
-  color: #24344f;
+  color: var(--primary-color);
   padding: 10px 14px;
   font-size: 13px;
   font-weight: 600;
@@ -345,13 +338,13 @@
 }
 
 .blind-filter-chip:hover {
-  border-color: #9db8f5;
+  border-color: var(--primary-color);
   background: #f5f9ff;
 }
 
 .blind-filter-chip.active {
   border-color: transparent;
-  background: linear-gradient(90deg, #00D3F3, #51A2FF, #C27AFF) !important;
+  background: var(--primary-color) !important;
   color: #fff;
   box-shadow: 0 10px 20px rgba(31, 93, 255, 0.18);
 }
@@ -426,7 +419,7 @@
 }
 
 .product-card.active {
-  border-color: rgba(80, 129, 255, 0.95);
+  border-color: var(--primary-color);
   box-shadow: 0 0 0 3px rgba(31, 93, 255, 0.16), 0 24px 46px rgba(22, 41, 72, 0.18);
 }
 
@@ -437,14 +430,13 @@
   width: 28px;
   height: 28px;
   border-radius: 999px;
-  background: linear-gradient(180deg, #3f7bff 0%, #1f5dff 100%);
+  background: #19b45c;
   color: #fff;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-size: 15px;
   font-weight: 800;
-  box-shadow: 0 10px 18px rgba(31, 93, 255, 0.32);
   z-index: 2;
 }
 
@@ -471,7 +463,7 @@
 
 .product-thumb-img {
   width: 100%;
-  height: 125px;
+  height: 200px;
   object-fit: cover;
   border-radius: 20px 20px 0 0;
   border: 0;
@@ -515,11 +507,11 @@
 .product-name {
   margin-top: 0;
   padding: 0;
-  color: #16233b;
+  color: var(--text-color-dark);
   font-size: 14px;
   font-weight: 700;
   line-height: 1.3;
-  min-height: 36px;
+  min-height: 25px;
   text-align: center;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -530,7 +522,7 @@
 .product-min-price {
   margin-top: 0;
   padding: 0;
-  color: #0a8fff;
+  color: var(--text-color-light);
   font-size: 12px;
   font-weight: 700;
   line-height: 1.2;
@@ -559,7 +551,7 @@
 }
 
 .unit-label {
-  color: #7b6f68;
+  color: var(--text-color-dark);
   font-size: 15px;
   font-weight: 500;
   line-height: 1.2;
@@ -600,9 +592,9 @@
 }
 
 .unit-toggle-btn.active {
-  background: #1f5dff;
+  background: var(--primary-color);
   color: #fff;
-  border-right-color: #1f5dff;
+  border-right-color: var(--primary-color);
 }
 
 mat-form-field {
@@ -749,11 +741,11 @@ mat-form-field {
   }
 
   .quote-card-content h4 {
-    font-size: 24px;
+    font-size: 20px;
   }
 
   .quote-price {
-    font-size: 31px;
+    font-size: 25px;
   }
 
   .quote-card-actions {
@@ -862,8 +854,8 @@ mat-form-field {
   border: 1px solid #d7e2f3;
   border-radius: 999px;
   background: #fff;
-  color: #35527a;
-  padding: 13px 14px;
+  color: var(--text-color-dark);
+  padding: 11px;
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
@@ -898,7 +890,7 @@ mat-form-field {
 .related-products h3 {
   margin: 0;
   font-size: 22px;
-  color: #002746;
+  color: var(--text-color-dark);
   font-weight: 700;
 }
 
@@ -914,7 +906,7 @@ mat-form-field {
 }
 
 .fabric-view-label {
-  color: #48617f;
+  color: var(--text-color-dark);
   font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
@@ -957,7 +949,7 @@ mat-form-field {
 }
 
 .fabric-switch.active .fabric-switch-track {
-  background: #2196f3;
+  background: var(--primary-color);
 }
 
 .fabric-switch.active .fabric-switch-thumb {
@@ -974,7 +966,7 @@ mat-form-field {
   align-items: center;
   gap: 10px;
   font-size: 12px;
-  color: #4f6282;
+  color: var(--text-color-dark);
   font-weight: 600;
   flex-wrap: wrap;
   justify-content: flex-end;
@@ -983,7 +975,7 @@ mat-form-field {
 .quote-products-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 14px;
+  gap: 10px;
 }
 
 .quote-products-skeleton-grid {
@@ -1000,7 +992,7 @@ mat-form-field {
 }
 
 .quote-products-pagination-meta {
-  color: #4f6282;
+  color: var(--text-color-light);
   font-size: 13px;
   font-weight: 600;
 }
@@ -1012,7 +1004,7 @@ mat-form-field {
 }
 
 .quote-page-status {
-  color: #3b5378;
+  color: var(--text-color-light);
   font-size: 13px;
   font-weight: 700;
 }
@@ -1020,7 +1012,7 @@ mat-form-field {
 .quote-page-btn {
   border: 1px solid #cdd9ee;
   background: #fff;
-  color: #1e3f74;
+  color: var(--primary-color);
   border-radius: 999px;
   min-width: 92px;
   height: 38px;
@@ -1033,9 +1025,9 @@ mat-form-field {
 
 .quote-page-btn:hover:not(:disabled),
 .quote-page-btn:focus-visible:not(:disabled) {
-  border-color: #1f5dff;
+  border-color: var(--primary-color);
   background: #f5f9ff;
-  color: #1f5dff;
+  color: var(--primary-color);
 }
 
 .quote-page-btn:disabled {
@@ -1170,7 +1162,7 @@ mat-form-field {
 .quote-card-zoom-btn:focus-visible {
   transform: translateY(-1px) scale(1.03);
   background: #ffffff;
-  color: #1f5dff;
+  color: var(--primary-color);
   box-shadow: 0 14px 28px rgba(20, 43, 82, 0.18);
 }
 
@@ -1192,12 +1184,13 @@ mat-form-field {
   height: 18px;
   font-size: 18px;
   line-height: 18px;
+  fill:var(--primary-color);
 }
 
 .quote-card-image img {
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  object-fit: cover;
 }
 
 .quote-card-color-image {
@@ -1242,7 +1235,7 @@ mat-form-field {
 }
 
 .quote-card-content {
-  padding: 10px 12px 12px;
+  padding: 10px;
 }
 
 .quote-product-type {
@@ -1251,27 +1244,27 @@ mat-form-field {
   font-weight: 700;
   letter-spacing: 0.8px;
   text-transform: uppercase;
-  color: #2a57ce;
+  color: var(--primary-color);
 }
 
 .quote-card-content h4 {
   margin: 5px 0 0;
-  color: #162f56;
-  font-size: 22px;
+  color: var(--text-color-dark);
+  font-size: 20px;
   line-height: 1.2;
-  font-weight: 700;
+  font-weight: 400;
 }
 
 .quote-color-count {
   margin-top: 4px;
-  color: #3c5680;
+  color: var(--text-color-dark);
   font-size: 13px;
   font-weight: 600;
 }
 
 .quote-product-desc {
   margin: 7px 0 0;
-  color: #314764;
+  color: var(--text-color-light);
   font-size: 14px;
   line-height: 1.4;
   min-height: 36px;
@@ -1298,7 +1291,7 @@ mat-form-field {
 }
 
 .quote-color-chip.active {
-  border-color: #1f5dff;
+  border-color: var(--primary-color);
   box-shadow: 0 0 0 2px rgba(31, 93, 255, 0.18);
 }
 
@@ -1307,7 +1300,7 @@ mat-form-field {
   align-items: center;
   justify-content: center;
   background: linear-gradient(180deg, #eef4ff 0%, #dfe9ff 100%);
-  color: #1f5dff;
+  color: var(--primary-color);
   font-weight: 800;
 }
 
@@ -1343,7 +1336,7 @@ mat-form-field {
   margin-bottom: 8px;
   padding: 3px 8px;
   border-radius: 999px;
-  background: linear-gradient(180deg, #4f86ff 0%, #2f66ff 100%);
+  background:var(--primary-color);
   color: #fff;
   font-size: 10px;
   line-height: 1;
@@ -1369,15 +1362,15 @@ mat-form-field {
 }
 
 .quote-price {
-  margin-top: 1px;
-  color: #1e4ff4;
-  font-size: 30px;
+  margin-top: 5px;
+  color: var(--primary-color);
+  font-size: 25px;
   line-height: 1.1;
-  font-weight: 800;
+  font-weight: 500;
 }
 
 .quote-price-original {
-  color: #6a788a;
+  color: var(--text-color-light);
   font-size: 18px;
   line-height: 1.2;
   font-weight: 500;
@@ -1405,7 +1398,7 @@ mat-form-field {
   border: 1px solid #d7e2f3;
   border-radius: 999px;
   background: #fff;
-  color: #4b6183;
+  color: var(--primary-color);
   min-height: 36px;
   padding: 0 12px;
   display: inline-flex;
@@ -1463,8 +1456,8 @@ mat-form-field {
 
 .quote-action-btn {
   flex: 1 1 0;
-  height: 44px;
-  min-height: 44px;
+  height: 40px;
+  min-height: 40px;
   padding: 0 18px;
   border-radius: 999px;
   font-size: 13px;
@@ -1480,19 +1473,15 @@ mat-form-field {
 }
 
 .quote-action-btn.primary {
-  background: var(--primary-gradient, linear-gradient(180deg, #2f66ff 0%, #2155ef 100%)) !important;
-  background-color: transparent !important;
-  color: #fff !important;
-  border: 1px solid transparent !important;
-  --mdc-protected-button-container-color: transparent;
-  --mdc-filled-button-container-color: transparent;
-  box-shadow: 0 10px 20px rgba(33, 85, 239, 0.22);
-  min-width: 0;
+    
+    background: var(--primary-color) !important;
+    color: #fff !important;
+    border: 1px solid var(--primary-color) !important;
 }
 
 .quote-action-btn.primary:hover,
 .quote-action-btn.primary:focus-visible {
-  background: linear-gradient(180deg, #275ef9 0%, #194ad9 100%) !important;
+  background: var(--primary-color) !important;
   color: #fff !important;
   border-color: transparent !important;
 }
@@ -1512,13 +1501,13 @@ mat-form-field {
 :host ::ng-deep .quote-card-actions .quote-sample-btn.mat-mdc-stroked-button {
   flex: 1 1 0;
   width: 100%;
-  height: 44px;
-  min-height: 44px;
+  height: 40px;
+  min-height: 40px;
   min-width: 0 !important;
   margin: 0 !important;
   border-radius: 999px !important;
-  padding: 0 18px !important;
-  border: 1px solid #2956ff !important;
+  padding: 14px !important;
+  border: 1px solid var(--primary-color) !important;
   box-shadow: none !important;
   font-size: 13px !important;
   font-weight: 700 !important;
@@ -1527,7 +1516,7 @@ mat-form-field {
 
 :host ::ng-deep .quote-card-actions .quote-sample-btn .mat-mdc-button-touch-target,
 :host ::ng-deep .quote-card-actions .quote-sample-btn .mdc-button__label {
-  height: 44px;
+  height: 30px;
 }
 
 :host ::ng-deep .quote-card-actions .quote-sample-btn .mdc-button__label {
@@ -1552,16 +1541,15 @@ mat-form-field {
 
 :host ::ng-deep .quote-card-actions .quote-sample-btn:hover,
 :host ::ng-deep .quote-card-actions .quote-sample-btn:focus-visible {
-  background: #f8fbff !important;
-  border-color: #1d4ef0 !important;
-  color: #1d4ef0 !important;
+  border-color: var(--primary-color) !important;
+  color: var(--primary-color) !important;
 }
 
 :host ::ng-deep .quote-card-actions .quote-sample-btn:hover .btn-label,
 :host ::ng-deep .quote-card-actions .quote-sample-btn:hover .mat-icon,
 :host ::ng-deep .quote-card-actions .quote-sample-btn:focus-visible .btn-label,
 :host ::ng-deep .quote-card-actions .quote-sample-btn:focus-visible .mat-icon {
-  color: #1d4ef0 !important;
+  color: var(--primary-color) !important;
 }
 
 .related-products-empty {

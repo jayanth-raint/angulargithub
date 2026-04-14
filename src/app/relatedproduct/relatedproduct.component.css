@@ -20,7 +20,7 @@
 
 .rp-title {
   font-weight: 500;
-  color: var(--primary-color);
+  color: var(--text-color-dark);
   font-size: 17px;
   margin-bottom: 15px;
   font-weight: 600;
@@ -90,7 +90,7 @@ mat-button-toggle.mat-button-toggle-checked {
 .rp-name {
   font-size: 14px;
   font-weight: 600;
-  color: var(--dark-gray);
+  color: var(--text-color-dark);
 }
 
 span.rp-from {
@@ -106,7 +106,7 @@ span.rp-from {
 .rp-fabric,
 .rp-color {
   font-weight: 400;
-  color: var(--text-color);
+  color: var(--text-color-light);
 }
 
 .rp-price {

@@ -37,5 +37,8 @@ $custom-theme: mat.define-light-theme((
 :root {
   --primary-color: #{$brand-primary}; 
   --primary-color-rgb: #{red($brand-primary)}, #{green($brand-primary)}, #{blue($brand-primary)};
-
+  --text-color-light: #6B7280;
+  --text-color-dark: #1f2937;
+  --color-secondary: #333333;
 }
+
