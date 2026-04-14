@@ -610,6 +610,7 @@ hasDescriptionContent = false;
   pricegroup: string = "";
   show_image_icons = false;
   has3DModel = false;
+  currentVisualizerType: 'rollerblinds' | 'rollershades' | 'venetian' | 'vertical' | 'wood' | 'daynight' | 'zebrashades' | 'trippleshade' | 'roman' | 'generic' | null = null;
   chosenAccessoriesFieldId:number = 0;
   chosenAccessoriesOptionId:string = "";
   public grossPrice: string | null = null;
@@ -844,8 +845,12 @@ hasDescriptionContent = false;
     this.pendingVisualizerProductName = null;
 
     const modelInfo = this.resolveModelInfoFromAvailableNames(productname);
+    this.currentVisualizerType = modelInfo?.type || null;
+    if (this.shouldHideVisualizerModesForCurrentProduct) {
+      this.is3DOn = false;
+    }
     this.has3DModel = !!modelInfo;
-    this.show_image_icons = this.has3DModel && this.category !== 2;
+    this.show_image_icons = this.has3DModel && this.category !== 2 && !this.shouldHideVisualizerModesForCurrentProduct;
 
     if (this.is3DOn && this.has3DModel && modelInfo) {
       this.threeService.initialize(this.canvasRef, this.containerRef.nativeElement);
@@ -893,10 +898,15 @@ hasDescriptionContent = false;
   private disable3DForMissingModel(): void {
     this.is3DOn = false;
     this.has3DModel = false;
+    this.currentVisualizerType = null;
     this.show_image_icons = false;
     this.setup2DVisualizer();
     this.cd.markForCheck();
     setTimeout(() => this.onWindowResize(), 0);
+  }
+
+  get shouldHideVisualizerModesForCurrentProduct(): boolean {
+    return this.currentVisualizerType === 'trippleshade';
   }
 
   private resolveModelInfoFromAvailableNames(productname: string): { url: string; type: 'rollerblinds' | 'rollershades' | 'venetian' | 'vertical' | 'wood' | 'daynight' | 'zebrashades' | 'trippleshade' | 'roman' | 'generic' } | null {
@@ -953,6 +963,10 @@ hasDescriptionContent = false;
   }
 
   toggle3D() {
+    if (this.shouldHideVisualizerModesForCurrentProduct) {
+      this.is3DOn = false;
+      return;
+    }
     if (!this.has3DModel) {
       this.is3DOn = false;
       return;

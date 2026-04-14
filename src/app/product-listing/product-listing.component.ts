@@ -61,6 +61,8 @@ interface ListingProductItem {
   extra_offer?: string | number;
   colorimage?: string;
   color_image?: string;
+  optionimage?: string;
+  option_image?: string;
   __listing?: ListingProductComputed;
   __trackKey?: string;
   __variantKey?: string;
@@ -233,7 +235,9 @@ export class ProductListingComponent implements OnInit, OnDestroy {
   private readonly frameTransparentRegionCacheLimit = 200;
   private readonly lastRenderedFabricGroupImageCacheLimit = 400;
   private readonly listingCardImageStateCacheLimit = 500;
-  private readonly frameAlphaThreshold = 40;
+  private readonly frameAlphaThreshold = 245;
+  private readonly listingFrameHolePaddingRatio = 0.05;
+  private readonly listingFrameColorBleedRatio = 1.12;
   private composedListingImageMap = new Map<string, string>();
   private composingListingImageKeys = new Set<string>();
   private failedListingImageKeys = new Set<string>();
@@ -2240,6 +2244,14 @@ export class ProductListingComponent implements OnInit, OnDestroy {
   }
 
   private resolveProductImageUrl(product: ListingProductItem): string {
+    const optionImage = product?.optionimage || product?.option_image || '';
+    if (optionImage) {
+      if (this.isAbsoluteUrl(optionImage)) {
+        return optionImage;
+      }
+      return this.resolveStorageImageUrl(String(optionImage));
+    }
+
     const colorImage = product?.colorimage || product?.color_image || '';
     if (!colorImage) {
       return 'assets/no-image.jpg';
@@ -2546,13 +2558,22 @@ export class ProductListingComponent implements OnInit, OnDestroy {
       canvas.width = frameWidth;
       canvas.height = frameHeight;
 
-      const holeWidth = Math.max(holeRegion.maxX - holeRegion.minX, 1);
-      const holeHeight = Math.max(holeRegion.maxY - holeRegion.minY, 1);
-      const scale = Math.max(holeWidth / colorWidth, holeHeight / colorHeight);
+      const holeWidth = Math.max(holeRegion.maxX - holeRegion.minX + 1, 1);
+      const holeHeight = Math.max(holeRegion.maxY - holeRegion.minY + 1, 1);
+      const holePaddingX = Math.max(Math.round(frameWidth * this.listingFrameHolePaddingRatio), 2);
+      const holePaddingY = Math.max(Math.round(frameHeight * this.listingFrameHolePaddingRatio), 2);
+      const paddedHoleMinX = Math.max(holeRegion.minX - holePaddingX, 0);
+      const paddedHoleMinY = Math.max(holeRegion.minY - holePaddingY, 0);
+      const paddedHoleMaxX = Math.min(holeRegion.maxX + holePaddingX, frameWidth - 1);
+      const paddedHoleMaxY = Math.min(holeRegion.maxY + holePaddingY, frameHeight - 1);
+      const paddedHoleWidth = Math.max(paddedHoleMaxX - paddedHoleMinX + 1, 1);
+      const paddedHoleHeight = Math.max(paddedHoleMaxY - paddedHoleMinY + 1, 1);
+      const scale =
+        Math.max(paddedHoleWidth / colorWidth, paddedHoleHeight / colorHeight) * this.listingFrameColorBleedRatio;
       const drawWidth = colorWidth * scale;
       const drawHeight = colorHeight * scale;
-      const dx = holeRegion.minX + (holeWidth - drawWidth) / 2;
-      const dy = holeRegion.minY + (holeHeight - drawHeight) / 2;
+      const dx = paddedHoleMinX + (paddedHoleWidth - drawWidth) / 2;
+      const dy = paddedHoleMinY + (paddedHoleHeight - drawHeight) / 2;
 
       ctx.drawImage(colorImage, 0, 0, colorWidth, colorHeight, dx, dy, drawWidth, drawHeight);
       ctx.drawImage(frameImage, 0, 0, frameWidth, frameHeight);

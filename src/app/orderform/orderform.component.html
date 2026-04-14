@@ -158,7 +158,7 @@
                 </div>
 
                 <div class="visualizer-view-controls">
-                    <mat-button-toggle-group name="viewMode" *ngIf="show_image_icons"  [value]="is3DOn ? '3d' : '2d'" (change)="toggle3D()"
+                    <mat-button-toggle-group name="viewMode" *ngIf="show_image_icons && !shouldHideVisualizerModesForCurrentProduct"  [value]="is3DOn ? '3d' : '2d'" (change)="toggle3D()"
                       appearance="standard">
                       <mat-button-toggle value="2d" aria-label="2D View">
                       2D
