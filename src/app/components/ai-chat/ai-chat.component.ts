@@ -287,8 +287,43 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
     }
 
     get configSummary(): ConfigSummaryItem[] {
-        return this.parameters_data
-            .filter(f => f.fieldname && f.fieldtypeid !== 17 && this.userConfiguredFields.has(Number(f.fieldid)))
+        const configured = this.parameters_data.filter(f => {
+            if (!f.fieldname || f.fieldtypeid === 17) return false;
+            if (!this.userConfiguredFields.has(Number(f.fieldid))) return false;
+            // Respect the "Show On Ecom" flag — same rule used in shouldIncludeInGuided
+            const isWidthDrop = this.isWidthField(f) || this.isDropField(f);
+            if (!isWidthDrop && f.showfieldecomonjob !== undefined && Number(f.showfieldecomonjob) !== 1) return false;
+            return true;
+        });
+
+        // When parameters_data holds duplicate entries for the same fieldid (the original
+        // top-level field from getProductParameters AND a subfield added by processSubfield),
+        // keep exactly one entry per fieldid using this priority:
+        //   1. The entry that updateFieldValues populated (has valuename set)
+        //   2. The dynamically-added subfield (has allparentFieldId)
+        //   3. The last occurrence (fallback)
+        const bestByFieldId = new Map<number, any>();
+        configured.forEach(f => {
+            const fid = Number(f.fieldid);
+            const existing = bestByFieldId.get(fid);
+            if (!existing) {
+                bestByFieldId.set(fid, f);
+                return;
+            }
+            // Prefer the entry with valuename set
+            if (f.valuename && !existing.valuename) {
+                bestByFieldId.set(fid, f);
+                return;
+            }
+            // Both or neither have valuename — prefer the subfield (has allparentFieldId)
+            if (!existing.valuename && f.allparentFieldId && !existing.allparentFieldId) {
+                bestByFieldId.set(fid, f);
+            }
+        });
+
+        const deduped = configured.filter(f => bestByFieldId.get(Number(f.fieldid)) === f);
+
+        return deduped
             .map(f => {
                 // valuename is set by updateFieldValues when an option is selected
                 if (f.valuename) {
@@ -1606,7 +1641,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
     }
 
     private shouldIncludeInGuided(field: any): boolean {
-        if (field.hidden) return false;
+        if (field.hidden || field.ruleoverride === 0) return false;
         const isWidthDrop = this.isWidthField(field) || this.isDropField(field);
         if (!isWidthDrop && field.showfieldecomonjob !== undefined && Number(field.showfieldecomonjob) !== 1) return false;
         const opts = this.option_data[field.fieldid] || field.optionsvalue;
@@ -1863,6 +1898,14 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
             if (this.max_drop != null) parts.push(`max ${formatValue(this.max_drop)}`);
             return parts.length ? ` (${parts.join(', ')})` : '';
         }
+        
+        if (field.fieldtypeid === 6 && field.numeric_setcondition == 1) {
+            const parts = [];
+            if (field.numeric_minvalue != null) parts.push(`min ${field.numeric_minvalue}`);
+            if (field.numeric_maxvalue != null) parts.push(`max ${field.numeric_maxvalue}`);
+            return parts.length ? ` (${parts.join(', ')})` : '';
+        }
+        
         return '';
     }
 
@@ -2272,7 +2315,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
         }
 
         const field = this.guidedFields[this.guidedIndex];
-        if (field.hidden) {
+        if (!this.shouldIncludeInGuided(field)) {
             this.guidedIndex += 1;
             this.askNextOption();
             return;
@@ -2678,12 +2721,12 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
             : `${parentField.fieldid},${subfieldForState.fieldid}`;
 
         const alreadyExistsFlat = this.parameters_data.some(
-            f => f.fieldid === subfieldForState.fieldid && f.allparentFieldId === subfieldForState.allparentFieldId
+            f => Number(f.fieldid) === Number(subfieldForState.fieldid) && f.allparentFieldId === subfieldForState.allparentFieldId
         );
         if (alreadyExistsFlat) return of(null);
 
         const parentIndex = this.parameters_data.findIndex(
-            f => f.fieldid === parentField.fieldid && f.allparentFieldId === parentField.allparentFieldId
+            f => Number(f.fieldid) === Number(parentField.fieldid) && f.allparentFieldId === parentField.allparentFieldId
         );
         if (parentIndex !== -1) {
             this.parameters_data.splice(parentIndex + 1, 0, subfieldForState);
@@ -2693,17 +2736,17 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
 
         if (!parentField.subchild) parentField.subchild = [];
         const alreadyExistsNested = parentField.subchild.some(
-            (f: any) => f.fieldid === subfieldForState.fieldid && f.allparentFieldId === subfieldForState.allparentFieldId
+            (f: any) => Number(f.fieldid) === Number(subfieldForState.fieldid) && f.allparentFieldId === subfieldForState.allparentFieldId
         );
         if (!alreadyExistsNested) parentField.subchild.push(subfieldForState);
 
         this.addSubfieldFormControlSafe(subfieldForState);
         if (this.guidedIndex >= 0 && !subfieldForState.hidden) {
             const parentIdx = this.guidedFields.findIndex(
-                f => f.fieldid === parentField.fieldid && f.allparentFieldId === parentField.allparentFieldId
+                f => Number(f.fieldid) === Number(parentField.fieldid) && f.allparentFieldId === parentField.allparentFieldId
             );
             const alreadyInGuided = this.guidedFields.some(
-                f => f.fieldid === subfieldForState.fieldid && f.allparentFieldId === subfieldForState.allparentFieldId
+                f => Number(f.fieldid) === Number(subfieldForState.fieldid) && f.allparentFieldId === subfieldForState.allparentFieldId
             );
             if (!alreadyInGuided) {
                 if (parentIdx >= 0) {
@@ -2969,19 +3012,16 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
             .pipe(
                 switchMap(() => this.processSelectedOption(params, field, resolvedOption)),
                 tap(() => {
-                    if (!shouldUpdatePriceGroup) {
-                        this.updateFieldValues(field, resolvedOption, 'restOption');
-                    }
                     if ((field.fieldtypeid === 5 && field.level == 1) || (field.fieldtypeid === 21 && field.level == 1)) {
                         this.updateFieldValues(field, resolvedOption, 'updatefabric');
                         refreshMinMaxAfterSelection = false;
-                    }
-                    if ((field.fieldtypeid === 5 && field.level == 2) || field.fieldtypeid === 20 || (field.fieldtypeid === 21 && field.level == 2)) {
+                    } else if ((field.fieldtypeid === 5 && field.level == 2) || field.fieldtypeid === 20 || (field.fieldtypeid === 21 && field.level == 2)) {
                         this.updateFieldValues(field, resolvedOption, 'updatecolor');
                         refreshMinMaxAfterSelection = true;
-                    }
-                    if ([34, 13, 17].includes(field.fieldtypeid)) {
+                    } else if ([34, 13, 17].includes(field.fieldtypeid)) {
                         this.updateFieldValues(field, resolvedOption, 'updatebasic');
+                    } else if (!shouldUpdatePriceGroup) {
+                        this.updateFieldValues(field, resolvedOption, 'restOption');
                     }
                 }),
                 switchMap(() => refreshMinMaxAfterSelection === null
@@ -3041,6 +3081,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
 
         if (selectedOption) {
             const processOption = (opt: any) => {
+                if (!opt || typeof opt !== 'object' || opt.optionid == null) return;
                 const transformedOption = {
                     optionvalue: Number(opt.optionid),
                     fieldtypeid: field.fieldtypeid,
@@ -3217,13 +3258,33 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
                     if (selectedOption) {
                         control.setValue(numericOptionId, { emitEvent: false });
                         this.updateFieldValues(field, selectedOption, 'rules update select');
+                        this.userConfiguredFields.add(Number(field.fieldid));
+
+                        // Sync the same state variables that applyFieldValue normally sets,
+                        // since rules bypass applyFieldValue entirely.
+                        if (field.fieldtypeid === 34) {
+                            this.handleUnitTypeChange(numericOptionId, false);
+                        } else if (field.fieldtypeid === 13) {
+                            this.pricegroup = numericOptionId;
+                        } else if (field.fieldtypeid === 17) {
+                            this.supplier_id = numericOptionId;
+                        } else if ((field.fieldtypeid === 5 && field.level == 1) || (field.fieldtypeid === 21 && field.level == 1)) {
+                            this.fabricid = numericOptionId;
+                            this.colorid = 0;
+                            if (selectedOption.pricegroupid) this.pricegroup = selectedOption.pricegroupid;
+                        } else if ((field.fieldtypeid === 5 && field.level == 2) || field.fieldtypeid === 20 || (field.fieldtypeid === 21 && field.level == 2)) {
+                            this.colorid = numericOptionId;
+                        }
                     }
                 } else if (optionvalue && optionid !== 0) {
-                    control.setValue(optionid, { emitEvent: false });
+                    control.setValue(optionvalue, { emitEvent: false });
                     this.updateFieldValues(field, optionvalue, 'rules update text');
+                    this.userConfiguredFields.add(Number(field.fieldid));
                 }
             });
         });
+
+        this.rulesorderitem = this.orderitemdata(true);
     }
 
     private humanizePriceKey(key: string): string {
@@ -3307,10 +3368,11 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
                 this.rulesorderitem = this.orderitemdata(true);
 
                 const fetchPrice = (rulesRes?: any, formulaRes?: any) => {
+                    const ctx = this.getPricingRequestContext();
                     return this.apiService.getPrice(
-                        pricingParams,
-                        width,
-                        drop,
+                        ctx.pricingParams,
+                        ctx.width,
+                        ctx.drop,
                         this.unittype,
                         this.supplier_id,
                         this.widthField?.fieldtypeid ?? '',
@@ -3318,8 +3380,8 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
                         this.pricegroup,
                         vatPercentage,
                         this.selected_option_data,
-                        pricingFabricId,
-                        pricingColorId,
+                        ctx.pricingFabricId,
+                        ctx.pricingColorId,
                         this.netpricecomesfrom,
                         this.costpricecomesfrom,
                         formulaRes?.productionmaterialcostprice,
@@ -3351,10 +3413,11 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
                         tap((rulesResponse: any) => this.applyRuleResults(rulesResponse)),
                         switchMap((rulesResponse: any) => {
                             if (this.formulacount > 0) {
+                                const updatedCtx = this.getPricingRequestContext();
                                 return this.apiService.calculateRules(
-                                    pricingParams,
-                                    width,
-                                    drop,
+                                    updatedCtx.pricingParams,
+                                    updatedCtx.width,
+                                    updatedCtx.drop,
                                     this.unittype,
                                     this.supplier_id,
                                     this.widthField?.fieldtypeid ?? '',
@@ -3362,8 +3425,8 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
                                     this.pricegroup,
                                     vatPercentage,
                                     this.selected_option_data,
-                                    pricingFabricId,
-                                    pricingColorId,
+                                    updatedCtx.pricingFabricId,
+                                    updatedCtx.pricingColorId,
                                     this.rulesorderitem,
                                     1,
                                     this.fabricFieldType,
@@ -3379,10 +3442,11 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
                 }
 
                 if (this.formulacount > 0) {
+                    const ctxForm = this.getPricingRequestContext();
                     return this.apiService.calculateRules(
-                        pricingParams,
-                        width,
-                        drop,
+                        ctxForm.pricingParams,
+                        ctxForm.width,
+                        ctxForm.drop,
                         this.unittype,
                         this.supplier_id,
                         this.widthField?.fieldtypeid ?? '',
@@ -3390,8 +3454,8 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewInit {
                         this.pricegroup,
                         vatPercentage,
                         this.selected_option_data,
-                        pricingFabricId,
-                        pricingColorId,
+                        ctxForm.pricingFabricId,
+                        ctxForm.pricingColorId,
                         this.rulesorderitem,
                         1,
                         this.fabricFieldType,
