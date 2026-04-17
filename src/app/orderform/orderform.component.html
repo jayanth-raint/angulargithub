@@ -106,7 +106,6 @@
                           </mat-icon>
                         </button>
                 </div>
-
             <div *ngIf="isFullscreen" class="fullscreen-meta" [class.mobile]="isFullscreenMobile">
               <div class="meta-product">
                 {{ ecomproductname }}
@@ -166,8 +165,8 @@
                       <mat-button-toggle value="3d" aria-label="3D View">
                       3D
                       </mat-button-toggle>
-                    </mat-button-toggle-group>
-                  </div>
+                </mat-button-toggle-group>
+              </div>
                     <!--
           <div  *ngIf="is3DOn" class="visualizer-view-controls-dimentions">
                   <mat-button-toggle-group
@@ -188,6 +187,10 @@
                 </mat-button-toggle-group>
               </div>
                -->
+              </div>
+              <div *ngIf="is3DOn && !isFullscreen" class="visualizer-disclaimer">
+                <strong>*Note:</strong>
+                <span>These are 3D renderings. Actual fabric and aluminum may vary. Please order free samples to ensure accuracy.</span>
               </div>
             </div>
             <div *ngIf="!is3DOn && category != 5 && product_img_array.length > 1" class="slider-container" [class.has-bg]="background_color_image_url">

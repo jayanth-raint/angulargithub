@@ -317,6 +317,7 @@ hasDescriptionContent = false;
   public fullCanvasZoomFactor =1;
   private previousZoomFactor: number | null = null;
   
+  private hasInitializedDefaultVisualizerMode = false;
   private prevIs3DOn: boolean = false;
   private viewInitialized = false;
   private pendingVisualizerProductName: string | null = null;
@@ -852,6 +853,11 @@ hasDescriptionContent = false;
     this.has3DModel = !!modelInfo;
     this.show_image_icons = this.has3DModel && this.category !== 2 && !this.shouldHideVisualizerModesForCurrentProduct;
 
+    if (!this.hasInitializedDefaultVisualizerMode) {
+      this.is3DOn = this.has3DModel && !this.shouldHideVisualizerModesForCurrentProduct;
+      this.hasInitializedDefaultVisualizerMode = true;
+    }
+
     if (this.is3DOn && this.has3DModel && modelInfo) {
       this.threeService.initialize(this.canvasRef, this.containerRef.nativeElement);
       this.applyPatternRepeatSettings();
@@ -906,7 +912,16 @@ hasDescriptionContent = false;
   }
 
   get shouldHideVisualizerModesForCurrentProduct(): boolean {
-    return this.currentVisualizerType === 'trippleshade';
+    const productNames = [
+      this.productname,
+      this.ecomproductname,
+      this.productslug
+    ]
+      .map(name => String(name || '').toLowerCase().trim())
+      .filter(name => name.length > 0);
+
+    return this.currentVisualizerType === 'trippleshade'
+      || productNames.some(name => name.includes('smart curtain') || name.includes('smart curtains'));
   }
 
   private resolveModelInfoFromAvailableNames(productname: string): { url: string; type: 'rollerblinds' | 'rollershades' | 'venetian' | 'vertical' | 'wood' | 'daynight' | 'zebrashades' | 'trippleshade' | 'roman' | 'generic' } | null {
