@@ -158,15 +158,22 @@
                 </div>
 
                 <div class="visualizer-view-controls">
-                    <mat-button-toggle-group name="viewMode" *ngIf="show_image_icons"  [value]="is3DOn ? '3d' : '2d'" (change)="toggle3D()"
+                    <mat-button-toggle-group name="viewMode" *ngIf="show_image_icons" class="visualizer-view-controls__toggle-group"  [value]="is3DOn ? '3d' : '2d'" (change)="toggle3D()"
                       appearance="standard">
                       <mat-button-toggle value="2d" aria-label="2D View">
-                      2D
-                      </mat-button-toggle>
+                        2D
+                       </mat-button-toggle>
                       <mat-button-toggle value="3d" aria-label="3D View">
-                      3D
-                      </mat-button-toggle>
-                    </mat-button-toggle-group>
+                        <span class="visualizer-view-toggle-label">
+                          <mat-icon class="visualizer-view-toggle-label__icon">view_in_ar</mat-icon>
+                          <span>3D View</span>
+                        </span>
+                       </mat-button-toggle>
+                     </mat-button-toggle-group>
+                    <div *ngIf="show3DViewPopup" class="visualizer-view-popup" role="status" aria-live="polite">
+                      <button type="button" class="visualizer-view-popup__close" (click)="dismiss3DViewPopup()" aria-label="Close 3D view hint"></button>
+                      <div class="visualizer-view-popup__text">Click <strong>3D</strong> to explore the product interactively.</div>
+                    </div>
                   </div>
                     <!--
           <div  *ngIf="is3DOn" class="visualizer-view-controls-dimentions">

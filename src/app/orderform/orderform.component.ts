@@ -610,6 +610,9 @@ hasDescriptionContent = false;
   pricegroup: string = "";
   show_image_icons = false;
   has3DModel = false;
+  show3DViewPopup = false;
+  private hasShown3DViewPopup = false;
+  private threeDViewPopupTimer: ReturnType<typeof setTimeout> | null = null;
   chosenAccessoriesFieldId:number = 0;
   chosenAccessoriesOptionId:string = "";
   public grossPrice: string | null = null;
@@ -762,6 +765,7 @@ hasDescriptionContent = false;
   }
 
   ngOnDestroy(): void {
+    this.clear3DViewPopupTimer();
     this.destroy$.next();
     this.destroy$.complete();
     this.patternRepeatChange$.complete();
@@ -862,6 +866,7 @@ hasDescriptionContent = false;
     const modelInfo = this.resolveModelInfoFromAvailableNames(productname);
     this.has3DModel = !!modelInfo;
     this.show_image_icons = this.has3DModel && this.category !== 2;
+    this.maybeShow3DViewPopup();
 
     if (this.is3DOn && this.has3DModel && modelInfo) {
       this.threeService.initialize(this.canvasRef, this.containerRef.nativeElement);
@@ -910,6 +915,8 @@ hasDescriptionContent = false;
     this.is3DOn = false;
     this.has3DModel = false;
     this.show_image_icons = false;
+    this.show3DViewPopup = false;
+    this.clear3DViewPopupTimer();
     this.setup2DVisualizer();
     this.cd.markForCheck();
     setTimeout(() => this.onWindowResize(), 0);
@@ -976,6 +983,9 @@ hasDescriptionContent = false;
       return;
     }
     this.is3DOn = !this.is3DOn;
+    if (this.is3DOn) {
+      this.dismiss3DViewPopup();
+    }
     this.setupVisualizer(this.productname);
     if (this.is3DOn && this.background_color_image_url) {
       this.threeService.updateTextures(this.background_color_image_url);
@@ -989,6 +999,39 @@ hasDescriptionContent = false;
       this.update2DContainerHeightFromFrame();
     }
     setTimeout(() => this.onWindowResize(), 0);
+  }
+
+  dismiss3DViewPopup(): void {
+    this.show3DViewPopup = false;
+    this.hasShown3DViewPopup = true;
+    this.clear3DViewPopupTimer();
+  }
+
+  private maybeShow3DViewPopup(): void {
+    if (
+      this.hasShown3DViewPopup ||
+      !this.show_image_icons ||
+      !this.has3DModel ||
+      this.is3DOn ||
+      this.isFullscreen
+    ) {
+      return;
+    }
+
+    this.clear3DViewPopupTimer();
+    this.threeDViewPopupTimer = setTimeout(() => {
+      this.show3DViewPopup = true;
+      this.hasShown3DViewPopup = true;
+      this.cd.markForCheck();
+      this.threeDViewPopupTimer = null;
+    }, 500);
+  }
+
+  private clear3DViewPopupTimer(): void {
+    if (this.threeDViewPopupTimer) {
+      clearTimeout(this.threeDViewPopupTimer);
+      this.threeDViewPopupTimer = null;
+    }
   }
 
   onPatternRepeatToggle(): void {
