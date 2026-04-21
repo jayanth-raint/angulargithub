@@ -248,7 +248,7 @@
           <span class="wishlist-launch-count" *ngIf="wishlistCount > 0">{{ wishlistCount }}</span>
         </button>
         <div class="fabric-view-toggle" *ngIf="canUseFabricView()">
-          <span class="fabric-view-label">Fabric Grouping</span>
+          <span class="fabric-view-label">Fabric View</span>
           <button
             type="button"
             class="fabric-switch"
@@ -289,21 +289,20 @@
     </div>
     <div class="quote-products-grid" *ngIf="!quoteProductsRefreshing">
       <article class="quote-product-card" *ngFor="let card of paginatedQuoteProductCards">
-        <div class="quote-card-image" [class.quote-card-image-zoomed]="quoteZoomCardKey === card.key">
+        <div class="quote-card-image">
           <span class="quote-offer-badge quote-offer-badge-image" *ngIf="hasQuoteExtraOffer(card)">
             {{ getQuoteCardOfferBadgeLabel(card) }}
           </span>
           <button
-            *ngIf="canUseQuoteCardZoom(card)"
+            *ngIf="enableWishlist"
             type="button"
-            class="quote-card-zoom-btn"
-            [class.is-close]="quoteZoomCardKey === card.key"
-            [attr.aria-label]="(quoteZoomCardKey === card.key ? 'Close zoom for ' : 'Zoom image for ') + (card.fabricName || 'product')"
-            (click)="quoteZoomCardKey === card.key ? closeQuoteCardZoom($event) : openQuoteCardZoom(card, $event)">
-            <mat-icon aria-hidden="true">{{ quoteZoomCardKey === card.key ? 'close' : 'zoom_in' }}</mat-icon>
+            class="quote-card-wishlist-btn"
+            [class.active]="isWishlisted(card)"
+            [attr.aria-label]="getWishlistAriaLabel(card)"
+            (click)="toggleWishlist(card, $event)">
+            <mat-icon aria-hidden="true">{{ isWishlisted(card) ? 'favorite' : 'favorite_border' }}</mat-icon>
           </button>
           <button
-            *ngIf="!canUseQuoteCardZoom(card) || quoteZoomCardKey !== card.key; else zoomedInlineImageTpl"
             type="button"
             class="quote-card-image-btn"
             [attr.aria-label]="'Customize ' + (card.fabricName || 'product')"
@@ -323,15 +322,6 @@
               [alt]="(card.fabricName || 'Quick quote product') + ' frame'"
               loading="lazy" />
           </button>
-          <ng-template #zoomedInlineImageTpl>
-            <div class="quote-card-zoom-inline-shell" (click)="$event.stopPropagation()">
-              <img
-                class="quote-zoom-inline-image"
-                [src]="card.selectedVariant?.image || 'assets/no-image.jpg'"
-                [alt]="card.fabricName || 'Quick quote product zoomed image'"
-                loading="lazy" />
-            </div>
-          </ng-template>
         </div>
         <div class="quote-card-content">
           <div class="quote-product-type">{{ card.productLabel }}</div>
@@ -386,18 +376,6 @@
                 You Save: £{{ getQuoteCardSavingsAmount(card) | number:'1.2-2' }}
               </ng-container>
             </div>
-          </div>
-
-          <div class="quote-card-utility-row" *ngIf="enableWishlist">
-            <button
-              type="button"
-              class="quote-card-save-btn"
-              [class.active]="isWishlisted(card)"
-              [attr.aria-label]="getWishlistAriaLabel(card)"
-              (click)="toggleWishlist(card, $event)">
-              <mat-icon aria-hidden="true">{{ isWishlisted(card) ? 'favorite' : 'favorite_border' }}</mat-icon>
-              <span>{{ isWishlisted(card) ? 'Saved' : 'Save to Wishlist' }}</span>
-            </button>
           </div>
 
           <div class="quote-card-actions" [class.single-action]="!canShowQuoteFreeSample(card)">

@@ -51,7 +51,6 @@ export class QuickQuoteComponent implements OnInit, OnDestroy {
   readonly quoteProductsPerPage = 12;
   quoteProductsPage = 1;
   quoteColorPopupCardKey: string | null = null;
-  quoteZoomCardKey: string | null = null;
   isWishlistPopupOpen = false;
   quoteRequested = false;
   readonly currencySymbol = '\u00A3';
@@ -699,7 +698,6 @@ export class QuickQuoteComponent implements OnInit, OnDestroy {
     if (!this.canUseFabricView()) {
       this.fabricViewEnabled = false;
       this.quoteColorPopupCardKey = null;
-      this.quoteZoomCardKey = null;
     }
   }
 
@@ -1747,7 +1745,6 @@ export class QuickQuoteComponent implements OnInit, OnDestroy {
     }
     this.quoteProductsPage = nextPage;
     this.quoteColorPopupCardKey = null;
-    this.quoteZoomCardKey = null;
   }
 
   setFabricView(enabled: boolean): void {
@@ -1760,7 +1757,6 @@ export class QuickQuoteComponent implements OnInit, OnDestroy {
     }
     this.fabricViewEnabled = enabled;
     this.quoteColorPopupCardKey = null;
-    this.quoteZoomCardKey = null;
     const productId = Number(this.form.get('product')?.value || 0);
     const productTypeId = Number(this.form.get('productType')?.value || 0);
     const relatedSelectionId = this.getCurrentRelatedSelectionId();
@@ -1906,15 +1902,10 @@ export class QuickQuoteComponent implements OnInit, OnDestroy {
     return this.toNumber(variant?.cd_id || variant?.colorid) > 0;
   }
 
-  canUseQuoteCardZoom(card: any): boolean {
-    return ![2, 4, 5].includes(this.selectedProductCategory) && !!card?.key;
-  }
-
   openQuoteCardColorPopup(card: any, event: Event): void {
     event.preventDefault();
     event.stopPropagation();
     if (!card?.key) return;
-    this.quoteZoomCardKey = null;
     this.quoteColorPopupCardKey = String(card.key);
     const variants = Array.isArray(card?.variants) ? card.variants : [];
     variants.forEach((variant: any) => this.prepareQuoteCardCompositionForVariant(variant));
@@ -1924,26 +1915,6 @@ export class QuickQuoteComponent implements OnInit, OnDestroy {
     event?.preventDefault();
     event?.stopPropagation();
     this.quoteColorPopupCardKey = null;
-  }
-
-  openQuoteCardZoom(card: any, event: Event): void {
-    event.preventDefault();
-    event.stopPropagation();
-    if (!this.canUseQuoteCardZoom(card)) {
-      return;
-    }
-    this.quoteColorPopupCardKey = null;
-    this.quoteZoomCardKey = String(card.key);
-    const variant = card?.selectedVariant;
-    if (variant) {
-      this.prepareQuoteCardCompositionForVariant(variant);
-    }
-  }
-
-  closeQuoteCardZoom(event?: Event): void {
-    event?.preventDefault();
-    event?.stopPropagation();
-    this.quoteZoomCardKey = null;
   }
 
   onQuoteColorPopupPanelClick(event: Event): void {
