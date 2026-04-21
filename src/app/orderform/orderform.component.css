@@ -1094,7 +1094,7 @@ mat-button-toggle-group:disabled {
   width: max-content;
   max-width: 280px;
   min-width: 240px;
-  padding: 8px 10px;
+  padding: 6px 10px;
   border-radius: 10px;
   background: linear-gradient(180deg, #163a66, #102b4b);
   color: #fff;
