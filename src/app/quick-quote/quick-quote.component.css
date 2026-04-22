@@ -49,7 +49,7 @@
 }
 
 .qq-btn-blue {
-  background: var(--primary-gradient) !important;
+  background: var(--primary-color) !important;
   border-color: var(--primary-color) !important;
   color: #fff !important;
   transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease, filter 0.2s ease;
@@ -62,7 +62,7 @@
 .qq-btn-blue:hover:not([disabled]),
 .qq-btn-blue:focus-visible:not([disabled]),
 .qq-btn-blue:active:not([disabled]) {
-  background: var(--primary-gradient) !important;
+  background: var(--primary-color) !important;
   border-color: var(--primary-color) !important;
   color: #fff !important;
   box-shadow: var(--qq-button-shadow-hover);
@@ -74,19 +74,25 @@
 }
 
 .qq-submit-btn.mat-mdc-raised-button {
-  --mdc-protected-button-container-color: var(--primary-color);
+  --mdc-protected-button-container-color: var(--primary-color) !important;
   --mdc-protected-button-label-text-color: #ffffff;
+  background: var(--primary-color) !important;
+  background-color: var(--primary-color) !important;
+  border-color: var(--primary-color) !important;
 }
 
 .qq-submit-btn.mat-mdc-raised-button:hover:not([disabled]),
 .qq-submit-btn.mat-mdc-raised-button:focus-visible:not([disabled]),
 .qq-submit-btn.mat-mdc-raised-button:active:not([disabled]) {
-  --mdc-protected-button-container-color: var(--primary-color);
+  --mdc-protected-button-container-color: var(--primary-color) !important;
   --mdc-protected-button-label-text-color: #ffffff;
+  background: var(--primary-color) !important;
+  background-color: var(--primary-color) !important;
+  border-color: var(--primary-color) !important;
 }
 
 :host ::ng-deep .quick-quote-container .qq-submit-btn.mat-mdc-raised-button {
-  background: var(--primary-gradient) !important;
+  background: var(--primary-color) !important;
   background-color: var(--primary-color) !important;
   border-color: var(--primary-color) !important;
   color: #fff !important;
@@ -96,7 +102,7 @@
 :host ::ng-deep .quick-quote-container .qq-submit-btn.mat-mdc-raised-button:hover:not([disabled]),
 :host ::ng-deep .quick-quote-container .qq-submit-btn.mat-mdc-raised-button:focus-visible:not([disabled]),
 :host ::ng-deep .quick-quote-container .qq-submit-btn.mat-mdc-raised-button:active:not([disabled]) {
-  background: var(--primary-gradient) !important;
+  background: var(--primary-color) !important;
   background-color: var(--primary-color) !important;
   border-color: var(--primary-color) !important;
   color: #fff !important;
@@ -227,10 +233,10 @@
   margin: 0;
   font-size: var(--qq-title-size);
   line-height: 1.15;
-  font-weight: 700;
+  font-weight: 600 !important;
   letter-spacing: 0;
   display: inline-block !important;
-  background: var(--primary-gradient) !important;
+  background: linear-gradient(90deg, #00D3F3, #51A2FF, #C27AFF) !important;
   -webkit-background-clip: text !important;
   -webkit-text-fill-color: transparent !important;
 }
@@ -339,10 +345,10 @@
 }
 
 .step-state.visible {
-  background: var(--primary-gradient);
+  background: #16a34a;
   color: #fff;
-  border-color: var(--primary-color);
-  box-shadow: 0 6px 12px rgba(var(--primary-color-rgb), 0.22);
+  border-color: #16a34a;
+  box-shadow: 0 6px 12px rgba(22, 163, 74, 0.22);
 }
 
 .step-content {
@@ -414,7 +420,7 @@
 
 .blind-filter-chip.active {
   border-color: transparent;
-  background: var(--primary-gradient) !important;
+  background: linear-gradient(90deg, #00D3F3, #51A2FF, #C27AFF) !important;
   color: #fff;
   box-shadow: var(--qq-button-shadow);
 }
@@ -489,7 +495,7 @@
 }
 
 .product-card.active {
-  border-color: rgba(var(--primary-color-rgb), 0.42);
+  border-color: var(--primary-color) !important;
   box-shadow: 0 0 0 2px rgba(var(--primary-color-rgb), 0.14), var(--qq-card-shadow-hover);
 }
 
@@ -500,7 +506,7 @@
   width: 24px;
   height: 24px;
   border-radius: 999px;
-  background: var(--primary-gradient);
+  background: var(--primary-color) !important;
   border: 2px solid rgba(255, 255, 255, 0.96);
   color: #fff;
   display: inline-flex;
@@ -594,7 +600,7 @@
 .product-min-price {
   margin-top: 0;
   padding: 0;
-  color: var(--primary-color);
+  color: var(--primary-color) !important;
   font-size: var(--qq-text-xs);
   font-weight: 700;
   line-height: 1.2;
@@ -664,7 +670,7 @@
 }
 
 .unit-toggle-btn.active {
-  background: var(--primary-gradient);
+  background: var(--primary-color);
   color: #fff;
   border-right-color: var(--primary-color);
 }
@@ -1034,7 +1040,7 @@ mat-form-field {
 }
 
 .fabric-switch.active .fabric-switch-track {
-  background: var(--primary-gradient);
+  background: var(--primary-color);
 }
 
 .fabric-switch.active .fabric-switch-thumb {
@@ -1246,7 +1252,7 @@ mat-form-field {
 }
 
 .quote-card-wishlist-btn.active {
-  background: var(--primary-gradient);
+  background: var(--primary-color);
   border-color: var(--primary-color);
   color: #ffffff;
 }
@@ -1296,7 +1302,7 @@ mat-form-field {
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--primary-color);
+  color: var(--primary-color) !important;
 }
 
 .quote-card-content h4 {
@@ -1343,7 +1349,7 @@ mat-form-field {
 }
 
 .quote-color-chip.active {
-  border-color: var(--primary-color);
+  border-color: var(--primary-color) !important;
   box-shadow: 0 0 0 2px rgba(var(--primary-color-rgb), 0.18);
 }
 
@@ -1352,7 +1358,7 @@ mat-form-field {
   align-items: center;
   justify-content: center;
   background: var(--qq-card-gradient-soft);
-  color: var(--primary-color);
+  color: var(--primary-color) !important;
   font-weight: 800;
 }
 
@@ -1364,7 +1370,7 @@ mat-form-field {
 
 .quote-selected-color {
   margin-top: 6px;
-  color: var(--qq-text);
+  color: var(--primary-color) !important;
   font-size: var(--qq-text-sm);
   font-weight: 600;
 }
@@ -1376,7 +1382,7 @@ mat-form-field {
 }
 
 .quote-price-label {
-  color: var(--qq-text-soft);
+  color: var(--qq-text-soft) !important;
   font-size: var(--qq-text-xs);
 }
 
@@ -1388,7 +1394,7 @@ mat-form-field {
   margin-bottom: 8px;
   padding: 3px 8px;
   border-radius: 999px;
-  background: var(--primary-gradient);
+  background: var(--primary-color) !important;
   color: #fff;
   font-size: 10px;
   line-height: 1;
@@ -1415,7 +1421,7 @@ mat-form-field {
 
 .quote-price {
   margin-top: 1px;
-  color: var(--primary-color);
+  color: var(--primary-color) !important;
   font-size: 30px;
   line-height: 1.1;
   font-weight: 800;
@@ -1479,7 +1485,7 @@ mat-form-field {
 
 .quote-card-save-btn.active {
   border-color: var(--primary-color);
-  background: var(--primary-gradient);
+  background: var(--primary-color);
   color: #fff;
   box-shadow: 0 12px 24px rgba(var(--primary-color-rgb), 0.24);
 }
@@ -1491,7 +1497,7 @@ mat-form-field {
 .quote-card-save-btn.active:hover,
 .quote-card-save-btn.active:focus-visible {
   border-color: var(--primary-color);
-  background: var(--primary-gradient);
+  background: var(--primary-color);
   color: #fff;
 }
 
@@ -1527,21 +1533,22 @@ mat-form-field {
 }
 
 .quote-action-btn.primary {
-  background: var(--primary-gradient) !important;
-  background-color: transparent !important;
+  background: var(--primary-color) !important;
+  background-color: var(--primary-color) !important;
   color: #fff !important;
-  border: 1px solid transparent !important;
-  --mdc-protected-button-container-color: transparent;
-  --mdc-filled-button-container-color: transparent;
+  border: 1px solid var(--primary-color) !important;
+  --mdc-protected-button-container-color: var(--primary-color);
+  --mdc-filled-button-container-color: var(--primary-color);
   box-shadow: var(--qq-button-shadow);
   min-width: 0;
 }
 
 .quote-action-btn.primary:hover,
 .quote-action-btn.primary:focus-visible {
-  background: var(--primary-gradient) !important;
+  background: var(--primary-color) !important;
+  background-color: var(--primary-color) !important;
   color: #fff !important;
-  border-color: transparent !important;
+  border-color: var(--primary-color) !important;
   box-shadow: var(--qq-button-shadow-hover);
   transform: translateY(-1px);
   filter: brightness(0.97);
@@ -1569,6 +1576,8 @@ mat-form-field {
   border-radius: 999px !important;
   padding: 0 16px !important;
   border: 1px solid var(--primary-color) !important;
+  color: var(--primary-color) !important;
+  background: #fff !important;
   box-shadow: none !important;
   font-size: var(--qq-text-sm) !important;
   font-weight: 700 !important;
@@ -1589,7 +1598,7 @@ mat-form-field {
 }
 
 :host ::ng-deep .quote-card-actions .quote-sample-btn .btn-label {
-  color: var(--primary-color);
+  color: var(--primary-color) !important;
 }
 
 :host ::ng-deep .quote-card-actions .quote-sample-btn .mat-icon {
@@ -1597,7 +1606,7 @@ mat-form-field {
   height: 18px;
   font-size: 18px !important;
   line-height: 18px;
-  color: var(--primary-color);
+  color: var(--primary-color) !important;
 }
 
 :host ::ng-deep .quote-card-actions .quote-sample-btn:hover,
@@ -1613,6 +1622,16 @@ mat-form-field {
 :host ::ng-deep .quote-card-actions .quote-sample-btn:focus-visible .btn-label,
 :host ::ng-deep .quote-card-actions .quote-sample-btn:focus-visible .mat-icon {
   color: var(--primary-color) !important;
+}
+
+:host ::ng-deep .quick-quote-container .quote-card-actions app-freesample .quote-sample-btn,
+:host ::ng-deep .quick-quote-container .quote-card-actions app-freesample .quote-sample-btn .btn-label,
+:host ::ng-deep .quick-quote-container .quote-card-actions app-freesample .quote-sample-btn .mat-icon {
+  color: var(--primary-color) !important;
+}
+
+:host ::ng-deep .quick-quote-container .quote-card-actions app-freesample .quote-sample-btn {
+  border-color: var(--primary-color) !important;
 }
 
 .related-products-empty {
@@ -1692,7 +1711,7 @@ mat-form-field {
 
 .quote-color-popup-selected {
   margin-top: var(--qq-space-lg);
-  color: var(--qq-text);
+  color: var(--primary-color) !important;
   font-size: var(--qq-text-md);
   font-weight: 600;
 }
