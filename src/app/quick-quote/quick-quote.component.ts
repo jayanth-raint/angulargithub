@@ -53,7 +53,7 @@ export class QuickQuoteComponent implements OnInit, OnDestroy {
   quoteColorPopupCardKey: string | null = null;
   isWishlistPopupOpen = false;
   quoteRequested = false;
-  readonly currencySymbol = '\u00A3';
+  currencySymbol = '\u00A3';
   widthFractionOptions: Array<{ id: any; name: string; decimalvalue: number }> = [];
   heightFractionOptions: Array<{ id: any; name: string; decimalvalue: number }> = [];
   loading = false;
@@ -111,6 +111,7 @@ export class QuickQuoteComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.previousMeasurementUnit = String(this.form.get('unit')?.value || 'cm').trim() || 'cm';
+    this.loadCurrencySymbol();
     this.loadProducts();
     this.onUnitChange();
     if (this.enableWishlist) {
@@ -150,8 +151,55 @@ export class QuickQuoteComponent implements OnInit, OnDestroy {
     return {
       api_url: environment.apiUrl,
       api_key: environment.apiKey,
-      api_name: environment.apiName
+      api_name: environment.apiName,
+      site: environment.site
     };
+  }
+
+  private loadCurrencySymbol(): void {
+    this.getCurrencySymbol(this.apiContext()).pipe(takeUntil(this.destroy$)).subscribe({
+      next: (symbol: string) => {
+        this.currencySymbol = this.normalizeCurrencySymbol(symbol);
+      },
+      error: (error) => {
+        console.error('Error loading currency symbol', error);
+      }
+    });
+  }
+
+  private normalizeCurrencySymbol(symbol: unknown): string {
+    const raw = String(symbol ?? '').trim();
+    if (!raw) {
+      return this.currencySymbol || '\u00A3';
+    }
+
+    const normalized = raw
+      .replace(/&pound;?/gi, '\u00A3')
+      .replace(/\u00c2\u00a3/g, '\u00A3');
+
+
+    return normalized || this.currencySymbol || '\u00A3';
+  }
+
+  private extractCurrencySymbol(response: any): string {
+    return (
+      response?.currency_symbol ||
+      response?.currencysymbol ||
+      response?.currencySymbol ||
+      response?.online_currency_symbol ||
+      response?.homecurrencysymbol ||
+      ''
+    );
+  }
+
+  private getCurrencySymbol(params: any) {
+    return this.apiService.getCurrencyConversion(params).pipe(
+      map((response: any) => this.extractCurrencySymbol(response) || this.currencySymbol || '\u00A3'),
+      catchError((error) => {
+        console.error('Error getting currency symbol', error);
+        return of(this.currencySymbol || '\u00A3');
+      })
+    );
   }
 
   private normalizeProducts(source: any): any[] {

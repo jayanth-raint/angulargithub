@@ -364,16 +364,16 @@
               {{ hasQuoteExtraOffer(card) ? 'Offer price' : 'Starting from' }}
             </div>
             <div class="quote-price-wrap">
-              <div class="quote-price">£{{ getQuoteCardPrice(card) | number:'1.2-2' }}</div>
+              <div class="quote-price">{{ currencySymbol }}{{ getQuoteCardPrice(card) | number:'1.2-2' }}</div>
               <div class="quote-price-original" *ngIf="hasQuoteExtraOffer(card)">
-                £{{ getQuoteCardOriginalPrice(card) | number:'1.2-2' }}
+                {{ currencySymbol }}{{ getQuoteCardOriginalPrice(card) | number:'1.2-2' }}
               </div>
             </div>
             <div
               class="quote-offer-save"
               [class.is-hidden]="!hasQuoteExtraOffer(card) || getQuoteCardSavingsAmount(card) <= 0">
               <ng-container *ngIf="hasQuoteExtraOffer(card) && getQuoteCardSavingsAmount(card) > 0">
-                You Save: £{{ getQuoteCardSavingsAmount(card) | number:'1.2-2' }}
+                You Save: {{ currencySymbol }}{{ getQuoteCardSavingsAmount(card) | number:'1.2-2' }}
               </ng-container>
             </div>
           </div>
