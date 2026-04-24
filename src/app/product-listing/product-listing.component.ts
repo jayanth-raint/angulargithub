@@ -174,7 +174,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
   ecomSamplePrice = 0;
   fieldscategoryid = 20;
 
-  gridColumns = 3;
+  gridColumns = 4;
   isMobileViewport = false;
   isMobileFilterDrawerOpen = false;
   isWishlistPopupOpen = false;
@@ -204,6 +204,8 @@ export class ProductListingComponent implements OnInit, OnDestroy {
   fabricGroups: ListingFabricGroup[] = [];
   paginatedFabricGroups: ListingFabricGroup[] = [];
   private selectedFabricVariantByGroup: Record<string, string> = {};
+  private hoveredFabricVariantByGroup: Record<string, string> = {};
+  private hoveredProductSwatchSlots = new Set<string>();
   fabricColorPopupGroupKey: string | null = null;
   selectedCategoryValues: Record<string, Set<string>> = {};
   collapsedFilterGroups: Record<string, boolean> = {};
@@ -245,7 +247,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
   private listingCompositionQueue: Array<{ key: string; frameUrl: string; colorUrl: string }> = [];
   private activeListingCompositions = 0;
   private readonly maxParallelListingCompositions = 4;
-  private readonly mobileViewportMaxWidth = 1100;
+  private readonly mobileViewportMaxWidth = 860;
   private readonly forceListViewportMaxWidth = 640;
   private forceListByMobileViewport = false;
   private lastDesktopGridColumns = this.gridColumns;
@@ -405,7 +407,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
         shouldMarkForCheck = true;
       }
     } else if (this.forceListByMobileViewport) {
-      const restoreColumns = [1, 2, 3, 4].includes(this.lastDesktopGridColumns) ? this.lastDesktopGridColumns : 3;
+      const restoreColumns = [1, 2, 3, 4].includes(this.lastDesktopGridColumns) ? this.lastDesktopGridColumns : 4;
       this.gridColumns = restoreColumns;
       this.forceListByMobileViewport = false;
       shouldMarkForCheck = true;
@@ -463,6 +465,8 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     this.paginatedFabricGroups = [];
     this.hasSidebarFilters = false;
     this.selectedFabricVariantByGroup = {};
+    this.hoveredFabricVariantByGroup = {};
+    this.hoveredProductSwatchSlots.clear();
     this.fabricColorPopupGroupKey = null;
     this.lastRenderedFabricGroupImageMap.clear();
     this.listingCardImageSrcBySlot.clear();
@@ -758,7 +762,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     delete nextQueryParams['cols'];
     delete nextQueryParams['columns'];
     const gridForQuery = this.forceListByMobileViewport ? this.lastDesktopGridColumns : this.gridColumns;
-    if ([1, 2, 3, 4].includes(gridForQuery) && gridForQuery !== 3) {
+    if ([1, 2, 3, 4].includes(gridForQuery) && gridForQuery !== 4) {
       nextQueryParams['grid'] = String(gridForQuery);
     } else {
       delete nextQueryParams['grid'];
@@ -910,14 +914,16 @@ export class ProductListingComponent implements OnInit, OnDestroy {
           ? allValues
           : allValues.filter((value) => this.getNormalizedCategoryValue(value).includes(normalizedSearch));
 
-        if (!values.length) {
+        const visibleValues = values.filter((value) => this.shouldDisplayCategoryValue(value));
+
+        if (!visibleValues.length) {
           return null;
         }
 
         return {
           category,
-          values,
-          totalOptionCount: values.length,
+          values: visibleValues,
+          totalOptionCount: visibleValues.length,
           selectedOptionCount: this.selectedCategoryValues[this.categoryKey(category)]?.size || 0
         } as ListingFilterCategoryView;
       })
@@ -1006,6 +1012,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
       this.fabricGroups = [];
       this.paginatedFabricGroups = [];
       this.selectedFabricVariantByGroup = {};
+      this.hoveredFabricVariantByGroup = {};
       this.fabricColorPopupGroupKey = null;
       this.lastRenderedFabricGroupImageMap.clear();
       this.listingCardImageSrcBySlot.clear();
@@ -1066,6 +1073,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
         this.fabricGroups = [];
         this.paginatedFabricGroups = [];
         this.selectedFabricVariantByGroup = {};
+        this.hoveredFabricVariantByGroup = {};
         this.fabricColorPopupGroupKey = null;
         this.lastRenderedFabricGroupImageMap.clear();
         this.listingCardImageSrcBySlot.clear();
@@ -2285,6 +2293,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
 
     const variantKey = this.buildFabricVariantKey(variant);
     this.selectedFabricVariantByGroup[group.key] = variantKey;
+    delete this.hoveredFabricVariantByGroup[group.key];
     this.fabricGroups = this.fabricGroups.map((item) =>
       item.key === group.key
         ? { ...item, activeVariant: variant }
@@ -2327,6 +2336,45 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     this.closeFabricColorPopup();
   }
 
+  onFabricColorHover(group: ListingFabricGroup, variant: ListingProductItem | null): void {
+    if (!group?.key) {
+      return;
+    }
+
+    if (!variant) {
+      if (this.hoveredFabricVariantByGroup[group.key]) {
+        delete this.hoveredFabricVariantByGroup[group.key];
+        this.setLastRenderedFabricGroupImage(group.key, this.getListingCardImage(group.activeVariant));
+        this.cd.markForCheck();
+      }
+      return;
+    }
+
+    const variantKey = this.buildFabricVariantKey(variant);
+    if (this.hoveredFabricVariantByGroup[group.key] === variantKey) {
+      return;
+    }
+
+    this.hoveredFabricVariantByGroup[group.key] = variantKey;
+    this.setLastRenderedFabricGroupImage(group.key, this.getProductImage(variant));
+    this.prepareListingCardCompositionForProduct(variant);
+    this.cd.markForCheck();
+  }
+
+  getDisplayedFabricVariant(group: ListingFabricGroup): ListingProductItem {
+    const hoveredVariantKey = this.hoveredFabricVariantByGroup[group?.key || ''];
+    if (hoveredVariantKey) {
+      const hoveredVariant = group?.variants?.find(
+        (variant) => this.buildFabricVariantKey(variant) === hoveredVariantKey
+      );
+      if (hoveredVariant) {
+        return hoveredVariant;
+      }
+    }
+
+    return group.activeVariant;
+  }
+
   isFabricColorSelected(group: ListingFabricGroup, variant: ListingProductItem): boolean {
     return this.buildFabricVariantKey(group.activeVariant) === this.buildFabricVariantKey(variant);
   }
@@ -2354,9 +2402,37 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     return `fabric::${group?.key || ''}`;
   }
 
-  getListingCardImageForSlot(slotKey: string, product: ListingProductItem): string {
+  onProductSwatchHover(slotKey: string, isHovered: boolean): void {
     const normalizedSlotKey = String(slotKey || '').trim();
-    const nextImageSrc = this.getListingCardImage(product);
+    if (!normalizedSlotKey) {
+      return;
+    }
+
+    if (isHovered) {
+      this.hoveredProductSwatchSlots.add(normalizedSlotKey);
+      this.listingCardImageLoadedBySlot.set(normalizedSlotKey, true);
+    } else {
+      this.hoveredProductSwatchSlots.delete(normalizedSlotKey);
+      this.listingCardImageLoadedBySlot.set(normalizedSlotKey, true);
+    }
+
+    this.trimMapToSize(this.listingCardImageLoadedBySlot, this.listingCardImageStateCacheLimit);
+    this.cd.markForCheck();
+  }
+
+  getProductCardImageForSlot(slotKey: string, product: ListingProductItem): string {
+    if (this.hoveredProductSwatchSlots.has(String(slotKey || '').trim())) {
+      return this.getListingCardImageForSlotSource(slotKey, this.getProductImage(product));
+    }
+    return this.getListingCardImageForSlot(slotKey, product);
+  }
+
+  getListingCardImageForSlot(slotKey: string, product: ListingProductItem): string {
+    return this.getListingCardImageForSlotSource(slotKey, this.getListingCardImage(product));
+  }
+
+  private getListingCardImageForSlotSource(slotKey: string, nextImageSrc: string): string {
+    const normalizedSlotKey = String(slotKey || '').trim();
     if (!normalizedSlotKey) {
       return nextImageSrc;
     }
@@ -2761,6 +2837,14 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     return resolved;
   }
 
+  private shouldDisplayCategoryValue(value: ListingCategoryValue): boolean {
+    if (!value || !this.getNormalizedCategoryValue(value)) {
+      return false;
+    }
+
+    return true;
+  }
+
   private resolveCategoryValueImage(img: any): string {
     const rawValue = String(img || '').trim();
     if (!rawValue) {
@@ -2851,7 +2935,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
   }
 
   get hasSidebar(): boolean {
-    return this.hasSidebarFilters;
+    return this.visibleFilterCategories.length > 0;
   }
 
   get activeResultCount(): number {
@@ -3052,6 +3136,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
       this.fabricGroups = [];
       this.paginatedFabricGroups = [];
       this.selectedFabricVariantByGroup = {};
+      this.hoveredFabricVariantByGroup = {};
       this.fabricColorPopupGroupKey = null;
       return;
     }
@@ -3097,6 +3182,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
 
     groups.sort((a, b) => a.fabricName.localeCompare(b.fabricName));
     this.selectedFabricVariantByGroup = nextSelected;
+    this.hoveredFabricVariantByGroup = {};
     this.fabricGroups = groups;
     if (this.isFabricViewMode) {
       this.updateFabricGroupsPagination();

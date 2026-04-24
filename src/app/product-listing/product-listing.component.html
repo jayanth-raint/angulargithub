@@ -153,9 +153,18 @@
               type="button"
               mat-icon-button
               class="view-switch-btn"
-              [class.active]="gridColumns !== 1"
+              [class.active]="gridColumns === 4"
+              (click)="setGrid(4)"
+              aria-label="4-column grid view">
+              <mat-icon>grid_view</mat-icon>
+            </button>
+            <button
+              type="button"
+              mat-icon-button
+              class="view-switch-btn"
+              [class.active]="gridColumns === 3"
               (click)="setGrid(3)"
-              aria-label="Grid view">
+              aria-label="3-column grid view">
               <mat-icon>apps</mat-icon>
             </button>
             <button
@@ -366,7 +375,7 @@
                 </span>
                 <img
                   class="product-frame"
-                  [src]="getListingCardImageForSlot(getListingCardSlotKeyForProduct(product, cardIndex), product)"
+                  [src]="getProductCardImageForSlot(getListingCardSlotKeyForProduct(product, cardIndex), product)"
                   [class.frame-loading]="isListingCardImageLoading(getListingCardSlotKeyForProduct(product, cardIndex))"
                   [alt]="getProductDisplayName(product)"
                   (load)="onListingCardImageLoad(getListingCardSlotKeyForProduct(product, cardIndex))"
@@ -404,7 +413,11 @@
                     <img
                       class="swatch-img"
                       [src]="getProductImage(product)"
-                      [alt]="swatchName">
+                      [alt]="swatchName"
+                      (mouseenter)="onProductSwatchHover(getListingCardSlotKeyForProduct(product, cardIndex), true)"
+                      (mouseleave)="onProductSwatchHover(getListingCardSlotKeyForProduct(product, cardIndex), false)"
+                      (focus)="onProductSwatchHover(getListingCardSlotKeyForProduct(product, cardIndex), true)"
+                      (blur)="onProductSwatchHover(getListingCardSlotKeyForProduct(product, cardIndex), false)">
                     <span class="swatch-eyelet" aria-hidden="true"></span>
                     <span class="swatch-hole" aria-hidden="true"></span>
                   </div>
@@ -475,7 +488,7 @@
                 </span>
                 <img
                   class="product-frame"
-                  [src]="getListingCardImageForSlot(getListingCardSlotKeyForGroup(group), group.activeVariant)"
+                  [src]="getListingCardImageForSlot(getListingCardSlotKeyForGroup(group), getDisplayedFabricVariant(group))"
                   [class.frame-loading]="isListingCardImageLoading(getListingCardSlotKeyForGroup(group))"
                   [alt]="group.fabricName"
                   (load)="onListingCardImageLoad(getListingCardSlotKeyForGroup(group))"
@@ -519,6 +532,10 @@
                   [style.background-image]="'url(' + getProductImage(variant) + ')'"
                   [attr.aria-label]="getFabricColorName(variant)"
                   [title]="getFabricColorName(variant)"
+                  (mouseenter)="onFabricColorHover(group, variant)"
+                  (mouseleave)="onFabricColorHover(group, null)"
+                  (focus)="onFabricColorHover(group, variant)"
+                  (blur)="onFabricColorHover(group, null)"
                   (click)="onFabricColorSelect(group, variant, $event)">
                 </button>
                 <button
@@ -563,8 +580,8 @@
                   type="button"
                   class="customize-btn"
                   (click)="onCustomizeClick(group.activeVariant, $event)">
-                  <span class="btn-label">Customize</span>
-                  <mat-icon aria-hidden="true">arrow_forward</mat-icon>
+                  <span class="btn-label">Start Customizing</span>
+                  <mat-icon aria-hidden="true" style="display:none">arrow_forward</mat-icon>
                 </button>
                 <app-freesample
                   class="sample-action"
