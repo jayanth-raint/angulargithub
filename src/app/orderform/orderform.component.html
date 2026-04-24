@@ -26,6 +26,15 @@
           <div #stickyEl class="sticky-container" [class.scrolled]="isScrolled">
             <div class="product-header">
               <div class="productaname">
+                <button
+                  type="button"
+                  class="back-to-listing-btn"
+                  *ngIf="canGoBackToListing"
+                  (click)="goBackToListing()"
+                  aria-label="Back to listing">
+                  <mat-icon>arrow_back</mat-icon>
+                  <span>Back to listing</span>
+                </button>
                 <h1 class="product-title">
                   <span>{{ productTitle }}</span>
                 </h1>
@@ -150,16 +159,25 @@
                   </div>
                 </div>
 
-                <div class="visualizer-view-controls" style="display:none;">
-                    <mat-button-toggle-group name="viewMode" *ngIf="show_image_icons"  [value]="is3DOn ? '3d' : '2d'" (change)="toggle3D()"
+
+                <div class="visualizer-view-controls"  style="display:none;">
+                    <mat-button-toggle-group name="viewMode" *ngIf="show_image_icons" class="visualizer-view-controls__toggle-group"  [value]="is3DOn ? '3d' : '2d'" (change)="toggle3D()"
+
                       appearance="standard">
                       <mat-button-toggle value="2d" aria-label="2D View">
-                      2D
-                      </mat-button-toggle>
+                        2D
+                       </mat-button-toggle>
                       <mat-button-toggle value="3d" aria-label="3D View">
-                      3D
-                      </mat-button-toggle>
-                    </mat-button-toggle-group>
+                        <span class="visualizer-view-toggle-label">
+                          <mat-icon class="visualizer-view-toggle-label__icon">view_in_ar</mat-icon>
+                          <span>3D View</span>
+                        </span>
+                       </mat-button-toggle>
+                     </mat-button-toggle-group>
+                    <div *ngIf="show3DViewPopup" class="visualizer-view-popup" role="status" aria-live="polite">
+                      <button type="button" class="visualizer-view-popup__close" (click)="dismiss3DViewPopup()" aria-label="Close 3D view hint"></button>
+                      <div class="visualizer-view-popup__text">Click <strong>3D</strong> to explore the product interactively.</div>
+                    </div>
                   </div>
                     <!--
           <div  *ngIf="is3DOn" class="visualizer-view-controls-dimentions">
@@ -312,9 +330,12 @@
                               style="vertical-align: middle; margin-right: 8px; border-radius: 3px;">
                           </ng-container>
                           {{ option.optionname }}
-                            <span *ngIf="option.unitcost > 0">
+                            <span *ngIf="optionHasPrice(option) && option.unitcost > 0">
                                 — {{currencySymbol}}{{ option.unitcost }}
                               </span>
+                          <span *ngIf="getOptionFallbackPrice(option) as optionPrice">
+                            - {{ currencySymbol }}{{ optionPrice | number:'1.0-2' }}
+                          </span>
                         </mat-option>
                       </mat-select>
                     </mat-form-field>
@@ -398,6 +419,9 @@
                           </ng-container>
 
                           {{ option.optionname }}
+                          <span *ngIf="getOptionDisplayPrice(option) as optionPrice">
+                            - {{ currencySymbol }}{{ optionPrice | number:'1.0-2' }}
+                          </span>
                       </mat-option>
 
                   </mat-select>

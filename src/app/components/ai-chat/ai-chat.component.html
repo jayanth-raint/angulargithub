@@ -1,0 +1,269 @@
+<div class="chat-shell" [class.fullscreen]="isFullscreen">
+  <div class="chat-card">
+    <div class="chat-header">
+      <div class="title">
+        <span class="status-dot" aria-hidden="true"></span>
+        <div class="header-copy">
+          <span class="eyebrow">Live</span>
+          <h3>Quote Assistant</h3>
+          <p>Find products, answer simple questions, and build a quote through a clear guided chat.</p>
+        </div>
+      </div>
+      <div class="session-panel">
+        <span class="session-label">Current product</span>
+        <strong>{{ selectedProductName || 'No product selected' }}</strong>
+        <span>
+          {{
+            grossPrice
+              ? ('Current quote ' + currencySymbol + grossPrice)
+              : product_id
+                ? 'Continue the guided steps to complete the quote.'
+                : selectedProductName
+                  ? 'Product summary loaded. Ask to guide you step by step to start the quote.'
+                  : 'Choose a product to start a guided quote.'
+          }}
+        </span>
+      </div>
+      <button type="button" class="fullscreen-btn icon-btn" (click)="toggleFullscreen()" [title]="isFullscreen ? 'Exit full screen' : 'Full screen'">
+        <svg *ngIf="!isFullscreen" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 3H5a2 2 0 00-2 2v3m18 0V5a2 2 0 00-2-2h-3m0 18h3a2 2 0 002-2v-3M3 16v3a2 2 0 002 2h3"/>
+        </svg>
+        <svg *ngIf="isFullscreen" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 3v3a2 2 0 01-2 2H3m18 0h-3a2 2 0 01-2-2V3m0 18v-3a2 2 0 012-2h3M3 16h3a2 2 0 012 2v3"/>
+        </svg>
+      </button>
+    </div>
+
+    <div class="chat-body">
+      <div class="chat-main">
+        <div class="chat-messages" #messagesContainer>
+          <div *ngFor="let msg of messages" class="message" [ngClass]="msg.sender">
+            <div class="message-meta">
+              <span class="sender-label">
+                {{ msg.sender === 'ai' ? 'Assistant' : msg.sender === 'system' ? 'Update' : 'You' }}
+              </span>
+            </div>
+            <div class="message-text">{{ msg.text }}</div>
+
+            <div
+              *ngIf="msg.sender === 'ai' && (msg.data?.suggestions?.length || msg.data?.showAll || msg.data?.allowSkip || msg.data?.allowBack || msg.data?.allowDone)"
+              class="message-suggestions"
+            >
+              <button
+                type="button"
+                *ngFor="let s of msg.data?.suggestions || []"
+                [disabled]="msg.data?.disabled || modalOpen"
+                [class.has-thumb]="s.image"
+                [class.is-selected]="isPromptOptionSelected(msg.data?.field, s)"
+                (click)="selectSuggestion(s.value)"
+              >
+                <img *ngIf="s.image" [src]="s.image" [alt]="s.label" class="suggestion-thumb" />
+                <span>{{ s.label }}</span>
+              </button>
+
+              <button
+                *ngIf="msg.data?.showAll"
+                type="button"
+                class="show-all"
+                [disabled]="modalOpen || msg.data?.disabled"
+                (click)="openMessageModal(msg.data)"
+              >
+                Show all
+              </button>
+
+              <button
+                *ngIf="msg.data?.allowSkip"
+                type="button"
+                class="utility"
+                [disabled]="msg.data?.disabled || modalOpen"
+                (click)="skipCurrentGuidedField()"
+              >
+                Skip
+              </button>
+
+              <button
+                *ngIf="msg.data?.allowBack"
+                type="button"
+                class="utility"
+                [disabled]="msg.data?.disabled || modalOpen"
+                (click)="goBackGuidedField()"
+              >
+                Back
+              </button>
+
+              <button
+                *ngIf="msg.data?.allowDone"
+                type="button"
+                class="utility done"
+                [disabled]="msg.data?.disabled || modalOpen || !canFinishGuidedMultiSelect(msg.data?.field)"
+                (click)="finishCurrentMultiSelect()"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+
+          <div *ngIf="isLoading" class="loading-indicator">
+            <div class="dots" aria-hidden="true">
+              <span></span>
+              <span></span>
+              <span></span>
+            </div>
+            <span class="thinking">Working on it...</span>
+          </div>
+        </div>
+
+        <div class="chat-footer">
+          <div class="chat-suggestions">
+            <span class="suggestions-label">Try asking</span>
+            <button type="button" (click)="sendQuick('show products')">Show products</button>
+            <button type="button" (click)="sendQuick('I need roller blinds')">I need roller blinds</button>
+            <button type="button" (click)="sendQuick('Tell me about wooden venetian blinds')">Tell me about a product</button>
+          </div>
+
+          <div class="chat-input">
+            <div class="input-header">
+              <div class="input-title">Ask the assistant</div>
+              <div class="input-status">{{ isLoading ? 'Working...' : 'Ready' }}</div>
+            </div>
+            <div class="input-wrap">
+              <input
+                [(ngModel)]="userInput"
+                (keyup.enter)="sendMessage()"
+                type="text"
+                placeholder="Try: I need roller blinds"
+              />
+              <button (click)="sendMessage()" [disabled]="!userInput.trim()">Send</button>
+            </div>
+            <div class="input-help">
+              You can type naturally. Examples: "I need roller blinds", "Tell me about vertical blinds".
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <aside class="summary-panel">
+        <div class="summary-heading">
+          <div class="summary-heading-top">
+            <div class="summary-heading-left">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="3" />
+                <path d="M3 9h18M9 21V9" />
+              </svg>
+              Quote Summary
+            </div>
+            <button *ngIf="canCopyQuote" type="button" class="summary-action" (click)="copyQuote()">
+              {{ quoteCopyStatus || 'Copy Quote' }}
+            </button>
+          </div>
+          <div *ngIf="product_id" class="live-price-state" [class.is-busy]="isPriceRefreshing" [class.is-ready]="!!pricedata && !isPriceRefreshing">
+            <span class="live-price-dot"></span>
+            <span>{{ livePriceStatus }}</span>
+          </div>
+        </div>
+
+        <div class="demo-guide" *ngIf="!product_id && !selectedProductName">
+          <span class="demo-guide-label">How It Works</span>
+          <p>1. Search for a product. 2. Choose the options. 3. Get a quote.</p>
+        </div>
+
+        <div class="summary-empty" *ngIf="selectedProductName && !product_id">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <circle cx="12" cy="12" r="10" />
+            <path d="M12 8v4m0 4h.01" />
+          </svg>
+          <span>Product summary loaded.<br />Use "Guide me step by step" to load the quote options.</span>
+        </div>
+
+        <div class="summary-empty" *ngIf="!selectedProductName && !product_id">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <circle cx="12" cy="12" r="10" />
+            <path d="M12 8v4m0 4h.01" />
+          </svg>
+          <span>No product selected yet.<br />Ask for a product to begin.</span>
+        </div>
+
+        <div *ngIf="product_id && configSummary.length === 0" class="summary-empty">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+          </svg>
+          <span>No choices saved yet.<br />Follow the guided prompts.</span>
+        </div>
+
+        <div *ngIf="configSummary.length > 0" class="config-list">
+          <div *ngFor="let item of configSummary; trackBy: trackBySummaryItem" class="config-item">
+            <span class="config-label">{{ item.label }}</span>
+            <span class="config-value">
+              <img *ngIf="item.image" [src]="item.image" [alt]="item.imageAlt || item.value" class="config-thumb" />
+              <span>{{ item.value }}</span>
+            </span>
+          </div>
+        </div>
+
+<ng-container *ngIf="canCopyQuote">
+          <div class="price-section-heading">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="12" y1="1" x2="12" y2="23" />
+              <path d="M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6" />
+            </svg>
+            Pricing
+          </div>
+          <div class="price-cards">
+            <div class="price-card">
+              <span class="price-card-label">Net</span>
+              <span class="price-card-value">{{ currencySymbol }}{{ formatPrice(pricedata.netprice) }}</span>
+            </div>
+            <div class="price-card">
+              <span class="price-card-label">VAT</span>
+              <span class="price-card-value">{{ currencySymbol }}{{ formatPrice(pricedata.vatprice) }}</span>
+            </div>
+            <div class="price-card price-card--gross">
+              <span class="price-card-label">Total</span>
+              <span class="price-card-value">{{ currencySymbol }}{{ formatPrice(pricedata.grossprice) }}</span>
+            </div>
+          </div>
+        </ng-container>
+      </aside>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" *ngIf="modalOpen">
+  <div class="modal-card">
+    <div class="modal-header">
+      <div>
+        <h4>{{ modalTitle }}</h4>
+        <p>{{ modalSubtitle }}</p>
+      </div>
+      <button type="button" class="icon-btn" (click)="closeOptionModal()">&times;</button>
+    </div>
+
+    <div class="modal-search">
+      <input [(ngModel)]="modalSearch" type="text" placeholder="Search by name..." />
+    </div>
+
+    <div class="modal-list">
+      <button
+        type="button"
+        *ngFor="let opt of filteredModalOptions"
+        [class.has-modal-thumb]="opt.image"
+        [class.is-selected]="isPromptOptionSelected(modalField, opt)"
+        (click)="selectModalOption(opt)"
+      >
+        <img *ngIf="opt.image" [src]="opt.image" [alt]="getModalOptionLabel(opt)" class="modal-option-thumb" />
+        <span>{{ getModalOptionLabel(opt) }}</span>
+      </button>
+    </div>
+
+    <div class="modal-actions" *ngIf="isModalMultiSelect()">
+      <button type="button" class="modal-action modal-action--secondary" (click)="closeOptionModal()">Close</button>
+      <button
+        type="button"
+        class="modal-action modal-action--primary"
+        [disabled]="!canFinishGuidedMultiSelect(modalField)"
+        (click)="completeModalMultiSelect()"
+      >
+        Done
+      </button>
+    </div>
+  </div>
+</div>
