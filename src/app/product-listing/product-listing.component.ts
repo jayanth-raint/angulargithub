@@ -174,7 +174,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
   ecomSamplePrice = 0;
   fieldscategoryid = 20;
 
-  gridColumns = 4;
+  gridColumns = 3;
   isMobileViewport = false;
   isMobileFilterDrawerOpen = false;
   isWishlistPopupOpen = false;
