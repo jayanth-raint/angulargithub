@@ -142,6 +142,14 @@ export class ApiService {
     const passData = 'getproducts';
     return this.callApi('GET', passData, null, false, false, api_url, api_key, api_name);
   }
+
+  getProductGroups(params: ApiCommonParams): Observable<ApiResponse> {
+    const { api_url, api_key, api_name, ...payload } = params;
+    const passData = 'getproductgroup';
+    const key = this.cacheKey('productGroups', { passData, payload });
+    return this.fromCacheOr(key, () => this.callApi('GET', passData, payload, false, false, api_url, api_key, api_name));
+  }
+
   getAllProductData(params: ApiCommonParams): Observable<ApiResponse> {
     const { api_url, api_key, api_name, product_id, ...payload } = params;
     const passData = `getproductsdetails`;

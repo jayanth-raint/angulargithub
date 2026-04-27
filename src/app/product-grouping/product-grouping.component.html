@@ -1,0 +1,100 @@
+<div class="grouping-page">
+  <section class="hero">
+    <p class="hero__eyebrow">Product Grouping</p>
+    <h1>{{ selectedGroupName || 'Browse Product Groups' }}</h1>
+    <p class="hero__copy" *ngIf="selectedGroupName; else allGroupsCopy">
+      Showing grouped products for <strong>{{ selectedGroupName }}</strong>. Each card exposes the grouped
+      product id returned by <code>getproductgroup</code> and links into the existing product listing flow.
+    </p>
+    <ng-template #allGroupsCopy>
+      <p class="hero__copy">
+        Browse every grouped product returned by <code>getproductgroup</code>. Open a specific group from the
+        URL like <code>/product-grouping/Blinds-With-Fabrics</code> or jump into an individual product listing.
+      </p>
+    </ng-template>
+
+    <div class="hero__stats">
+      <div class="hero__stat">
+        <span class="hero__stat-value">{{ allGroups.length }}</span>
+        <span class="hero__stat-label">Groups</span>
+      </div>
+      <div class="hero__stat">
+        <span class="hero__stat-value">{{ totalProductCount }}</span>
+        <span class="hero__stat-label">Products</span>
+      </div>
+    </div>
+  </section>
+
+  <nav class="group-nav" *ngIf="allGroups.length" aria-label="Product group navigation">
+    <a
+      class="group-nav__link"
+      [class.group-nav__link--active]="!selectedGroupName"
+      [routerLink]="['/product-grouping']">
+      All groups
+    </a>
+    <a
+      *ngFor="let group of allGroups; trackBy: trackByGroupName"
+      class="group-nav__link"
+      [class.group-nav__link--active]="selectedGroupName === group.name"
+      [routerLink]="['/product-grouping', group.routeSegment]">
+      {{ group.name }}
+      <span>{{ group.products.length }}</span>
+    </a>
+  </nav>
+
+  <section class="state-grid" *ngIf="isLoading">
+    <div class="state-card state-card--skeleton" *ngFor="let item of [1, 2, 3, 4, 5, 6]"></div>
+  </section>
+
+  <section class="state-card state-card--error" *ngIf="!isLoading && errorMessage">
+    <h2>Unable to load product groups</h2>
+    <p>{{ errorMessage }}</p>
+  </section>
+
+  <section class="state-card" *ngIf="!isLoading && !errorMessage && noGroupMatch">
+    <h2>Group not found</h2>
+    <p>No grouped products matched <code>{{ requestedGroup }}</code>.</p>
+  </section>
+
+  <ng-container *ngIf="!isLoading && !errorMessage && !noGroupMatch">
+    <section
+      class="group-section"
+      *ngFor="let group of visibleGroups; trackBy: trackByGroupName">
+      <header class="group-section__header">
+        <div>
+          <p class="group-section__eyebrow">Group</p>
+          <h2>{{ group.name }}</h2>
+        </div>
+        <span class="group-section__count">{{ group.products.length }} products</span>
+      </header>
+
+      <div class="product-grid">
+        <article
+          class="product-card"
+          *ngFor="let product of group.products; trackBy: trackByProductId"
+          [class.product-card--disabled]="!product.canOpen">
+          <div class="product-card__meta">
+            <span class="product-card__pill">Product ID {{ product.id }}</span>
+            <span class="product-card__pill product-card__pill--soft">{{ product.categoryLabel }}</span>
+          </div>
+
+          <h3>{{ product.productName }}</h3>
+          <p>
+            Grouped route product id:
+            <strong>{{ product.id }}</strong>
+          </p>
+
+          <a
+            *ngIf="product.canOpen; else disabledCta"
+            class="product-card__cta"
+            [routerLink]="product.routeCommands">
+            Open product listing
+          </a>
+          <ng-template #disabledCta>
+            <span class="product-card__cta product-card__cta--muted">Product route unavailable</span>
+          </ng-template>
+        </article>
+      </div>
+    </section>
+  </ng-container>
+</div>
