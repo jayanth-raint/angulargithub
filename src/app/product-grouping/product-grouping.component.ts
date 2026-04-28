@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
-import { Subject, Subscription } from 'rxjs';
-import { finalize, takeUntil } from 'rxjs/operators';
+import { forkJoin, of, Subject, Subscription } from 'rxjs';
+import { catchError, finalize, takeUntil } from 'rxjs/operators';
 import { MatIconModule } from '@angular/material/icon';
 import { MatCardModule } from '@angular/material/card';
 import { MatButtonModule } from '@angular/material/button';
@@ -17,7 +17,14 @@ type SortKey = 'defaultsorting' | 'bestselling' | 'priceasc' | 'pricedesc';
 interface GroupedProduct {
   matmapid?: any;
   mapid?: any;
+  productid?: any;
+  product_id?: any;
+  pei_productid?: any;
   productname?: string;
+  ecomdescription?: string;
+  frame_url?: string;
+  pi_frameimage?: any;
+  frameimage?: any;
   colorname?: string;
   color_name?: string;
   colorimage?: string;
@@ -36,6 +43,16 @@ interface GroupedProduct {
   [key: string]: any;
 }
 
+interface TransparentHoleRegion {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+  width: number;
+  height: number;
+  found: boolean;
+}
+
 interface GroupFilter {
   name: string;
   key: string;
@@ -46,6 +63,12 @@ interface ProductGroupSection {
   name: string;
   routeSegment: string;
   productIds: number[];
+}
+
+interface GroupProductMeta {
+  id: number;
+  name: string;
+  frameImageUrl: string;
 }
 
 @Component({
@@ -66,7 +89,10 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     api_name: environment.apiName
   };
   private listRequestSub: Subscription | null = null;
+  private metaRequestSub: Subscription | null = null;
   private listRequestVersion = 0;
+  private productNameToId = new Map<string, number>();
+  private productMetaById = new Map<number, GroupProductMeta>();
 
   isLoading = false;
   errorMessage: string | null = null;
@@ -96,9 +122,26 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   isWishlistPopupOpen = false;
 
   currencySymbol = '£';
+  readonly homeUrl = environment.site || '/';
 
   readonly imgpath = `${environment.apiUrl}/api/public/storage/attachments/${environment.apiName}/material/colour/`;
   readonly skeletonCards = Array.from({ length: 6 });
+  private readonly composedImageCacheLimit = 160;
+  private readonly imageLoadPromiseCacheLimit = 300;
+  private readonly frameTransparentRegionCacheLimit = 200;
+  private readonly cardImageStateCacheLimit = 500;
+  private readonly frameAlphaThreshold = 40;
+  private readonly maxParallelImageCompositions = 4;
+  private composedImageMap = new Map<string, string>();
+  private composingImageKeys = new Set<string>();
+  private failedImageKeys = new Set<string>();
+  private imageLoadPromiseCache = new Map<string, Promise<HTMLImageElement>>();
+  private frameTransparentRegionCache = new Map<string, TransparentHoleRegion>();
+  private cardImageSrcBySlot = new Map<string, string>();
+  private cardImageLoadedBySlot = new Map<string, boolean>();
+  private hoveredSwatchSlots = new Set<string>();
+  private imageCompositionQueue: Array<{ key: string; frameUrl: string; colorUrl: string }> = [];
+  private activeImageCompositions = 0;
 
   readonly sortOptions: Array<{ value: SortKey; label: string }> = [
     { value: 'defaultsorting', label: 'Featured' },
@@ -131,6 +174,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.listRequestSub?.unsubscribe();
+    this.metaRequestSub?.unsubscribe();
     this.destroy$.next();
     this.destroy$.complete();
   }
@@ -283,17 +327,68 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   getProductImage(product: GroupedProduct): string {
     const colorImage = String(product?.colorimage || product?.color_image || '').trim();
     if (!colorImage) { return 'assets/no-image.jpg'; }
-    if (colorImage.startsWith('http') || colorImage.startsWith('//')) { return colorImage; }
+    if (this.isAbsoluteUrl(colorImage) || colorImage.startsWith('//')) { return colorImage; }
     if (colorImage.includes('/')) {
-      return `${this.apiContext.api_url}/api/public/storage/attachments/${this.apiContext.api_name}/${colorImage}`;
+      return this.resolveStorageImageUrl(colorImage) || 'assets/no-image.jpg';
     }
     return `${this.imgpath}${encodeURIComponent(colorImage)}`;
+  }
+
+  getProductCardImageForSlot(slotKey: string, product: GroupedProduct): string {
+    if (this.hoveredSwatchSlots.has(String(slotKey || '').trim())) {
+      return this.getCardImageForSlotSource(slotKey, this.getProductImage(product));
+    }
+    return this.getCardImageForSlot(slotKey, product);
+  }
+
+  getCardImageSlotKey(product: GroupedProduct, index: number): string {
+    return `grouping::${product.matmapid ?? index}`;
+  }
+
+  getProductSwatchName(product: GroupedProduct): string {
+    return this.getProductDisplayName(product) || 'Swatch';
+  }
+
+getProductDescription(product: GroupedProduct): string {
+    const description = String(product?.ecomdescription || '').trim();
+    if (!description) { return 'Stylish and versatile design for any space.'; }
+    return description.length > 95 ? `${description.slice(0, 95)}...` : description;
+  }
+
+  onProductSwatchHover(slotKey: string, isHovered: boolean): void {
+    const normalizedSlotKey = String(slotKey || '').trim();
+    if (!normalizedSlotKey) { return; }
+
+    if (isHovered) {
+      this.hoveredSwatchSlots.add(normalizedSlotKey);
+      this.cardImageLoadedBySlot.set(normalizedSlotKey, true);
+    } else {
+      this.hoveredSwatchSlots.delete(normalizedSlotKey);
+      this.cardImageLoadedBySlot.set(normalizedSlotKey, true);
+    }
+
+    this.trimMapToSize(this.cardImageLoadedBySlot, this.cardImageStateCacheLimit);
+    this.cd.markForCheck();
+  }
+
+  isCardImageLoading(slotKey: string): boolean {
+    const normalizedSlotKey = String(slotKey || '').trim();
+    if (!normalizedSlotKey) { return false; }
+    return this.cardImageLoadedBySlot.get(normalizedSlotKey) !== true;
+  }
+
+  onCardImageLoad(slotKey: string): void {
+    const normalizedSlotKey = String(slotKey || '').trim();
+    if (!normalizedSlotKey) { return; }
+    this.cardImageLoadedBySlot.set(normalizedSlotKey, true);
+    this.trimMapToSize(this.cardImageLoadedBySlot, this.cardImageStateCacheLimit);
   }
 
   getProductDisplayName(product: GroupedProduct): string {
     const color = String(product?.colorname || product?.color_name || '').trim();
     const fabric = String(product?.fabricname || product?.fabric_name || '').trim();
-    return color || fabric || String(product?.productname || '').trim() || 'Product';
+    if (fabric && color) { return `${fabric} ${color}`; }
+    return fabric || color || String(product?.productname || '').trim() || 'Product';
   }
 
   getProductTitle(product: GroupedProduct): string {
@@ -311,7 +406,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   }
 
   openCustomize(product: GroupedProduct): void {
-    const productId = this.toNumber(product.mapid);
+    const productId = this.getRootProductId(product);
     if (!productId) { return; }
     const productSlug = this.slugify(this.getProductTitle(product)) || 'product';
     const selectionSlug = this.slugify(this.getProductDisplayName(product)) || 'single-view';
@@ -325,7 +420,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   }
 
   openListing(product: GroupedProduct): void {
-    const productId = this.toNumber(product.mapid);
+    const productId = this.getRootProductId(product);
     if (!productId) { return; }
     this.router.navigate(['/product-listing', productId, this.slugify(this.getProductTitle(product)) || 'product']);
   }
@@ -405,6 +500,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
       })
     ).subscribe({
       next: (response: any) => {
+        this.productNameToId.clear();
         this.allGroups = this.mapGroupSections(response?.result);
         this.applyGroupSelection();
         this.cd.markForCheck();
@@ -421,12 +517,21 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     if (!result || typeof result !== 'object') { return []; }
     return Object.entries(result)
       .map(([groupName, products]) => {
+        const rawGroupName = this.cleanText(groupName);
+        const displayGroupName = rawGroupName.replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
         const ids = this.toArray(products)
-          .map(p => this.toNumber(p?.id))
+          .map(p => {
+            const id = this.toNumber(p?.id);
+            const name = this.cleanText(p?.product_name || p?.productname || p?.label);
+            if (id > 0 && name) {
+              this.productNameToId.set(this.normalizeForMatch(name), id);
+            }
+            return id;
+          })
           .filter(id => id > 0);
         return {
-          name: this.cleanText(groupName),
-          routeSegment: this.cleanText(groupName),
+          name: displayGroupName || rawGroupName,
+          routeSegment: rawGroupName,
           productIds: [...new Set(ids)]
         };
       })
@@ -479,8 +584,46 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     this.selectedFilters = {};
     this.sortBy = 'defaultsorting';
     this.filterCategories = [];
+    this.resetCardImageCompositionCaches();
+    this.loadGroupProductMeta(productIds);
 
     this.loadGroupProducts(true);
+  }
+
+  private loadGroupProductMeta(productIds: number[]): void {
+    const missingIds = [...new Set(productIds)]
+      .map(id => this.toNumber(id))
+      .filter(id => id > 0 && !this.productMetaById.has(id));
+
+    if (!missingIds.length) {
+      this.prepareCardImageCompositions();
+      return;
+    }
+
+    this.metaRequestSub?.unsubscribe();
+    const requests = missingIds.map(productId =>
+      this.apiService.getProductData({ ...this.apiContext, product_id: productId }).pipe(
+        catchError(() => of(null))
+      )
+    );
+
+    this.metaRequestSub = forkJoin(requests).pipe(takeUntil(this.destroy$)).subscribe((responses) => {
+      responses.forEach((response: any, index) => {
+        const productId = missingIds[index];
+        const product = this.extractProductDetail(response);
+        if (!product) { return; }
+
+        const name = this.cleanText(product?.pei_ecomProductName || product?.label || product?.pi_productname);
+        const frameImageUrl = this.resolveFrameImageFromProductDetail(product);
+        this.productMetaById.set(productId, { id: productId, name, frameImageUrl });
+        if (name) {
+          this.productNameToId.set(this.normalizeForMatch(name), productId);
+        }
+      });
+
+      this.prepareCardImageCompositions();
+      this.cd.markForCheck();
+    });
   }
 
   private loadGroupProducts(includeFilters = false): void {
@@ -517,12 +660,17 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
         if (requestVersion !== this.listRequestVersion) { return; }
         const data = Array.isArray(response?.data) ? response.data : [];
         this.groupProducts = data;
+        this.prepareCardImageCompositions();
         this.totalProducts = this.toNumber(response?.total) || data.length;
         this.totalPages = this.toNumber(response?.total_pages) ||
           (this.totalProducts > 0 ? Math.ceil(this.totalProducts / this.pageSize) : 0);
         this.currentPage = this.toNumber(response?.page) || this.currentPage;
         if (includeFilters) {
-          this.filterCategories = this.parseFilterCategories(response?.filters);
+          if (Array.isArray(response?.filters)) {
+            this.filterCategories = this.parseFilterCategories(response.filters);
+          } else {
+            this.loadFallbackFilterCategories(productIds, requestVersion);
+          }
         }
         this.cd.markForCheck();
       },
@@ -532,6 +680,17 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
         this.groupProducts = [];
         this.cd.markForCheck();
       }
+    });
+  }
+
+  private loadFallbackFilterCategories(productIds: number[], requestVersion: number): void {
+    this.apiService.getAllCategoryList(this.apiContext, productIds).pipe(
+      takeUntil(this.destroy$),
+      catchError(() => of(null))
+    ).subscribe(response => {
+      if (requestVersion !== this.listRequestVersion) { return; }
+      this.filterCategories = this.parseFilterCategories(response?.['result']);
+      this.cd.markForCheck();
     });
   }
 
@@ -560,12 +719,384 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     return result;
   }
 
+  private getCardImageForSlot(slotKey: string, product: GroupedProduct): string {
+    return this.getCardImageForSlotSource(slotKey, this.getProductCardImage(product));
+  }
+
+  private getCardImageForSlotSource(slotKey: string, nextImageSrc: string): string {
+    const normalizedSlotKey = String(slotKey || '').trim();
+    if (!normalizedSlotKey) { return nextImageSrc; }
+
+    const previousImageSrc = this.cardImageSrcBySlot.get(normalizedSlotKey) || '';
+    if (previousImageSrc !== nextImageSrc) {
+      this.cardImageSrcBySlot.set(normalizedSlotKey, nextImageSrc);
+      this.cardImageLoadedBySlot.set(normalizedSlotKey, false);
+      this.trimMapToSize(this.cardImageSrcBySlot, this.cardImageStateCacheLimit);
+      this.trimMapToSize(this.cardImageLoadedBySlot, this.cardImageStateCacheLimit);
+    } else if (!this.cardImageLoadedBySlot.has(normalizedSlotKey)) {
+      this.cardImageLoadedBySlot.set(normalizedSlotKey, false);
+      this.trimMapToSize(this.cardImageLoadedBySlot, this.cardImageStateCacheLimit);
+    }
+
+    return nextImageSrc;
+  }
+
+  private getProductCardImage(product: GroupedProduct): string {
+    const colorUrl = this.getProductImage(product);
+    const frameUrl = this.resolveProductFrameImage(product);
+    if (!frameUrl || colorUrl === 'assets/no-image.jpg') {
+      return colorUrl;
+    }
+
+    const key = this.composeImageKey(frameUrl, colorUrl);
+    const composedImage = this.composedImageMap.get(key);
+    if (composedImage) {
+      return composedImage;
+    }
+
+    if (!this.failedImageKeys.has(key)) {
+      this.queueImageComposition(frameUrl, colorUrl);
+    }
+
+    return colorUrl;
+  }
+
+  private prepareCardImageCompositions(): void {
+    this.groupProducts.forEach((product) => this.prepareCardImageCompositionForProduct(product));
+  }
+
+  private prepareCardImageCompositionForProduct(product: GroupedProduct | null | undefined): void {
+    if (!product) { return; }
+    const frameUrl = this.resolveProductFrameImage(product);
+    const colorUrl = this.getProductImage(product);
+    if (!frameUrl || !colorUrl || colorUrl === 'assets/no-image.jpg') { return; }
+    this.queueImageComposition(frameUrl, colorUrl);
+  }
+
+  private queueImageComposition(frameUrl: string, colorUrl: string): void {
+    if (!frameUrl || !colorUrl) { return; }
+
+    const key = this.composeImageKey(frameUrl, colorUrl);
+    if (
+      this.composedImageMap.has(key) ||
+      this.composingImageKeys.has(key) ||
+      this.failedImageKeys.has(key)
+    ) {
+      return;
+    }
+
+    this.composingImageKeys.add(key);
+    this.imageCompositionQueue.push({ key, frameUrl, colorUrl });
+    this.drainImageCompositionQueue();
+  }
+
+  private drainImageCompositionQueue(): void {
+    if (!this.imageCompositionQueue.length) { return; }
+
+    while (
+      this.activeImageCompositions < this.maxParallelImageCompositions &&
+      this.imageCompositionQueue.length
+    ) {
+      const next = this.imageCompositionQueue.shift();
+      if (!next) { return; }
+
+      this.activeImageCompositions += 1;
+      this.composeFrameAndColor(next.frameUrl, next.colorUrl)
+        .then((composedUrl) => {
+          if (composedUrl) {
+            this.setComposedImage(next.key, composedUrl);
+          } else {
+            this.failedImageKeys.add(next.key);
+          }
+        })
+        .catch(() => {
+          this.failedImageKeys.add(next.key);
+        })
+        .finally(() => {
+          this.activeImageCompositions = Math.max(this.activeImageCompositions - 1, 0);
+          this.composingImageKeys.delete(next.key);
+          this.drainImageCompositionQueue();
+          this.cd.markForCheck();
+        });
+    }
+  }
+
+  private async composeFrameAndColor(frameUrl: string, colorUrl: string): Promise<string | null> {
+    try {
+      const [frameImage, colorImage] = await Promise.all([
+        this.loadImageForComposition(frameUrl),
+        this.loadImageForComposition(colorUrl)
+      ]);
+
+      const holeRegion = this.getFrameTransparentRegion(frameUrl, frameImage);
+      if (!holeRegion.found) { return null; }
+
+      const frameWidth = frameImage.naturalWidth || frameImage.width;
+      const frameHeight = frameImage.naturalHeight || frameImage.height;
+      const colorWidth = colorImage.naturalWidth || colorImage.width;
+      const colorHeight = colorImage.naturalHeight || colorImage.height;
+      if (!frameWidth || !frameHeight || !colorWidth || !colorHeight) { return null; }
+
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      if (!ctx) { return null; }
+
+      canvas.width = frameWidth;
+      canvas.height = frameHeight;
+
+      const holeWidth = Math.max(holeRegion.maxX - holeRegion.minX, 1);
+      const holeHeight = Math.max(holeRegion.maxY - holeRegion.minY, 1);
+      const scale = Math.max(holeWidth / colorWidth, holeHeight / colorHeight);
+      const drawWidth = colorWidth * scale;
+      const drawHeight = colorHeight * scale;
+      const dx = holeRegion.minX + (holeWidth - drawWidth) / 2;
+      const dy = holeRegion.minY + (holeHeight - drawHeight) / 2;
+
+      ctx.drawImage(colorImage, 0, 0, colorWidth, colorHeight, dx, dy, drawWidth, drawHeight);
+      ctx.drawImage(frameImage, 0, 0, frameWidth, frameHeight);
+
+      return canvas.toDataURL('image/png');
+    } catch {
+      return null;
+    }
+  }
+
+  private getFrameTransparentRegion(frameUrl: string, frameImage: HTMLImageElement): TransparentHoleRegion {
+    const cachedRegion = this.frameTransparentRegionCache.get(frameUrl);
+    if (cachedRegion) { return cachedRegion; }
+
+    const detectedRegion = this.detectTransparentHoleRegion(frameImage, this.frameAlphaThreshold);
+    this.frameTransparentRegionCache.set(frameUrl, detectedRegion);
+    this.trimMapToSize(this.frameTransparentRegionCache, this.frameTransparentRegionCacheLimit);
+    return detectedRegion;
+  }
+
+  private detectTransparentHoleRegion(image: HTMLImageElement, alphaThreshold = 10): TransparentHoleRegion {
+    const width = image.naturalWidth || image.width;
+    const height = image.naturalHeight || image.height;
+    if (!width || !height) {
+      return { minX: 0, minY: 0, maxX: 0, maxY: 0, width: 0, height: 0, found: false };
+    }
+
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      return { minX: 0, minY: 0, maxX: width, maxY: height, width, height, found: false };
+    }
+
+    canvas.width = width;
+    canvas.height = height;
+    ctx.drawImage(image, 0, 0, width, height);
+
+    let pixelData: Uint8ClampedArray;
+    try {
+      pixelData = ctx.getImageData(0, 0, width, height).data;
+    } catch {
+      return { minX: 0, minY: 0, maxX: width, maxY: height, width, height, found: false };
+    }
+
+    let minX = width;
+    let minY = height;
+    let maxX = 0;
+    let maxY = 0;
+    let found = false;
+
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const alpha = pixelData[(y * width + x) * 4 + 3];
+        if (alpha < alphaThreshold) {
+          found = true;
+          if (x < minX) { minX = x; }
+          if (y < minY) { minY = y; }
+          if (x > maxX) { maxX = x; }
+          if (y > maxY) { maxY = y; }
+        }
+      }
+    }
+
+    if (!found) {
+      return { minX: 0, minY: 0, maxX: width, maxY: height, width, height, found: false };
+    }
+
+    return { minX, minY, maxX, maxY, width, height, found: true };
+  }
+
+  private loadImageForComposition(url: string): Promise<HTMLImageElement> {
+    const existingPromise = this.imageLoadPromiseCache.get(url);
+    if (existingPromise) { return existingPromise; }
+
+    const promise = new Promise<HTMLImageElement>((resolve, reject) => {
+      const image = new Image();
+      image.crossOrigin = 'anonymous';
+      image.decoding = 'async';
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error(`Failed to load image: ${url}`));
+      image.src = url;
+    }).catch((error) => {
+      this.imageLoadPromiseCache.delete(url);
+      throw error;
+    });
+
+    this.imageLoadPromiseCache.set(url, promise);
+    this.trimMapToSize(this.imageLoadPromiseCache, this.imageLoadPromiseCacheLimit);
+    return promise;
+  }
+
+  private resolveProductFrameImage(product: GroupedProduct): string {
+    const direct = this.resolveStorageImageUrl(String(product?.frame_url || '').trim());
+    if (direct) { return direct; }
+
+    const parsedFrame = this.extractFirstImage(product?.pi_frameimage || product?.frameimage);
+    if (parsedFrame) {
+      return this.resolveStorageImageUrl(parsedFrame);
+    }
+
+    const productId = this.getRootProductId(product);
+    if (productId > 0) {
+      return this.productMetaById.get(productId)?.frameImageUrl || '';
+    }
+
+    return '';
+  }
+
+  private resolveFrameImageFromProductDetail(product: any): string {
+    const direct = this.resolveStorageImageUrl(String(product?.frame_url || '').trim());
+    if (direct) { return direct; }
+
+    const parsedFrame = this.extractFirstImage(product?.pi_frameimage || product?.frameimage);
+    return parsedFrame ? this.resolveStorageImageUrl(parsedFrame) : '';
+  }
+
+  private extractProductDetail(response: any): any {
+    const result = response?.result || response;
+    if (Array.isArray(result?.EcomProductlist) && result.EcomProductlist.length) {
+      return result.EcomProductlist[0];
+    }
+    if (Array.isArray(result) && result.length) {
+      return result[0];
+    }
+    return null;
+  }
+
+  private extractFirstImage(raw: any): string {
+    if (!raw) { return ''; }
+    if (Array.isArray(raw) && raw.length) { return String(raw[0] || ''); }
+
+    if (typeof raw === 'string') {
+      const trimmed = raw.trim();
+      if (!trimmed) { return ''; }
+
+      try {
+        const parsed = JSON.parse(trimmed);
+        return this.extractFirstImage(parsed);
+      } catch {
+        return trimmed;
+      }
+    }
+
+    if (typeof raw === 'object') {
+      const values = Object.values(raw);
+      return values.length ? String(values[0] || '') : '';
+    }
+
+    return '';
+  }
+
+  private resolveStorageImageUrl(path: string): string {
+    if (!path) { return ''; }
+
+    const cleaned = String(path).trim().replace(/\\/g, '/');
+    if (!cleaned) { return ''; }
+    if (this.isAbsoluteUrl(cleaned)) { return cleaned; }
+
+    if (cleaned.startsWith('/api/public')) {
+      return `${environment.apiUrl}${this.encodePathSegments(cleaned)}`;
+    }
+
+    if (cleaned.startsWith('api/public')) {
+      return `${environment.apiUrl}/${this.encodePathSegments(cleaned)}`;
+    }
+
+    if (cleaned.startsWith('/storage/')) {
+      return `${environment.apiUrl}/api/public${this.encodePathSegments(cleaned)}`;
+    }
+
+    if (cleaned.startsWith('storage/')) {
+      return `${environment.apiUrl}/api/public/${this.encodePathSegments(cleaned)}`;
+    }
+
+    if (cleaned.includes('/attachments/')) {
+      return `${environment.apiUrl}/api/public/storage/${this.encodePathSegments(cleaned.replace(/^\/+/, ''))}`;
+    }
+
+    return `${environment.apiUrl}/api/public/${this.encodePathSegments(cleaned.replace(/^\/+/, ''))}`;
+  }
+
+  private encodePathSegments(path: string): string {
+    return String(path || '')
+      .split('/')
+      .map((segment) => {
+        if (!segment) { return segment; }
+        try {
+          return encodeURIComponent(decodeURIComponent(segment));
+        } catch {
+          return encodeURIComponent(segment);
+        }
+      })
+      .join('/');
+  }
+
+  private isAbsoluteUrl(value: string): boolean {
+    return /^https?:\/\//i.test(value);
+  }
+
+  private composeImageKey(frameUrl: string, colorUrl: string): string {
+    return `${frameUrl}::${colorUrl}`;
+  }
+
+  private setComposedImage(key: string, dataUrl: string): void {
+    if (this.composedImageMap.has(key)) {
+      this.composedImageMap.delete(key);
+    }
+    this.composedImageMap.set(key, dataUrl);
+    this.trimMapToSize(this.composedImageMap, this.composedImageCacheLimit);
+  }
+
+  private trimMapToSize<K, V>(map: Map<K, V>, limit: number): void {
+    while (map.size > limit) {
+      const oldestKey = map.keys().next().value as K | undefined;
+      if (oldestKey === undefined) { break; }
+      map.delete(oldestKey);
+    }
+  }
+
+  private resetCardImageCompositionCaches(): void {
+    this.composedImageMap.clear();
+    this.composingImageKeys.clear();
+    this.failedImageKeys.clear();
+    this.imageLoadPromiseCache.clear();
+    this.frameTransparentRegionCache.clear();
+    this.cardImageSrcBySlot.clear();
+    this.cardImageLoadedBySlot.clear();
+    this.hoveredSwatchSlots.clear();
+    this.imageCompositionQueue = [];
+    this.activeImageCompositions = 0;
+  }
+
   private getWishlistKey(product: GroupedProduct): string {
     return `${this.toNumber(product.mapid)}_${this.toNumber(product.matmapid)}`;
   }
 
+  private getRootProductId(product: GroupedProduct): number {
+    const directId = this.toNumber(product?.productid || product?.pei_productid || product?.product_id);
+    if (directId > 0) { return directId; }
+
+    const productName = this.cleanText(product?.productname);
+    return productName ? (this.productNameToId.get(this.normalizeForMatch(productName)) || 0) : 0;
+  }
+
   private buildWishlistItem(product: GroupedProduct): WishlistItem {
-    const productId = this.toNumber(product.mapid);
+    const productId = this.getRootProductId(product);
     const productName = this.getProductTitle(product);
     const displayName = this.getProductDisplayName(product);
     return {

@@ -1,39 +1,5 @@
 <div class="grouping-page">
 
-  <!-- Hero -->
-  <section class="hero">
-    <p class="hero__eyebrow">Product Grouping</p>
-    <h1>{{ selectedGroupName || 'Browse Products' }}</h1>
-    <div class="hero__stats">
-      <div class="hero__stat">
-        <span class="hero__stat-value">{{ allGroups.length }}</span>
-        <span class="hero__stat-label">Groups</span>
-      </div>
-      <div class="hero__stat">
-        <span class="hero__stat-value">{{ totalProducts }}</span>
-        <span class="hero__stat-label">Products</span>
-      </div>
-    </div>
-  </section>
-
-  <!-- Group navigation -->
-  <nav class="group-nav" *ngIf="allGroups.length" aria-label="Product group navigation">
-    <a
-      class="group-nav__link"
-      [class.group-nav__link--active]="!selectedGroupName"
-      [routerLink]="['/product-grouping']">
-      All groups
-    </a>
-    <a
-      *ngFor="let group of allGroups; trackBy: trackByGroupName"
-      class="group-nav__link"
-      [class.group-nav__link--active]="selectedGroupName === group.name"
-      [routerLink]="['/product-grouping', group.routeSegment]">
-      {{ group.name }}
-      <span>{{ group.productIds.length }}</span>
-    </a>
-  </nav>
-
   <!-- Groups loading skeleton -->
   <ng-container *ngIf="isLoading">
     <div class="listing-main">
@@ -78,7 +44,12 @@
       <!-- Listing header -->
       <section class="listing-header">
         <div class="header-copy">
-          <h2>{{ selectedGroupName || 'All Products' }}</h2>
+          <h1>{{ selectedGroupName || 'All Products' }}</h1>
+          <div class="header-breadcrumb">
+            <a [href]="homeUrl">Home</a>
+            <span>/</span>
+            <span>{{ selectedGroupName || 'All Products' }}</span>
+          </div>
           <p *ngIf="!isListLoading; else loadingCount">
             Showing {{ groupProducts.length }} of {{ totalProducts }} products
           </p>
@@ -108,8 +79,7 @@
               [attr.aria-expanded]="isSortMenuOpen"
               aria-label="Sort listing"
               (click)="toggleSortMenu($event)">
-              <span>{{ getSortLabel(sortBy) }}</span>
-              <mat-icon>expand_more</mat-icon>
+              <span class="sort-toggle-label">{{ getSortLabel(sortBy) }}</span>
             </button>
             <div class="sort-menu" role="listbox" aria-label="Sort options" *ngIf="isSortMenuOpen">
               <button
@@ -126,6 +96,24 @@
           </div>
         </div>
       </section>
+
+      <!-- Group navigation -->
+      <nav class="group-nav" *ngIf="allGroups.length" aria-label="Product group navigation">
+        <a
+          class="group-nav__link"
+          [class.group-nav__link--active]="!selectedGroupName"
+          [routerLink]="['/product-grouping']">
+          All groups
+        </a>
+        <a
+          *ngFor="let group of allGroups; trackBy: trackByGroupName"
+          class="group-nav__link"
+          [class.group-nav__link--active]="selectedGroupName === group.name"
+          [routerLink]="['/product-grouping', group.routeSegment]">
+          {{ group.name }}
+          <span>{{ group.productIds.length }}</span>
+        </a>
+      </nav>
 
       <!-- Active filters bar -->
       <section class="active-filters-bar" *ngIf="activeFilterCount > 0">
@@ -204,7 +192,7 @@
             *ngIf="!isListLoading && groupProducts.length > 0">
             <article
               class="product-card-wrap"
-              *ngFor="let product of groupProducts; trackBy: trackByProductId">
+              *ngFor="let product of groupProducts; let cardIndex = index; trackBy: trackByProductId">
 
               <div class="card-image">
                 <button
@@ -213,8 +201,12 @@
                   [attr.aria-label]="'Open ' + getProductDisplayName(product)"
                   (click)="openCustomize(product)">
                   <img
-                    [src]="getProductImage(product)"
+                    class="product-frame"
+                    [src]="getProductCardImageForSlot(getCardImageSlotKey(product, cardIndex), product)"
+                    [class.frame-loading]="isCardImageLoading(getCardImageSlotKey(product, cardIndex))"
                     [alt]="getProductDisplayName(product)"
+                    (load)="onCardImageLoad(getCardImageSlotKey(product, cardIndex))"
+                    (error)="onCardImageLoad(getCardImageSlotKey(product, cardIndex))"
                     loading="lazy">
                 </button>
 
@@ -230,8 +222,36 @@
               </div>
 
               <div class="card-content">
-                <div class="product-type">{{ getProductTitle(product) }}</div>
-                <h3>{{ getProductDisplayName(product) }}</h3>
+                <div class="card-info-row">
+                  <div class="card-copy">
+                    <div class="product-type">{{ getProductTitle(product) }}</div>
+                    <h3>
+                      <button
+                        type="button"
+                        class="card-title-btn"
+                        [attr.aria-label]="'Open ' + getProductDisplayName(product)"
+                        (click)="openCustomize(product)">
+                        {{ getProductDisplayName(product) }}
+                      </button>
+                    </h3>
+<p class="product-desc">{{ getProductDescription(product) }}</p>
+                  </div>
+
+                  <div class="swatch-wrap" *ngIf="getProductSwatchName(product) as swatchName">
+                    <div class="swatch-tile">
+                      <img
+                        class="swatch-img"
+                        [src]="getProductImage(product)"
+                        [alt]="swatchName"
+                        (mouseenter)="onProductSwatchHover(getCardImageSlotKey(product, cardIndex), true)"
+                        (mouseleave)="onProductSwatchHover(getCardImageSlotKey(product, cardIndex), false)"
+                        (focus)="onProductSwatchHover(getCardImageSlotKey(product, cardIndex), true)"
+                        (blur)="onProductSwatchHover(getCardImageSlotKey(product, cardIndex), false)">
+                      <span class="swatch-eyelet" aria-hidden="true"></span>
+                      <span class="swatch-hole" aria-hidden="true"></span>
+                    </div>
+                  </div>
+                </div>
 
                 <div class="price-block" *ngIf="getPrice(product) > 0">
                   <div class="price-label">Starting from</div>
