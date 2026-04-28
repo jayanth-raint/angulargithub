@@ -588,4 +588,29 @@ export class ApiService {
     const passData = `products/search/${safeQuery}`;
     return this.callApi('GET', passData, null, true, false, api_url, api_key, api_name);
   }
+
+  getAllCategoryList(params: ApiCommonParams, productIds: number[]): Observable<ApiResponse> {
+    const { api_url, api_key, api_name } = params;
+    return this.callApi('POST', 'allgetCategoryList', { productIds }, false, false, api_url, api_key, api_name);
+  }
+
+  getProductFabricMaterialGrid(
+    params: ApiCommonParams,
+    productIds: number[],
+    filterData: Record<string, string[]> = {},
+    sort: string = '',
+    page: number = 1,
+    perpage: number = 24,
+    includeFilters: boolean = false
+  ): Observable<ApiResponse> {
+    const { api_url, api_key, api_name } = params;
+    return this.callApi('POST', 'productbasedfabricviewmaterialgrid', {
+      productIds,
+      filter_data: filterData,
+      sort,
+      page,
+      perpage,
+      include_filters: includeFilters
+    }, false, false, api_url, api_key, api_name);
+  }
 }

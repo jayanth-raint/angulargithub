@@ -1,30 +1,22 @@
 <div class="grouping-page">
+
+  <!-- Hero -->
   <section class="hero">
     <p class="hero__eyebrow">Product Grouping</p>
-    <h1>{{ selectedGroupName || 'Browse Product Groups' }}</h1>
-    <p class="hero__copy" *ngIf="selectedGroupName; else allGroupsCopy">
-      Showing grouped products for <strong>{{ selectedGroupName }}</strong>. Each card exposes the grouped
-      product id returned by <code>getproductgroup</code> and links into the existing product listing flow.
-    </p>
-    <ng-template #allGroupsCopy>
-      <p class="hero__copy">
-        Browse every grouped product returned by <code>getproductgroup</code>. Open a specific group from the
-        URL like <code>/product-grouping/Blinds-With-Fabrics</code> or jump into an individual product listing.
-      </p>
-    </ng-template>
-
+    <h1>{{ selectedGroupName || 'Browse Products' }}</h1>
     <div class="hero__stats">
       <div class="hero__stat">
         <span class="hero__stat-value">{{ allGroups.length }}</span>
         <span class="hero__stat-label">Groups</span>
       </div>
       <div class="hero__stat">
-        <span class="hero__stat-value">{{ totalProductCount }}</span>
+        <span class="hero__stat-value">{{ totalProducts }}</span>
         <span class="hero__stat-label">Products</span>
       </div>
     </div>
   </section>
 
+  <!-- Group navigation -->
   <nav class="group-nav" *ngIf="allGroups.length" aria-label="Product group navigation">
     <a
       class="group-nav__link"
@@ -38,63 +30,367 @@
       [class.group-nav__link--active]="selectedGroupName === group.name"
       [routerLink]="['/product-grouping', group.routeSegment]">
       {{ group.name }}
-      <span>{{ group.products.length }}</span>
+      <span>{{ group.productIds.length }}</span>
     </a>
   </nav>
 
-  <section class="state-grid" *ngIf="isLoading">
-    <div class="state-card state-card--skeleton" *ngFor="let item of [1, 2, 3, 4, 5, 6]"></div>
-  </section>
+  <!-- Groups loading skeleton -->
+  <ng-container *ngIf="isLoading">
+    <div class="listing-main">
+      <div class="listing-skeleton-header">
+        <div class="skeleton skeleton-title"></div>
+        <div class="skeleton-tools">
+          <div class="skeleton skeleton-top-action"></div>
+          <div class="skeleton skeleton-sort"></div>
+        </div>
+      </div>
+      <div class="listing-content no-sidebar">
+        <div class="products-grid cols-3">
+          <div class="product-card-wrap skeleton-card" *ngFor="let _ of skeletonCards">
+            <div class="skeleton skeleton-card-image"></div>
+            <div class="skeleton-card-body">
+              <div class="skeleton skeleton-card-title"></div>
+              <div class="skeleton skeleton-card-line"></div>
+              <div class="skeleton skeleton-card-btn"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </ng-container>
 
-  <section class="state-card state-card--error" *ngIf="!isLoading && errorMessage">
+  <!-- Error loading groups -->
+  <div class="state-card state-card--error" *ngIf="!isLoading && errorMessage">
     <h2>Unable to load product groups</h2>
     <p>{{ errorMessage }}</p>
-  </section>
+  </div>
 
-  <section class="state-card" *ngIf="!isLoading && !errorMessage && noGroupMatch">
+  <!-- No group match -->
+  <div class="state-card" *ngIf="!isLoading && noGroupMatch">
     <h2>Group not found</h2>
-    <p>No grouped products matched <code>{{ requestedGroup }}</code>.</p>
-  </section>
+    <p>No products matched <code>{{ requestedGroup }}</code>.</p>
+  </div>
 
+  <!-- Product listing area -->
   <ng-container *ngIf="!isLoading && !errorMessage && !noGroupMatch">
-    <section
-      class="group-section"
-      *ngFor="let group of visibleGroups; trackBy: trackByGroupName">
-      <header class="group-section__header">
-        <div>
-          <p class="group-section__eyebrow">Group</p>
-          <h2>{{ group.name }}</h2>
-        </div>
-        <span class="group-section__count">{{ group.products.length }} products</span>
-      </header>
+    <div class="listing-main">
 
-      <div class="product-grid">
-        <article
-          class="product-card"
-          *ngFor="let product of group.products; trackBy: trackByProductId"
-          [class.product-card--disabled]="!product.canOpen">
-          <div class="product-card__meta">
-            <span class="product-card__pill">Product ID {{ product.id }}</span>
-            <span class="product-card__pill product-card__pill--soft">{{ product.categoryLabel }}</span>
+      <!-- Listing header -->
+      <section class="listing-header">
+        <div class="header-copy">
+          <h2>{{ selectedGroupName || 'All Products' }}</h2>
+          <p *ngIf="!isListLoading; else loadingCount">
+            Showing {{ groupProducts.length }} of {{ totalProducts }} products
+          </p>
+          <ng-template #loadingCount><p>Loading products…</p></ng-template>
+        </div>
+
+        <div class="header-tools">
+          <!-- Wishlist launch button -->
+          <button
+            type="button"
+            class="wishlist-launch-btn"
+            *ngIf="enableWishlist"
+            [class.has-items]="wishlistCount > 0"
+            [attr.aria-label]="'Open wishlist with ' + wishlistCount + ' items'"
+            (click)="openWishlistPopup($event)">
+            <mat-icon>favorite_border</mat-icon>
+            <span>Wishlist</span>
+            <span class="wishlist-launch-count" *ngIf="wishlistCount > 0">{{ wishlistCount }}</span>
+          </button>
+
+          <!-- Sort dropdown -->
+          <div class="sort-field" [class.open]="isSortMenuOpen" #sortDropdownRef>
+            <button
+              type="button"
+              class="sort-toggle-btn"
+              aria-haspopup="listbox"
+              [attr.aria-expanded]="isSortMenuOpen"
+              aria-label="Sort listing"
+              (click)="toggleSortMenu($event)">
+              <span>{{ getSortLabel(sortBy) }}</span>
+              <mat-icon>expand_more</mat-icon>
+            </button>
+            <div class="sort-menu" role="listbox" aria-label="Sort options" *ngIf="isSortMenuOpen">
+              <button
+                type="button"
+                class="sort-menu-option"
+                *ngFor="let option of sortOptions"
+                [class.active]="sortBy === option.value"
+                [attr.aria-selected]="sortBy === option.value"
+                (click)="onSortOptionSelect(option.value, $event)">
+                <span>{{ option.label }}</span>
+                <mat-icon *ngIf="sortBy === option.value" aria-hidden="true">check</mat-icon>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Active filters bar -->
+      <section class="active-filters-bar" *ngIf="activeFilterCount > 0">
+        <span class="active-filters-label">Active filters</span>
+        <button type="button" class="active-filter-clear-btn" (click)="clearAllFilters()">Clear all</button>
+      </section>
+
+      <!-- Content: sidebar + grid -->
+      <section class="listing-content" [class.no-sidebar]="filterCategories.length === 0">
+
+        <!-- Filter sidebar -->
+        <aside class="sidebar" *ngIf="filterCategories.length > 0">
+          <div class="sidebar-card">
+            <div class="sidebar-head">
+              <h3>Filters</h3>
+              <button type="button" class="sidebar-clear-btn" (click)="clearAllFilters()">Clear all</button>
+            </div>
+
+            <div class="filter-section" *ngFor="let cat of filterCategories; trackBy: trackByFilterCategory">
+              <button
+                type="button"
+                class="filter-section-toggle"
+                [attr.aria-expanded]="!isFilterGroupCollapsed(cat.key)"
+                (click)="toggleFilterGroup(cat.key)">
+                <span class="filter-section-title">{{ cat.name }}</span>
+                <mat-icon class="filter-section-caret" [class.collapsed]="isFilterGroupCollapsed(cat.key)">
+                  expand_more
+                </mat-icon>
+              </button>
+
+              <div class="filter-section-body" *ngIf="!isFilterGroupCollapsed(cat.key)">
+                <div class="filter-group">
+                  <mat-checkbox
+                    class="filter-option"
+                    *ngFor="let val of cat.values"
+                    [checked]="isFilterSelected(cat.key, val)"
+                    (change)="onFilterToggle(cat.key, val, $event.checked)">
+                    {{ val }}
+                  </mat-checkbox>
+                </div>
+              </div>
+            </div>
+          </div>
+        </aside>
+
+        <!-- Products wrapper -->
+        <div class="products-wrapper">
+
+          <!-- List loading overlay -->
+          <div class="list-loading-overlay" *ngIf="isListLoading" aria-hidden="true">
+            <div class="products-grid cols-3">
+              <div class="product-card-wrap skeleton-card" *ngFor="let _ of skeletonCards">
+                <div class="skeleton skeleton-card-image"></div>
+                <div class="skeleton-card-body">
+                  <div class="skeleton skeleton-card-title"></div>
+                  <div class="skeleton skeleton-card-line"></div>
+                  <div class="skeleton skeleton-card-btn"></div>
+                </div>
+              </div>
+            </div>
           </div>
 
-          <h3>{{ product.productName }}</h3>
-          <p>
-            Grouped route product id:
-            <strong>{{ product.id }}</strong>
-          </p>
+          <!-- List error -->
+          <div class="state-card state-card--error" *ngIf="!isListLoading && listErrorMessage">
+            {{ listErrorMessage }}
+          </div>
 
-          <a
-            *ngIf="product.canOpen; else disabledCta"
-            class="product-card__cta"
-            [routerLink]="product.routeCommands">
-            Open product listing
-          </a>
-          <ng-template #disabledCta>
-            <span class="product-card__cta product-card__cta--muted">Product route unavailable</span>
-          </ng-template>
-        </article>
-      </div>
-    </section>
+          <!-- Empty state -->
+          <div class="state-card" *ngIf="!isListLoading && !listErrorMessage && groupProducts.length === 0">
+            No products found for the selected filters.
+          </div>
+
+          <!-- Product cards -->
+          <div
+            class="products-grid cols-3"
+            *ngIf="!isListLoading && groupProducts.length > 0">
+            <article
+              class="product-card-wrap"
+              *ngFor="let product of groupProducts; trackBy: trackByProductId">
+
+              <div class="card-image">
+                <button
+                  type="button"
+                  class="card-image-btn"
+                  [attr.aria-label]="'Open ' + getProductDisplayName(product)"
+                  (click)="openCustomize(product)">
+                  <img
+                    [src]="getProductImage(product)"
+                    [alt]="getProductDisplayName(product)"
+                    loading="lazy">
+                </button>
+
+                <button
+                  type="button"
+                  class="wishlist-btn"
+                  *ngIf="enableWishlist"
+                  [class.active]="isWishlisted(product)"
+                  [attr.aria-label]="getWishlistAriaLabel(product)"
+                  (click)="toggleWishlist(product, $event)">
+                  <mat-icon aria-hidden="true">{{ isWishlisted(product) ? 'favorite' : 'favorite_border' }}</mat-icon>
+                </button>
+              </div>
+
+              <div class="card-content">
+                <div class="product-type">{{ getProductTitle(product) }}</div>
+                <h3>{{ getProductDisplayName(product) }}</h3>
+
+                <div class="price-block" *ngIf="getPrice(product) > 0">
+                  <div class="price-label">Starting from</div>
+                  <span class="price">{{ currencySymbol }}{{ getPrice(product) | number:'1.2-2' }}</span>
+                </div>
+
+                <div class="card-actions">
+                  <button
+                    type="button"
+                    class="customize-btn"
+                    (click)="openCustomize(product)">
+                    Start Customizing
+                  </button>
+                </div>
+              </div>
+            </article>
+          </div>
+
+          <!-- Pagination -->
+          <nav
+            class="listing-pagination"
+            *ngIf="!isListLoading && totalPages > 1"
+            aria-label="Pagination">
+            <button
+              type="button"
+              class="page-chip"
+              *ngIf="canGoToPreviousPage"
+              aria-label="Previous page"
+              (click)="goToPreviousPage()">
+              <mat-icon>chevron_left</mat-icon>
+            </button>
+
+            <button
+              type="button"
+              class="page-chip"
+              *ngFor="let token of paginationTokens; trackBy: trackPaginationToken"
+              [class.active]="isPageActive(token)"
+              [class.ellipsis]="token === '...'"
+              [disabled]="token === '...'"
+              [attr.aria-current]="isPageActive(token) ? 'page' : null"
+              (click)="goToPage(token)">
+              {{ token }}
+            </button>
+
+            <button
+              type="button"
+              class="page-chip"
+              *ngIf="canGoToNextPage"
+              aria-label="Next page"
+              (click)="goToNextPage()">
+              <mat-icon>chevron_right</mat-icon>
+            </button>
+          </nav>
+        </div>
+      </section>
+    </div>
   </ng-container>
+
+  <!-- Wishlist popup -->
+  <div
+    class="wishlist-popup-backdrop"
+    *ngIf="enableWishlist && isWishlistPopupOpen"
+    (click)="closeWishlistPopup($event)">
+    <div
+      class="wishlist-popup-panel"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Wishlist"
+      (click)="onWishlistPopupPanelClick($event)">
+
+      <div class="wishlist-popup-head">
+        <div class="wishlist-popup-title">
+          <span class="wishlist-popup-title-icon" aria-hidden="true">
+            <mat-icon>favorite</mat-icon>
+          </span>
+          <div class="wishlist-popup-title-copy">
+            <h3>Wishlist</h3>
+            <div class="wishlist-popup-subtitle">
+              {{ wishlistCount }} saved item{{ wishlistCount === 1 ? '' : 's' }}
+            </div>
+          </div>
+        </div>
+        <div class="wishlist-popup-head-actions">
+          <button
+            type="button"
+            *ngIf="wishlistCount > 0"
+            (click)="clearWishlist($event)">
+            Clear all
+          </button>
+          <button
+            type="button"
+            class="wishlist-popup-close"
+            aria-label="Close wishlist"
+            (click)="closeWishlistPopup($event)">
+            <mat-icon>close</mat-icon>
+          </button>
+        </div>
+      </div>
+
+      <div class="wishlist-popup-empty" *ngIf="wishlistItems.length === 0">
+        <mat-icon aria-hidden="true">favorite_border</mat-icon>
+        Your wishlist is empty.
+      </div>
+
+      <div class="wishlist-popup-list-wrap" *ngIf="wishlistItems.length > 0">
+        <div class="wishlist-popup-list">
+          <article
+            class="wishlist-item-row"
+            *ngFor="let item of wishlistItems; trackBy: trackWishlistItem">
+            <button
+              type="button"
+              class="wishlist-item-image-btn"
+              [attr.aria-label]="'Open ' + (item.displayName || item.productName)"
+              (click)="openWishlistItem(item, $event)">
+              <img
+                [src]="item.imageUrl || 'assets/no-image.jpg'"
+                [alt]="item.displayName || item.productName || 'Wishlist item'">
+            </button>
+
+            <div class="wishlist-item-copy">
+              <div class="wishlist-item-product">{{ item.productName || 'Product' }}</div>
+              <h4>{{ item.displayName || 'Saved item' }}</h4>
+              <div class="wishlist-item-meta" *ngIf="getWishlistMetaParts(item).length > 0">
+                <span *ngFor="let part of getWishlistMetaParts(item)">{{ part }}</span>
+              </div>
+              <div class="wishlist-item-added">
+                Saved {{ item.addedAt | date:'d MMM y' }}
+              </div>
+            </div>
+
+            <div class="wishlist-item-price-wrap">
+              <div class="wishlist-item-price-label">Price</div>
+              <div class="wishlist-item-price" *ngIf="item.price > 0; else noPrice">
+                {{ currencySymbol }}{{ item.price | number:'1.2-2' }}
+              </div>
+              <ng-template #noPrice>
+                <div class="wishlist-item-price wishlist-item-price-muted">-</div>
+              </ng-template>
+            </div>
+
+            <div class="wishlist-item-actions">
+              <button
+                type="button"
+                class="wishlist-item-open-btn"
+                (click)="openWishlistItem(item, $event)">
+                Open
+              </button>
+              <button
+                type="button"
+                class="wishlist-item-remove-btn"
+                [attr.aria-label]="'Remove ' + (item.displayName || item.productName) + ' from wishlist'"
+                (click)="removeWishlistItem(item, $event)">
+                <mat-icon aria-hidden="true">delete_outline</mat-icon>
+              </button>
+            </div>
+          </article>
+        </div>
+      </div>
+    </div>
+  </div>
+
 </div>
