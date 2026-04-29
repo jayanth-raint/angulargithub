@@ -2131,6 +2131,38 @@ export class ProductListingComponent implements OnInit, OnDestroy {
       return;
     }
 
+    if (this.isAccessoriesListing && this.isAllAccessoriesRoute()) {
+      const targetProductId = this.toNumber(product?.pei_productid || this.productId);
+      const targetProductName = String(product?.productname || product?.['product_name'] || this.productTitle || '').trim();
+      const productSlug = this.slugify(targetProductName || this.productTitle || 'product');
+      const selectionLabel = this.buildSelectionLabel(product);
+      const selectionSlug = this.slugify(selectionLabel || this.getProductDisplayName(product) || 'single_view');
+      const fabricId = this.toNumber(product.fd_id || product.fabricid);
+      const colorId = this.toNumber(product.cd_id || product.colorid);
+      const pricingGroup = this.toNumber(product.groupid || product.pricegroupid);
+      const supplier = this.toNumber(product.supplierid || product.supplier_id);
+
+      this.saveListingScrollPosition();
+      this.router.navigate(
+        [
+          '/',
+          targetProductId,
+          productSlug,
+          selectionSlug,
+          fabricId,
+          colorId,
+          pricingGroup,
+          supplier
+        ],
+        {
+          state: {
+            listingReturnUrl: this.router.url
+          }
+        }
+      );
+      return;
+    }
+
     if (this.productDataPayload) {
       this.productPreloadService.set(this.productId, this.productDataPayload);
     }
