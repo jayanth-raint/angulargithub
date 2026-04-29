@@ -234,7 +234,7 @@
                         {{ getProductDisplayName(product) }}
                       </button>
                     </h3>
-<p class="product-desc">{{ getProductDescription(product) }}</p>
+                    <p class="product-desc">{{ getProductDescription(product) }}</p>
                   </div>
 
                   <div class="swatch-wrap" *ngIf="getProductSwatchName(product) as swatchName">
@@ -263,7 +263,7 @@
                     type="button"
                     class="customize-btn"
                     (click)="openCustomize(product)">
-                    Start Customizing
+                    <span class="btn-label">Start Customizing</span>
                   </button>
                 </div>
               </div>

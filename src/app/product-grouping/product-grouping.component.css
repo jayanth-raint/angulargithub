@@ -141,13 +141,22 @@
 }
 
 .group-nav__link--active {
-  border-color: transparent;
+  border-color: var(--primary-color);
+  background: var(--primary-color);
+  color: #f8fafb;
+  box-shadow: 0 8px 18px rgba(var(--primary-color-rgb), 0.16);
+}
+
+.group-nav__link--active:hover,
+.group-nav__link--active:focus-visible {
+  border-color: var(--primary-color);
   background: var(--primary-color);
   color: #f8fafb;
 }
 
 .group-nav__link--active span {
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.16);
+  color: #f8fafb;
 }
 
 /* ── State cards ── */
@@ -648,7 +657,7 @@
   padding: 14px;
   display: flex;
   flex-direction: column;
-  min-height: 188px;
+  min-height: 200px;
   flex: 1;
 }
 
@@ -705,11 +714,12 @@
   font-size: 14px;
   line-height: 1.4;
   color: #4f6773;
+  min-height: 40px;
 }
 
 .swatch-wrap {
-  width: 96px;
-  min-width: 96px;
+  width: 76px;
+  min-width: 76px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -718,8 +728,8 @@
 
 .swatch-tile {
   position: relative;
-  width: 86px;
-  height: 86px;
+  width: 68px;
+  height: 68px;
   border-radius: 0;
   background: #fff;
   display: flex;
@@ -755,10 +765,10 @@
 
 .swatch-eyelet {
   position: absolute;
-  top: 6px;
-  left: 6px;
-  width: 16px;
-  height: 16px;
+  top: 5px;
+  left: 5px;
+  width: 13px;
+  height: 13px;
   border-radius: 50%;
   background: radial-gradient(circle at 30% 30%, #f8fafc 0, #e2e8f0 40%, #94a3b8 65%, #64748b 100%);
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.18);
@@ -767,10 +777,10 @@
 
 .swatch-hole {
   position: absolute;
-  top: 8px;
-  left: 8px;
-  width: 12px;
-  height: 12px;
+  top: 6px;
+  left: 6px;
+  width: 10px;
+  height: 10px;
   background: #fff;
   border-radius: 50%;
   box-shadow: inset 0 0 0 2px #cbd5e1, 0 1px 2px rgba(0, 0, 0, 0.12);
@@ -801,24 +811,40 @@
 .card-actions {
   margin-top: auto;
   padding-top: 10px;
+  display: flex;
+  width: 100%;
 }
 
 .customize-btn {
   width: 100%;
-  padding: 10px 16px;
-  border: 2px solid #18313c;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--primary-color);
   border-radius: 999px;
-  background: transparent;
-  color: #18313c;
-  font-size: 0.9rem;
+  background: var(--primary-color);
+  color: #fff;
+  font-size: 13px;
   font-weight: 700;
+  line-height: 1;
   cursor: pointer;
-  transition: background 0.15s, color 0.15s;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: box-shadow 0.16s ease, transform 0.16s ease;
+}
+
+.customize-btn .btn-label {
+  transition: color 0.14s ease;
+}
+
+.customize-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(var(--primary-color-rgb), 0.18);
 }
 
 .customize-btn:hover {
-  background: #18313c;
-  color: #fff;
+  box-shadow: 0 10px 18px rgba(var(--primary-color-rgb), 0.24);
+  transform: translateY(-1px);
 }
 
 /* ── Skeleton cards ── */
@@ -1174,6 +1200,16 @@
 
   .products-grid.cols-3 {
     grid-template-columns: 1fr;
+  }
+
+  .swatch-wrap {
+    width: 74px;
+    min-width: 74px;
+  }
+
+  .swatch-tile {
+    width: 66px;
+    height: 66px;
   }
 
   .wishlist-popup-backdrop {
