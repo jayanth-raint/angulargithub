@@ -264,6 +264,7 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
   priceGroupOption: any;
   unitOption: any;
   productdescription: string = "";
+  accessoriesMetaDescription = '';
   pei_prospec: string = "";
   safeProductDescription: SafeHtml | '' = '';
   safePeiProspec: SafeHtml | '' = '';
@@ -1605,6 +1606,7 @@ hasDescriptionContent = false;
           this.registerProductIcon();
             
           this.productdescription = data.pi_productdescription || '';
+          this.accessoriesMetaDescription = '';
           this.pei_prospec = data.pei_prospec || '';
           this.safeProductDescription = this.toSafeHtml(this.productdescription);
           this.safePeiProspec = this.toSafeHtml(this.pei_prospec);
@@ -2169,6 +2171,14 @@ hasDescriptionContent = false;
 
       const canUpdate = !isInitial || ((field.optiondefault && params.color_id) || (this.isShutterColorSelectionField(field) && params.color_id));
       const normalizedFieldName = this.normalizeFieldName(field.fieldname);
+
+      if (
+        this.category === 2 &&
+        'single_view' !== this.routeParams?.fabric &&
+        this.chosenAccessoriesFieldId == field.fieldid
+      ) {
+        this.chosenAccessoriesOptionId = String(selectedOption.optionid || '');
+      }
 
       const isMaterialField = (field.fieldtypeid === 5 || field.fieldtypeid === 21) && field.level == 1;
 
@@ -3359,6 +3369,34 @@ hasDescriptionContent = false;
     return div.querySelector('iframe, img, video, audio, object, embed') !== null;
   }
 
+  private extractPlainTextDescription(htmlOrText: string | undefined): string {
+    if (!htmlOrText) {
+      return '';
+    }
+
+    const div = document.createElement('div');
+    div.innerHTML = htmlOrText;
+
+    return (div.textContent ?? '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  private updateAccessoriesMetaDescriptionFromOption(option: any): void {
+    if (this.category !== 2) {
+      this.accessoriesMetaDescription = '';
+      return;
+    }
+
+    const description = String(
+      option?.metadescription ||
+      option?.meta_description ||
+      ''
+    );
+
+    this.accessoriesMetaDescription = this.extractPlainTextDescription(description);
+  }
+
   private toSafeHtml(html: string | undefined): SafeHtml | '' {
     if (!html) {
       return '';
@@ -4193,6 +4231,7 @@ getClassNameAccessories(field: any,list_field:boolean = false): string {
     const selectedAccessory = selectedAccessoriesData.find(
       (option: any) => `${option?.optionid}` === `${this.chosenAccessoriesOptionId}`
     );
+    this.updateAccessoriesMetaDescriptionFromOption(selectedAccessory);
     const imageUrl = selectedAccessory?.optionimage
       ? this.apiUrl + '/api/public' + selectedAccessory.optionimage
       : 'assets/no-image.jpg';

@@ -253,6 +253,12 @@
                 <h1 class="product-title accessories-title">
                   <span>{{ productTitle }}</span>
                 </h1>
+                <p
+                  class="accessories-meta-description"
+                  *ngIf="category == 2"
+                  [style.visibility]="accessoriesMetaDescription ? 'visible' : 'hidden'">
+                  {{ accessoriesMetaDescription || '\u00A0' }}
+                </p>
                 <div class="price_wrapper accessories-price" *ngIf="grossPricenum != 0 && isCalculatingPrice">
                   <div class="price_text">Your Price</div>
                   <div class="showprice_wrapper">

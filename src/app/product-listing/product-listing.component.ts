@@ -33,6 +33,7 @@ interface ListingCategory {
 interface ListingProductItem {
   pei_productid?: string | number;
   productname?: string;
+  metadescription?: string;
   ecomdescription?: string;
   description?: string;
   fd_id?: string | number;
@@ -162,6 +163,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
   private listingRecipeId = 0;
   private listingParametersData: any[] = [];
   private accessoriesCatalogProducts: any[] = [];
+  private accessoryOptionsByProductCache = new Map<number, ListingProductItem[]>();
   private isLoadingMoreAllAccessories = false;
   private loadedAllAccessoriesChunkPages = 0;
   private selectedAccessorySupplierId = 0;
@@ -529,6 +531,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     this.listingRecipeId = 0;
     this.listingParametersData = [];
     this.accessoriesCatalogProducts = [];
+    this.accessoryOptionsByProductCache.clear();
     this.isLoadingMoreAllAccessories = false;
     this.loadedAllAccessoriesChunkPages = 0;
     this.selectedAccessorySupplierId = 0;
@@ -1396,7 +1399,9 @@ export class ProductListingComponent implements OnInit, OnDestroy {
           0,
           Number(accessoryField.fieldid),
           optionFilter,
-          recipeId
+          recipeId,
+          page,
+          perPage
         );
       }),
       map((response: any) => this.parseAccessoriesListingResponse(response, page, perPage, accessoryField)),
@@ -1417,12 +1422,19 @@ export class ProductListingComponent implements OnInit, OnDestroy {
       return of(this.parseAccessoriesListingResponse([], page, perPage));
     }
 
-    return forkJoin(
-      accessoryProducts.map((product: any) => this.fetchAccessoryOptionsForProduct(product))
-    ).pipe(
+    return from(accessoryProducts).pipe(
+      mergeMap(
+        (product: any) => this.fetchAccessoryOptionsForProduct(product, safePerPage),
+        4
+      ),
+      reduce((allItems, productItems) => {
+        if (Array.isArray(productItems) && productItems.length) {
+          allItems.push(...productItems);
+        }
+        return allItems;
+      }, [] as ListingProductItem[]),
       map((groupedItems) => {
         const items = groupedItems
-          .flat()
           .filter((item) => item && typeof item === 'object')
           .map((item, index) => this.hydrateListingProduct(item, index));
         const totalProducts = items.length;
@@ -1507,6 +1519,18 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     return !this.showListingBanner && !this.isAllAccessoriesRoute();
   }
 
+  get shouldShowHeaderDescriptionLayout(): boolean {
+    if (this.isAccessoriesListing && this.isAllAccessoriesRoute()) {
+      return false;
+    }
+
+    return !!(this.shouldShowListingBreadcrumb || this.listingHeaderDisplayTitle || this.productDescription || this.shouldShowHeaderInlineBanner);
+  }
+
+  get shouldShowHeaderInlineBanner(): boolean {
+    return !!this.inlineBannerUrl && !(this.isAccessoriesListing && this.isAllAccessoriesRoute());
+  }
+
   private getFabricColorPreviewLimit(): number {
     if (this.isMobileViewport) {
       return this.fabricColorPreviewLimitMobile;
@@ -1560,12 +1584,17 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     return parametersData.find((field: any) => Number(field?.fieldtypeid) === 3) || null;
   }
 
-  private fetchAccessoryOptionsForProduct(product: any): Observable<ListingProductItem[]> {
+  private fetchAccessoryOptionsForProduct(product: any, perPage: number = 2000): Observable<ListingProductItem[]> {
     const productId = this.toNumber(product?.pei_productid || product?.id);
     const recipeId = this.toNumber(product?.recipeid || product?.recipe_id || productId);
 
     if (!productId || !recipeId) {
       return of([]);
+    }
+
+    const cached = this.accessoryOptionsByProductCache.get(productId);
+    if (cached) {
+      return of(cached);
     }
 
     const requestParams = {
@@ -1603,18 +1632,22 @@ export class ProductListingComponent implements OnInit, OnDestroy {
               0,
               Number(accessoryField.fieldid),
               optionFilter,
-              recipeId
+              recipeId,
+              1,
+              perPage
             );
           }),
           map((response: any) => {
             const optionFields = this.extractAccessoryOptionFields(response);
-            return optionFields
+            const items = optionFields
               .flatMap((field) =>
                 this.extractOptionsFromAccessoryField(field).map((option, index) =>
                   this.mapAccessoryOptionToListingProductForProduct(option, field, index, product)
                 )
               )
               .filter((item) => item && String(item.fabricname || item.productname || '').trim());
+            this.accessoryOptionsByProductCache.set(productId, items);
+            return items;
           })
         );
       }),
@@ -1792,7 +1825,8 @@ export class ProductListingComponent implements OnInit, OnDestroy {
       fieldoptionlinkid: this.toNumber(option?.fieldoptionlinkid),
       optionimage: optionImage,
       image: optionImage,
-      ecomdescription: option?.ecomdescription || option?.description || '',
+      metadescription: option?.metadescription || option?.meta_description || '',
+      ecomdescription: option?.ecomdescription || option?.description || option?.metadescription || option?.meta_description || '',
       ecom_unitcost: unitCost,
       unitcost: unitCost,
       minprice: resolvedPrice,
@@ -3169,10 +3203,16 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     const displayName = fabricName && colorName
       ? `${fabricName} ${colorName}`
       : colorName || fabricName || this.productTitle;
-    const descriptionRaw = String(product?.['ecomdescription'] || '').trim();
+    const descriptionRaw = String(
+      product?.['metadescription'] ||
+      product?.['meta_description'] ||
+      product?.['ecomdescription'] ||
+      product?.['description'] ||
+      ''
+    ).trim();
     const description = descriptionRaw
       ? (descriptionRaw.length > 95 ? `${descriptionRaw.slice(0, 95)}...` : descriptionRaw)
-      : 'Stylish and versatile design for any space.';
+      : '';
     const originalPrice = this.resolveProductCardPrice(product);
     const offerPercentRaw = this.toNumber(
       product?.extraoffer ?? product?.extra_offer ?? product?.['extra offer']

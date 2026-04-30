@@ -88,8 +88,8 @@
         <div class="header-copy">
           <div
             class="header-description-layout"
-            [class.has-inline-banner]="inlineBannerUrl"
-            *ngIf="shouldShowListingBreadcrumb || listingHeaderDisplayTitle || productDescription || inlineBannerUrl">
+            [class.has-inline-banner]="shouldShowHeaderInlineBanner"
+            *ngIf="shouldShowHeaderDescriptionLayout">
             <div class="header-description-content">
               <div class="header-breadcrumb header-breadcrumb-inline" *ngIf="shouldShowListingBreadcrumb">
                 <a [href]="homeUrl">Home</a>
@@ -99,7 +99,7 @@
               <h1 class="header-title-inline">{{ listingHeaderDisplayTitle }}</h1>
               <p class="header-description" *ngIf="productDescription">{{ productDescription }}</p>
             </div>
-            <div class="header-inline-banner" *ngIf="inlineBannerUrl">
+            <div class="header-inline-banner" *ngIf="shouldShowHeaderInlineBanner">
               <img
                 [src]="inlineBannerUrl"
                 [alt]="productTitle || 'Product banner'"
@@ -481,7 +481,6 @@
                       {{ getProductDisplayName(product) }}
                     </button>
                   </h4>
-                  <p class="product-desc">{{ getProductDescription(product) }}</p>
                 </div>
 
                 <div class="swatch-wrap" *ngIf="getProductSwatchName(product) as swatchName" [ngClass]="{ 'hide-swatch-wrap': productCategory == 2 }">
@@ -499,6 +498,15 @@
                   </div>
                 </div>
               </div>
+
+              <p
+                *ngIf="productCategory == 2"
+                class="product-desc"
+                [class.product-desc-accessories]="productCategory == 2"
+                [class.product-desc-empty]="!getProductDescription(product)"
+                [style.visibility]="getProductDescription(product) ? 'visible' : 'hidden'">
+                {{ getProductDescription(product) || '\u00A0' }}
+              </p>
 
               <div
                 class="price-block"
@@ -618,9 +626,17 @@
                     </button>
                   </h4>
                   <div class="fabric-group-meta">{{ group.variants.length }} available colors</div>
-                  <p class="product-desc">{{ getProductDescription(group.activeVariant) }}</p>
                 </div>
               </div>
+
+              <p
+                *ngIf="productCategory == 2"
+                class="product-desc"
+                [class.product-desc-accessories]="productCategory == 2"
+                [class.product-desc-empty]="!getProductDescription(group.activeVariant)"
+                [style.visibility]="getProductDescription(group.activeVariant) ? 'visible' : 'hidden'">
+                {{ getProductDescription(group.activeVariant) || '\u00A0' }}
+              </p>
 
               <div class="fabric-color-row">
                 <button

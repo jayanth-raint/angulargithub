@@ -11,7 +11,7 @@ export const environment = {
   apiKey: '736e789f-aa3c-459c-a5f0-848689f18de7',
   apiName: 'TRADEDOR',
   site: 'https://rd.blindsjunction.co.uk',
-  cart_productid: '3787',
+  cart_productid: '17278',
   loaderMode: 'topbar' as 'overlay' | 'topbar',
   loaderEnabled: true
 };

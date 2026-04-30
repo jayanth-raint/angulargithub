@@ -396,7 +396,9 @@ export class ApiService {
     fabriccolor: number = 0,
     fieldid: number,
     filter: any,
-    recipeId: number
+    recipeId: number,
+    page: number = 1,
+    perpage: number = 2000
   ): Observable<ApiResponse> {
     const { api_url, api_key, api_name, product_id, ...rest } = params;
 
@@ -413,7 +415,9 @@ export class ApiService {
 
 
 
-    const passData = `products/get/fabric/options/list/${recipeId}/${level}/0/${fieldtype}/${fabriccolor}/${fieldid}/?page=1&perpage=2000`;
+    const safePage = Math.max(Number(page) || 1, 1);
+    const safePerPage = Math.max(Number(perpage) || 2000, 1);
+    const passData = `products/get/fabric/options/list/${recipeId}/${level}/0/${fieldtype}/${fabriccolor}/${fieldid}/?page=${safePage}&perpage=${safePerPage}`;
 
     return this.callApi('POST', passData, payload, true, false, api_url, api_key, api_name);
   }

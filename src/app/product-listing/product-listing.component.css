@@ -1286,7 +1286,7 @@
   align-items: center;
   gap: 6px;
   min-height: 30px;
-  padding: 6px;
+  padding: 10px;
   border: 2px solid #e4ebf3;
   border-radius: 14px;
   background: #ffffff;
@@ -1297,11 +1297,6 @@
 .accessory-filter-parent {
   margin-bottom: 4px;
   font-weight: 700;
-}
-
-.accessory-filter-child {
-  margin-left: 18px;
-  width: calc(100% - 44px);
 }
 
 .accessory-filter-option:hover {
@@ -1696,11 +1691,26 @@
 }
 
 .product-desc {
-  display: none;
+  display: block;
   margin: 8px 0 0;
   font-size: 14px !important;
   line-height: 1.4 !important;
-  min-height: 40px;
+  min-height: 60px;
+}
+
+.product-desc-empty {
+  pointer-events: none;
+}
+
+.product-desc-accessories {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: normal;
+  min-height: calc(1.4em * 2);
+  max-height: calc(1.4em * 2);
 }
 
 .swatch-wrap {
