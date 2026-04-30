@@ -532,6 +532,27 @@
   color: #173454;
 }
 
+.filter-option-content {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.filter-option-image {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  object-fit: cover;
+  flex: 0 0 auto;
+  border: 1px solid rgba(24, 49, 60, 0.12);
+  background: #f8fbff;
+}
+
+.filter-option-label {
+  min-width: 0;
+}
+
 /* ── Products wrapper ── */
 .products-wrapper {
   position: relative;

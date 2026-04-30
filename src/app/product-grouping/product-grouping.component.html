@@ -148,10 +148,22 @@
                 <div class="filter-group">
                   <mat-checkbox
                     class="filter-option"
-                    *ngFor="let val of cat.values"
-                    [checked]="isFilterSelected(cat.key, val)"
-                    (change)="onFilterToggle(cat.key, val, $event.checked)">
-                    {{ val }}
+                    *ngFor="let option of cat.values; trackBy: trackByFilterOption"
+                    [checked]="isFilterSelected(cat.key, option.value)"
+                    (change)="onFilterToggle(cat.key, option.value, $event.checked)">
+                    <span class="filter-option-content">
+                      <img
+                        *ngIf="getFilterOptionImageUrl(option) as imageUrl"
+                        class="filter-option-image"
+                        [src]="imageUrl"
+                        [attr.data-alt-src]="getFilterOptionAlternateImageUrl(option) || null"
+                        (error)="onFilterOptionImageError($event)"
+                        alt=""
+                        aria-hidden="true"
+                        loading="lazy"
+                        decoding="async">
+                      <span class="filter-option-label">{{ option.label }}</span>
+                    </span>
                   </mat-checkbox>
                 </div>
               </div>

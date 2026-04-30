@@ -56,7 +56,16 @@ interface TransparentHoleRegion {
 interface GroupFilter {
   name: string;
   key: string;
-  values: string[];
+  values: GroupFilterOption[];
+}
+
+interface GroupFilterOption {
+  value: string;
+  label: string;
+  count: number | null;
+  image: string;
+  id: number | null;
+  categoryId: number | null;
 }
 
 interface ProductGroupSection {
@@ -123,6 +132,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
 
   currencySymbol = '£';
   readonly homeUrl = environment.site || '/';
+  readonly filterOptionFallbackImageUrl = 'assets/no-image.jpg';
 
   readonly imgpath = `${environment.apiUrl}/api/public/storage/attachments/${environment.apiName}/material/colour/`;
   readonly skeletonCards = Array.from({ length: 6 });
@@ -237,6 +247,48 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     return cat.key;
   }
 
+  trackByFilterOption(_: number, option: GroupFilterOption): string {
+    return String(option.id ?? option.value);
+  }
+
+  getFilterOptionImageUrl(option: GroupFilterOption | null | undefined): string {
+    const image = String(option?.image || '').trim();
+    if (!image) { return ''; }
+    return this.resolveStorageImageUrl(image);
+  }
+
+  getFilterOptionAlternateImageUrl(option: GroupFilterOption | null | undefined): string {
+    const image = String(option?.image || '').trim().replace(/\\/g, '/');
+    if (!image) { return ''; }
+
+    const directCategoryImageMatch = image.match(/^([^/]+)\/attachments\/categoryImages\/(.+)$/i);
+    if (directCategoryImageMatch) {
+      const [, databaseName, remainder] = directCategoryImageMatch;
+      return `${environment.apiUrl}/api/public/storage/attachments/${this.encodePathSegments(databaseName)}/categoryImages/${this.encodePathSegments(remainder)}`;
+    }
+
+    const prefixedCategoryImageMatch = image.match(/^attachments\/([^/]+)\/categoryImages\/(.+)$/i);
+    if (prefixedCategoryImageMatch) {
+      const [, databaseName, remainder] = prefixedCategoryImageMatch;
+      return `${environment.apiUrl}/api/public/storage/${this.encodePathSegments(databaseName)}/attachments/categoryImages/${this.encodePathSegments(remainder)}`;
+    }
+
+    return '';
+  }
+
+  onFilterOptionImageError(event: Event): void {
+    const target = event.target as HTMLImageElement | null;
+    if (!target) { return; }
+    const alternateSrc = String(target.getAttribute('data-alt-src') || '').trim();
+    if (alternateSrc && target.getAttribute('src') !== alternateSrc) {
+      target.src = alternateSrc;
+      target.removeAttribute('data-alt-src');
+      return;
+    }
+    if (target.getAttribute('src') === this.filterOptionFallbackImageUrl) { return; }
+    target.src = this.filterOptionFallbackImageUrl;
+  }
+
   trackWishlistItem(_: number, item: WishlistItem): string {
     return item.key;
   }
@@ -272,11 +324,11 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   }
 
   isFilterSelected(filterKey: string, value: string): boolean {
-    return this.selectedFilters[filterKey]?.has(value.toLowerCase()) ?? false;
+    return this.selectedFilters[filterKey]?.has(this.normalizeFilterValue(value)) ?? false;
   }
 
   onFilterToggle(filterKey: string, value: string, checked: boolean): void {
-    const normalized = value.toLowerCase();
+    const normalized = this.normalizeFilterValue(value);
     if (!this.selectedFilters[filterKey]) {
       this.selectedFilters[filterKey] = new Set();
     }
@@ -697,18 +749,49 @@ getProductDescription(product: GroupedProduct): string {
   private parseFilterCategories(result: any): GroupFilter[] {
     if (!Array.isArray(result)) { return []; }
     return result
-      .map((cat: any) => ({
-        name: String(cat?.name || '').trim(),
-        key: String(cat?.key || cat?.name || '').trim().toLowerCase().replace(/\s+/g, ''),
-        values: Array.isArray(cat?.values)
-          ? cat.values
-              .map((v: any) => typeof v === 'object'
-                ? String(v?.label || v?.value || '').trim()
-                : String(v || '').trim())
-              .filter(Boolean)
-          : []
-      }))
+      .map((cat: any) => {
+        const rawValues = Array.isArray(cat?.options)
+          ? cat.options
+          : (Array.isArray(cat?.values) ? cat.values : []);
+        const values = rawValues
+          .map((value: any) => this.parseFilterOption(value))
+          .filter((value: GroupFilterOption | null): value is GroupFilterOption => value !== null);
+
+        return {
+          name: String(cat?.name || '').trim(),
+          key: String(cat?.key || cat?.name || '').trim().toLowerCase().replace(/\s+/g, ''),
+          values
+        };
+      })
       .filter(cat => !!cat.name && cat.values.length > 0);
+  }
+
+  private parseFilterOption(rawValue: any): GroupFilterOption | null {
+    const label = typeof rawValue === 'object'
+      ? String(rawValue?.label || rawValue?.value || rawValue?.name || '').trim()
+      : String(rawValue || '').trim();
+    const value = typeof rawValue === 'object'
+      ? String(rawValue?.value || rawValue?.label || rawValue?.name || '').trim()
+      : String(rawValue || '').trim();
+
+    if (!label || !value) { return null; }
+
+    const countValue = Number(typeof rawValue === 'object' ? rawValue?.count : NaN);
+    const idValue = Number(typeof rawValue === 'object' ? rawValue?.id : NaN);
+    const categoryIdValue = Number(typeof rawValue === 'object' ? (rawValue?.categoryid ?? rawValue?.categoryId) : NaN);
+
+    return {
+      value,
+      label,
+      count: Number.isFinite(countValue) ? countValue : null,
+      image: typeof rawValue === 'object' ? String(rawValue?.img || rawValue?.image || rawValue?.imageUrl || '').trim() : '',
+      id: Number.isFinite(idValue) ? idValue : null,
+      categoryId: Number.isFinite(categoryIdValue) ? categoryIdValue : null
+    };
+  }
+
+  private normalizeFilterValue(value: string): string {
+    return String(value || '').trim().toLowerCase();
   }
 
   private buildFilterData(): Record<string, string[]> {
