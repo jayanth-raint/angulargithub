@@ -11,7 +11,7 @@ export const environment = {
   apiKey: '0d5b2abe-d707-4eb3-a7cb-3f05a5e5d3fb',
   apiName: 'ECOMMERCE',
   site: 'https://rd.blindsjunction.co.uk',
-  cart_productid: '3787',
+  cart_productid: '17278',
   loaderMode: 'topbar' as 'overlay' | 'topbar',
   loaderEnabled: true
 };

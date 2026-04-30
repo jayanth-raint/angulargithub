@@ -236,6 +236,7 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
   private unitField?: ProductField;
   // Form / UI state
   public productTitle: string = '';
+  public accessoriesPreviewImageUrl = 'assets/no-image.jpg';
   public related_products: any[] = [];
   isLoading = false;
   public showSkeleton = false;
@@ -263,6 +264,7 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
   priceGroupOption: any;
   unitOption: any;
   productdescription: string = "";
+  accessoriesMetaDescription = '';
   pei_prospec: string = "";
   safeProductDescription: SafeHtml | '' = '';
   safePeiProspec: SafeHtml | '' = '';
@@ -322,6 +324,7 @@ hasDescriptionContent = false;
   private prevIs3DOn: boolean = false;
   private viewInitialized = false;
   private pendingVisualizerProductName: string | null = null;
+  private pendingAccessoriesPreviewUpdate = false;
   private pendingQuickQuoteMeasurements:
     | { unit: string; width: number; drop: number }
     | null = null;
@@ -837,11 +840,18 @@ hasDescriptionContent = false;
     const productname = this.pendingVisualizerProductName;
     this.pendingVisualizerProductName = null;
     this.setupVisualizer(productname);
+    if (this.pendingAccessoriesPreviewUpdate) {
+      this.pendingAccessoriesPreviewUpdate = false;
+      setTimeout(() => this.updateAccessoriesPreviewImage(), 0);
+    }
   }
 
   private setupVisualizer(productname: string): void {
 
-    if (!this.canvasRef || !this.containerRef) return;
+    if (!this.canvasRef || !this.containerRef) {
+      this.pendingVisualizerProductName = productname;
+      return;
+    }
     const finalizeSetup = () => {
       this.ngZone.runOutsideAngular(() => {
         requestAnimationFrame(() => {
@@ -866,6 +876,11 @@ hasDescriptionContent = false;
     const modelInfo = this.resolveModelInfoFromAvailableNames(productname);
     this.has3DModel = !!modelInfo;
     this.show_image_icons = this.has3DModel && this.category !== 2;
+    if (this.shouldUseDefault3DOnlyView()) {
+      this.is3DOn = true;
+      this.show_image_icons = false;
+      this.dismiss3DViewPopup();
+    }
     this.maybeShow3DViewPopup();
 
     if (this.is3DOn && this.has3DModel && modelInfo) {
@@ -895,6 +910,10 @@ hasDescriptionContent = false;
     this.threeService.initialize2d(this.canvasRef, this.containerRef.nativeElement);
     this.applyPatternRepeatSettings();
     this.update2DTexturesForSelection();
+    if (this.pendingAccessoriesPreviewUpdate) {
+      this.pendingAccessoriesPreviewUpdate = false;
+      setTimeout(() => this.updateAccessoriesPreviewImage(), 0);
+    }
     this.ngZone.runOutsideAngular(() => {
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
@@ -960,6 +979,12 @@ hasDescriptionContent = false;
   }
 
   toggle3D() {
+    if (this.shouldUseDefault3DOnlyView()) {
+      this.is3DOn = true;
+      this.show_image_icons = false;
+      this.setupVisualizer(this.productname);
+      return;
+    }
     if (this.isTwoDOnlyProduct(this.product_id)) {
       this.is3DOn = false;
       this.show_image_icons = false;
@@ -997,6 +1022,14 @@ hasDescriptionContent = false;
       this.update2DContainerHeightFromFrame();
     }
     setTimeout(() => this.onWindowResize(), 0);
+  }
+
+  get canShowVisualizerViewToggle(): boolean {
+    return this.show_image_icons && !this.shouldUseDefault3DOnlyView();
+  }
+
+  private shouldUseDefault3DOnlyView(): boolean {
+    return this.has3DModel && this.category !== 2 && this.category !== 5 && !this.isTwoDOnlyProduct(this.product_id);
   }
 
   dismiss3DViewPopup(): void {
@@ -1280,10 +1313,18 @@ hasDescriptionContent = false;
   private update2DContainerHeightFromFrame(): void {
     try {
       if (!this.mainframe || this.is3DOn) return;
-      // Only apply on mobile/tablet
-    
       const hostEl = this.mainImgRef?.nativeElement;
       if (!hostEl) return;
+
+      // Accessories use a fixed preview card height; don't override it from image aspect ratio.
+      if (this.category === 2) {
+        hostEl.style.removeProperty('height');
+        if (this.containerRef) {
+          this.threeService.onResize(this.containerRef.nativeElement);
+        }
+        return;
+      }
+
       const img = new Image();
       const frameSrc = this.mainframe;
       img.onload = () => {
@@ -1565,6 +1606,7 @@ hasDescriptionContent = false;
           this.registerProductIcon();
             
           this.productdescription = data.pi_productdescription || '';
+          this.accessoriesMetaDescription = '';
           this.pei_prospec = data.pei_prospec || '';
           this.safeProductDescription = this.toSafeHtml(this.productdescription);
           this.safePeiProspec = this.toSafeHtml(this.pei_prospec);
@@ -1664,6 +1706,10 @@ hasDescriptionContent = false;
             this.frame_default_url = firstImage.image_url;
             this.mainframe = firstImage.image_url;
             firstImage.is_default = true;
+          }
+
+          if (this.category === 2 && this.mainframe) {
+            this.accessoriesPreviewImageUrl = this.mainframe;
           }
 
           // Precompute composed thumbnails
@@ -2032,6 +2078,7 @@ hasDescriptionContent = false;
           return true;
         });
         this.markDerivedDirty();
+        this.updateAccessoriesPreviewImage();
 
         return true;
       }),
@@ -2108,21 +2155,7 @@ hasDescriptionContent = false;
         toArray(),
         takeUntil(this.destroy$)
       ).subscribe(() => {
-        // Accessories Type.
-        if('single_view' != this.routeParams?.fabric && 2 == this.category){
-            const selected_accessories_data = this.option_data[this.chosenAccessoriesFieldId];
-            if(selected_accessories_data.length > 0){
-                var chosen_accessories_list:any = [];
-                if(selected_accessories_data){
-                  chosen_accessories_list = selected_accessories_data.filter(opt => opt.optionid == this.chosenAccessoriesOptionId);
-                }
-                if(chosen_accessories_list[0].optionimage){
-                  this.threeService.updateTextures2d(this.apiUrl + '/api/public' + chosen_accessories_list[0].optionimage, ""); 
-                }else{
-                  this.threeService.updateTextures2d("assets/no-image.jpg", "");
-                }
-          }
-      }
+        this.updateAccessoriesPreviewImage();
         if(this.category == 5){
           const chosenOptions = selectedOptions.length ? selectedOptions[selectedOptions.length - 1] : null;
           this.setShutterObject(field,chosenOptions);
@@ -2138,6 +2171,14 @@ hasDescriptionContent = false;
 
       const canUpdate = !isInitial || ((field.optiondefault && params.color_id) || (this.isShutterColorSelectionField(field) && params.color_id));
       const normalizedFieldName = this.normalizeFieldName(field.fieldname);
+
+      if (
+        this.category === 2 &&
+        'single_view' !== this.routeParams?.fabric &&
+        this.chosenAccessoriesFieldId == field.fieldid
+      ) {
+        this.chosenAccessoriesOptionId = String(selectedOption.optionid || '');
+      }
 
       const isMaterialField = (field.fieldtypeid === 5 || field.fieldtypeid === 21) && field.level == 1;
 
@@ -2200,21 +2241,7 @@ hasDescriptionContent = false;
         this.threeService.updateFrame(this.apiUrl + '/api/public' + selectedOption.optionimage);
         this.FrameLabelName = field.fieldname;
       }
-      // Accessories Type.
-      if('single_view' != this.routeParams?.fabric && 2 == this.category){
-            const selected_accessories_data = this.option_data[this.chosenAccessoriesFieldId];
-            if(selected_accessories_data.length > 0){
-                var chosen_accessories_list:any = [];
-                if(selected_accessories_data){
-                  chosen_accessories_list = selected_accessories_data.filter(opt => opt.optionid == this.chosenAccessoriesOptionId);
-                }
-                if(chosen_accessories_list[0].optionimage){
-                  this.threeService.updateTextures2d(this.apiUrl + '/api/public' + chosen_accessories_list[0].optionimage, ""); 
-                }else{
-                  this.threeService.updateTextures2d("assets/no-image.jpg", "");
-                }
-          }
-      }
+      this.updateAccessoriesPreviewImage();
       const shouldUpdatePriceGroup = (field.fieldtypeid === 5 && field.level == 1 && selectedOption.pricegroupid) || field.fieldtypeid === 20 || (field.fieldtypeid === 21 && field.level == 1);
       let preSublist$ = of(null);
 
@@ -2302,11 +2329,6 @@ hasDescriptionContent = false;
     return `${this.siteurl}/visualizer/${this.product_id}/${slug1}/${slug2}/${product.fd_id}/${product.cd_id}/${product.groupid}/${product.supplierid}/${cartProductId}`;
   }
   get canGoBackToListing(): boolean {
-    const isListingCategory = this.category === 3 || this.category === 4;
-    if (!isListingCategory) {
-      return false;
-    }
-
     if (this.listingReturnUrl) {
       return true;
     }
@@ -3347,6 +3369,34 @@ hasDescriptionContent = false;
     return div.querySelector('iframe, img, video, audio, object, embed') !== null;
   }
 
+  private extractPlainTextDescription(htmlOrText: string | undefined): string {
+    if (!htmlOrText) {
+      return '';
+    }
+
+    const div = document.createElement('div');
+    div.innerHTML = htmlOrText;
+
+    return (div.textContent ?? '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  private updateAccessoriesMetaDescriptionFromOption(option: any): void {
+    if (this.category !== 2) {
+      this.accessoriesMetaDescription = '';
+      return;
+    }
+
+    const description = String(
+      option?.metadescription ||
+      option?.meta_description ||
+      ''
+    );
+
+    this.accessoriesMetaDescription = this.extractPlainTextDescription(description);
+  }
+
   private toSafeHtml(html: string | undefined): SafeHtml | '' {
     if (!html) {
       return '';
@@ -4162,6 +4212,36 @@ getClassNameAccessories(field: any,list_field:boolean = false): string {
         }
         return changed_val;
   }
+
+  private updateAccessoriesPreviewImage(): void {
+    if ('single_view' === this.routeParams?.fabric || this.category !== 2 || !this.chosenAccessoriesFieldId) {
+      return;
+    }
+
+    if (!this.viewInitialized || !this.canvasRef || !this.containerRef) {
+      this.pendingAccessoriesPreviewUpdate = true;
+      return;
+    }
+
+    const selectedAccessoriesData = this.option_data[this.chosenAccessoriesFieldId];
+    if (!Array.isArray(selectedAccessoriesData) || selectedAccessoriesData.length === 0) {
+      return;
+    }
+
+    const selectedAccessory = selectedAccessoriesData.find(
+      (option: any) => `${option?.optionid}` === `${this.chosenAccessoriesOptionId}`
+    );
+    this.updateAccessoriesMetaDescriptionFromOption(selectedAccessory);
+    const imageUrl = selectedAccessory?.optionimage
+      ? this.apiUrl + '/api/public' + selectedAccessory.optionimage
+      : 'assets/no-image.jpg';
+
+    this.accessoriesPreviewImageUrl = imageUrl;
+    this.threeService.updateTextures2d(imageUrl, '');
+    this.update2DContainerHeightFromFrame();
+    setTimeout(() => this.threeService.refit2d(), 0);
+  }
+
   isColorSection(field:any,is_color_list_toggle = false):boolean{
     if('list' == this.list_value && !is_color_list_toggle){
         return false;        
@@ -4254,6 +4334,10 @@ getClassNameAccessories(field: any,list_field:boolean = false): string {
       return true;
     }
     return false;
+  }
+
+  showGuideButtons(): boolean {
+    return this.category !== 2;
   }
   setShutterImage() {
     const element = document.getElementById('shutterspreview');
