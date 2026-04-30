@@ -85,6 +85,11 @@ interface GroupProductMeta {
   frameImageUrl: string;
 }
 
+interface WishlistRefreshProductData {
+  productId: number;
+  items: GroupedProduct[];
+}
+
 @Component({
   selector: 'app-product-grouping',
   standalone: true,
@@ -104,6 +109,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   };
   private listRequestSub: Subscription | null = null;
   private metaRequestSub: Subscription | null = null;
+  private wishlistRefreshSub: Subscription | null = null;
   private listRequestVersion = 0;
   private productNameToId = new Map<string, number>();
   private productMetaById = new Map<number, GroupProductMeta>();
@@ -135,6 +141,8 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
 
   enableWishlist = true;
   isWishlistPopupOpen = false;
+  isWishlistRefreshing = false;
+  wishlistRefreshError: string | null = null;
 
   currencySymbol = '£';
   readonly homeUrl = environment.site || '/';
@@ -151,6 +159,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   private readonly cardImageStateCacheLimit = 500;
   private readonly frameAlphaThreshold = 40;
   private readonly maxParallelImageCompositions = 4;
+  private readonly wishlistRefreshPerPage = 2000;
   private composedImageMap = new Map<string, string>();
   private composingImageKeys = new Set<string>();
   private failedImageKeys = new Set<string>();
@@ -194,6 +203,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.listRequestSub?.unsubscribe();
     this.metaRequestSub?.unsubscribe();
+    this.wishlistRefreshSub?.unsubscribe();
     this.destroy$.next();
     this.destroy$.complete();
   }
@@ -204,6 +214,24 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
       this.isSortMenuOpen = false;
       this.cd.markForCheck();
     }
+  }
+
+  @HostListener('document:keydown.escape', ['$event'])
+  onEscapeKeydown(event: Event): void {
+    if (this.isWishlistPopupOpen) {
+      event.preventDefault();
+      this.isWishlistPopupOpen = false;
+      this.cd.markForCheck();
+      return;
+    }
+
+    if (!this.isSortMenuOpen) {
+      return;
+    }
+
+    event.preventDefault();
+    this.isSortMenuOpen = false;
+    this.cd.markForCheck();
   }
 
   get totalGroupProductCount(): number {
@@ -541,14 +569,19 @@ getProductDescription(product: GroupedProduct): string {
 
   isWishlisted(product: GroupedProduct): boolean {
     if (!this.enableWishlist) { return false; }
-    return this.wishlistService.has(this.getWishlistKey(product));
+    return this.findExistingWishlistKeys(product).length > 0;
   }
 
   toggleWishlist(product: GroupedProduct, event?: Event): void {
     if (!this.enableWishlist) { return; }
     event?.preventDefault();
     event?.stopPropagation();
-    this.wishlistService.toggle(this.buildWishlistItem(product));
+    const existingKeys = this.findExistingWishlistKeys(product);
+    if (existingKeys.length) {
+      existingKeys.forEach((key) => this.wishlistService.remove(key));
+    } else {
+      this.wishlistService.add(this.buildWishlistItem(product));
+    }
     this.cd.markForCheck();
   }
 
@@ -557,14 +590,23 @@ getProductDescription(product: GroupedProduct): string {
     return this.isWishlisted(product) ? `Remove ${name} from wishlist` : `Add ${name} to wishlist`;
   }
 
-  openWishlistPopup(event: Event): void {
-    event.stopPropagation();
+  openWishlistPopup(event?: Event): void {
+    if (!this.enableWishlist) { return; }
+    event?.preventDefault();
+    event?.stopPropagation();
+    if (this.isWishlistPopupOpen) { return; }
+    this.isSortMenuOpen = false;
     this.isWishlistPopupOpen = true;
+    this.wishlistRefreshError = null;
+    this.refreshWishlistItemsFromApi();
     this.cd.markForCheck();
   }
 
   closeWishlistPopup(event?: Event): void {
+    if (!this.enableWishlist) { return; }
+    event?.preventDefault();
     event?.stopPropagation();
+    if (!this.isWishlistPopupOpen) { return; }
     this.isWishlistPopupOpen = false;
     this.cd.markForCheck();
   }
@@ -574,24 +616,35 @@ getProductDescription(product: GroupedProduct): string {
   }
 
   openWishlistItem(item: WishlistItem, event?: Event): void {
+    if (!this.enableWishlist) { return; }
     event?.preventDefault();
     event?.stopPropagation();
-    if (!item.productId) { return; }
-    const slug = item.productSlug || this.slugify(item.productName) || 'product';
-    const selSlug = item.selectionSlug || 'single-view';
-    this.router.navigate(['/', item.productId, slug, selSlug, item.fabricId || 0, item.colorId || 0, item.pricingGroupId || 0, item.supplierId || 0]);
+    if (!item) { return; }
+    const productId = this.toNumber(item.productId);
+    if (productId <= 0) { return; }
+
+    const ids = this.resolveWishlistVariantIds(item);
+    const slug = this.slugify(item.productSlug || item.productName || 'product') || 'product';
+    const selectionSlug = this.slugify(
+      item.selectionSlug || item.displayName || `${item.fabricName || ''}-${item.colorName || ''}` || 'single_view'
+    ) || 'single-view';
+
+    this.router.navigate(['/', productId, slug, selectionSlug, ids.fabricId, ids.colorId, ids.pricingGroupId, ids.supplierId]);
     this.isWishlistPopupOpen = false;
     this.cd.markForCheck();
   }
 
   removeWishlistItem(item: WishlistItem, event?: Event): void {
+    if (!this.enableWishlist) { return; }
     event?.preventDefault();
     event?.stopPropagation();
+    if (!item?.key) { return; }
     this.wishlistService.remove(item.key);
     this.cd.markForCheck();
   }
 
   clearWishlist(event?: Event): void {
+    if (!this.enableWishlist) { return; }
     event?.preventDefault();
     event?.stopPropagation();
     this.wishlistService.clear();
@@ -599,7 +652,28 @@ getProductDescription(product: GroupedProduct): string {
   }
 
   getWishlistMetaParts(item: WishlistItem): string[] {
-    return [item.fabricName, item.colorName].filter(p => !!p && p !== item.displayName) as string[];
+    if (!item) { return []; }
+
+    const display = this.normalizeText(item.displayName || '');
+    const rawParts = [item.fabricName, item.colorName]
+      .map((part) => String(part || '').trim())
+      .filter((part) => !!part);
+
+    const seen = new Set<string>();
+    const uniqueParts: string[] = [];
+    rawParts.forEach((part) => {
+      const normalizedPart = this.normalizeText(part);
+      if (!normalizedPart || seen.has(normalizedPart)) {
+        return;
+      }
+      seen.add(normalizedPart);
+      if (display && display.includes(normalizedPart)) {
+        return;
+      }
+      uniqueParts.push(part);
+    });
+
+    return uniqueParts;
   }
 
   private loadProductGroups(): void {
@@ -699,10 +773,185 @@ getProductDescription(product: GroupedProduct): string {
     this.sortBy = 'defaultsorting';
     this.filterSearchTerm = '';
     this.filterCategories = [];
+    this.isWishlistPopupOpen = false;
+    this.isWishlistRefreshing = false;
+    this.wishlistRefreshError = null;
+    this.wishlistRefreshSub?.unsubscribe();
+    this.wishlistRefreshSub = null;
     this.resetCardImageCompositionCaches();
     this.loadGroupProductMeta(productIds);
 
     this.loadGroupProducts(true);
+  }
+
+  private refreshWishlistItemsFromApi(): void {
+    if (!this.enableWishlist) {
+      return;
+    }
+
+    const currentItems = this.wishlistService.getItems();
+    if (!currentItems.length) {
+      return;
+    }
+
+    const productIds = Array.from(
+      new Set(
+        currentItems
+          .map((item) => this.toNumber(item?.productId))
+          .filter((productId) => productId > 0)
+      )
+    );
+
+    if (!productIds.length) {
+      return;
+    }
+
+    this.wishlistRefreshSub?.unsubscribe();
+    this.isWishlistRefreshing = true;
+    this.wishlistRefreshError = null;
+    this.cd.markForCheck();
+
+    const refreshRequests = productIds.map((productId) =>
+      this.apiService.getProductFabricMaterialGrid(
+        this.apiContext,
+        [productId],
+        {},
+        '',
+        1,
+        this.wishlistRefreshPerPage,
+        false
+      ).pipe(
+        catchError((error) => {
+          console.error(`Wishlist refresh failed for grouped product ${productId}:`, error);
+          return of(null);
+        })
+      )
+    );
+
+    this.wishlistRefreshSub = forkJoin(refreshRequests).pipe(
+      takeUntil(this.destroy$),
+      finalize(() => {
+        this.isWishlistRefreshing = false;
+        this.cd.markForCheck();
+      })
+    ).subscribe({
+      next: (responses) => {
+        const buckets: WishlistRefreshProductData[] = productIds.map((productId, index) => ({
+          productId,
+          items: this.extractWishlistGroupedProducts(responses[index])
+        }));
+
+        const nextItems = this.mergeWishlistWithRefreshedData(currentItems, buckets);
+        this.wishlistService.replaceItems(nextItems);
+        this.cd.markForCheck();
+      },
+      error: (error) => {
+        console.error('Wishlist auto-refresh failed:', error);
+        this.wishlistRefreshError = 'Unable to refresh latest wishlist values.';
+        this.cd.markForCheck();
+      }
+    });
+  }
+
+  private extractWishlistGroupedProducts(response: any): GroupedProduct[] {
+    return Array.isArray(response?.data)
+      ? response.data.filter((item: any) => item && typeof item === 'object') as GroupedProduct[]
+      : [];
+  }
+
+  private mergeWishlistWithRefreshedData(
+    currentItems: WishlistItem[],
+    productDataBuckets: WishlistRefreshProductData[]
+  ): WishlistItem[] {
+    const bucketMap = new Map<number, GroupedProduct[]>();
+    productDataBuckets.forEach((bucket) => {
+      bucketMap.set(this.toNumber(bucket.productId), Array.isArray(bucket.items) ? bucket.items : []);
+    });
+
+    return currentItems.map((item) => {
+      const productId = this.toNumber(item?.productId);
+      const candidates = bucketMap.get(productId) || [];
+      const matched = this.findMatchingWishlistVariant(item, candidates);
+      if (!matched) {
+        return item;
+      }
+      return this.buildRefreshedWishlistItem(item, matched, productId);
+    });
+  }
+
+  private findMatchingWishlistVariant(item: WishlistItem, candidates: GroupedProduct[]): GroupedProduct | null {
+    if (!item || !Array.isArray(candidates) || !candidates.length) {
+      return null;
+    }
+
+    const ids = this.resolveWishlistVariantIds(item);
+    const matched = candidates.find((candidate) => this.matchesWishlistVariantIds(ids, candidate));
+    if (matched) {
+      return matched;
+    }
+
+    const normalizedVariantKey = String(item.variantKey || '').trim();
+    if (!normalizedVariantKey) {
+      return null;
+    }
+
+    return candidates.find((candidate) => this.buildWishlistVariantKeyFromProduct(candidate) === normalizedVariantKey) || null;
+  }
+
+  private matchesWishlistVariantIds(
+    targetIds: { fabricId: number; colorId: number; pricingGroupId: number; supplierId: number; matmapId: number; },
+    candidate: GroupedProduct
+  ): boolean {
+    const candidateIds = this.getVariantIdsFromProduct(candidate);
+    if (targetIds.fabricId > 0 && targetIds.fabricId !== candidateIds.fabricId) {
+      return false;
+    }
+    if (targetIds.colorId > 0 && targetIds.colorId !== candidateIds.colorId) {
+      return false;
+    }
+    if (targetIds.pricingGroupId > 0 && targetIds.pricingGroupId !== candidateIds.pricingGroupId) {
+      return false;
+    }
+    if (targetIds.supplierId > 0 && targetIds.supplierId !== candidateIds.supplierId) {
+      return false;
+    }
+    if (targetIds.matmapId > 0 && targetIds.matmapId !== candidateIds.matmapId) {
+      return false;
+    }
+    return true;
+  }
+
+  private buildRefreshedWishlistItem(existing: WishlistItem, latest: GroupedProduct, productId: number): WishlistItem {
+    const latestIds = this.getVariantIdsFromProduct(latest);
+    const fabricName = String(latest?.fabricname || latest?.fabric_name || existing.fabricName || '').trim();
+    const colorName = String(latest?.colorname || latest?.color_name || existing.colorName || '').trim();
+    const displayName = this.resolveWishlistDisplayName(latest, existing, fabricName, colorName);
+    const latestProductName = this.getProductTitle(latest) || existing.productName;
+    const nextProductId = productId > 0 ? productId : this.toNumber(existing.productId);
+    const nextVariantKey = this.buildWishlistVariantKeyFromProduct(latest);
+
+    return {
+      ...existing,
+      key: this.buildWishlistKey(nextProductId, nextVariantKey, existing.key),
+      variantKey: nextVariantKey || existing.variantKey,
+      productSlug: this.slugify(existing.productSlug || latestProductName || 'product'),
+      selectionSlug: this.slugify(
+        this.buildSelectionLabel(latest) || existing.selectionSlug || displayName || 'single_view'
+      ),
+      productId: nextProductId,
+      fabricId: latestIds.fabricId,
+      colorId: latestIds.colorId,
+      pricingGroupId: latestIds.pricingGroupId,
+      supplierId: latestIds.supplierId,
+      matmapId: latestIds.matmapId,
+      productName: latestProductName || existing.productName,
+      displayName,
+      fabricName: fabricName || existing.fabricName,
+      colorName: colorName || existing.colorName,
+      imageUrl: this.getProductImage(latest) || existing.imageUrl,
+      price: this.getPrice(latest),
+      addedAt: existing.addedAt
+    };
   }
 
   private loadGroupProductMeta(productIds: number[]): void {
@@ -1229,8 +1478,157 @@ getProductDescription(product: GroupedProduct): string {
     this.activeImageCompositions = 0;
   }
 
+  private getVariantIdsFromProduct(product: GroupedProduct): {
+    fabricId: number;
+    colorId: number;
+    pricingGroupId: number;
+    supplierId: number;
+    matmapId: number;
+  } {
+    return {
+      fabricId: this.toNumber(product?.fd_id || product?.['fabricid']),
+      colorId: this.toNumber(product?.cd_id || product?.['colorid']),
+      pricingGroupId: this.toNumber(product?.groupid || product?.['pricegroupid']),
+      supplierId: this.toNumber(product?.supplierid || product?.['supplier_id']),
+      matmapId: this.toNumber(product?.matmapid || product?.mapid)
+    };
+  }
+
+  private buildWishlistVariantKeyFromProduct(product: GroupedProduct): string {
+    const ids = this.getVariantIdsFromProduct(product);
+    const colorName = String(
+      product?.colorname || product?.color_name || product?.fabricname || product?.fabric_name || product?.productname || ''
+    ).trim();
+
+    return [
+      ids.fabricId,
+      ids.colorId,
+      ids.pricingGroupId,
+      ids.supplierId,
+      ids.matmapId,
+      this.slugify(colorName)
+    ].join('_');
+  }
+
+  private buildSelectionLabel(product: GroupedProduct): string {
+    const fabricName = String(product?.fabricname || product?.fabric_name || '').trim();
+    const colorName = String(product?.colorname || product?.color_name || '').trim();
+    if (fabricName && colorName) {
+      return `${fabricName}-${colorName}`;
+    }
+    return colorName || fabricName || 'single_view';
+  }
+
+  private resolveWishlistVariantIds(item: WishlistItem): {
+    fabricId: number;
+    colorId: number;
+    pricingGroupId: number;
+    supplierId: number;
+    matmapId: number;
+  } {
+    const fromVariantKey = this.parseVariantKeyIds(item.variantKey);
+
+    return {
+      fabricId: this.pickPositiveNumber(this.toNumber(item.fabricId), fromVariantKey.fabricId),
+      colorId: this.pickPositiveNumber(this.toNumber(item.colorId), fromVariantKey.colorId),
+      pricingGroupId: this.pickPositiveNumber(this.toNumber(item.pricingGroupId), fromVariantKey.pricingGroupId),
+      supplierId: this.pickPositiveNumber(this.toNumber(item.supplierId), fromVariantKey.supplierId),
+      matmapId: this.pickPositiveNumber(this.toNumber(item.matmapId), fromVariantKey.matmapId)
+    };
+  }
+
+  private parseVariantKeyIds(variantKey: string): {
+    fabricId: number;
+    colorId: number;
+    pricingGroupId: number;
+    supplierId: number;
+    matmapId: number;
+  } {
+    const parts = String(variantKey || '').split('_');
+    return {
+      fabricId: this.toNumber(parts[0]),
+      colorId: this.toNumber(parts[1]),
+      pricingGroupId: this.toNumber(parts[2]),
+      supplierId: this.toNumber(parts[3]),
+      matmapId: this.toNumber(parts[4])
+    };
+  }
+
+  private pickPositiveNumber(primary: number, fallback: number): number {
+    if (primary > 0) {
+      return primary;
+    }
+    return fallback > 0 ? fallback : 0;
+  }
+
+  private resolveWishlistDisplayName(
+    latest: GroupedProduct,
+    existing: WishlistItem,
+    fabricName: string,
+    colorName: string
+  ): string {
+    if (fabricName && colorName) {
+      return `${fabricName} ${colorName}`;
+    }
+    if (colorName) {
+      return colorName;
+    }
+    if (fabricName) {
+      return fabricName;
+    }
+
+    const latestName = this.getProductTitle(latest);
+    return latestName || existing.displayName || existing.productName || 'Saved item';
+  }
+
   private getWishlistKey(product: GroupedProduct): string {
+    const rootProductId = this.getRootProductId(product);
+    return this.buildWishlistKey(rootProductId, this.buildWishlistVariantKeyFromProduct(product), this.getLegacyWishlistKey(product));
+  }
+
+  private getLegacyWishlistKey(product: GroupedProduct): string {
     return `${this.toNumber(product.mapid)}_${this.toNumber(product.matmapid)}`;
+  }
+
+  private buildWishlistKey(productId: number, variantKey: string, fallbackKey = ''): string {
+    const normalizedVariantKey = String(variantKey || '').trim();
+    if (productId > 0 && normalizedVariantKey) {
+      return `${productId}_${normalizedVariantKey}`;
+    }
+
+    const fallback = String(fallbackKey || '').trim();
+    return fallback || normalizedVariantKey;
+  }
+
+  private findExistingWishlistKeys(product: GroupedProduct): string[] {
+    const keys = new Set<string>();
+    const rootProductId = this.getRootProductId(product);
+    const currentKey = this.getWishlistKey(product);
+    const legacyKey = this.getLegacyWishlistKey(product);
+
+    if (currentKey && this.wishlistService.has(currentKey)) {
+      keys.add(currentKey);
+    }
+    if (legacyKey && this.wishlistService.has(legacyKey)) {
+      keys.add(legacyKey);
+    }
+
+    this.wishlistService.getItems().forEach((item) => {
+      if (!item?.key) {
+        return;
+      }
+
+      const itemProductId = this.toNumber(item.productId);
+      if (rootProductId > 0 && itemProductId > 0 && itemProductId !== rootProductId) {
+        return;
+      }
+
+      if (this.matchesWishlistVariantIds(this.resolveWishlistVariantIds(item), product)) {
+        keys.add(item.key);
+      }
+    });
+
+    return Array.from(keys);
   }
 
   private getRootProductId(product: GroupedProduct): number {
@@ -1245,12 +1643,13 @@ getProductDescription(product: GroupedProduct): string {
     const productId = this.getRootProductId(product);
     const productName = this.getProductTitle(product);
     const displayName = this.getProductDisplayName(product);
+    const variantKey = this.buildWishlistVariantKeyFromProduct(product);
     return {
-      key: this.getWishlistKey(product),
+      key: this.buildWishlistKey(productId, variantKey, this.getLegacyWishlistKey(product)),
       productId,
-      variantKey: `${this.toNumber(product.fd_id)}_${this.toNumber(product.cd_id)}_${this.toNumber(product.groupid)}_${this.toNumber(product.supplierid)}`,
+      variantKey,
       productSlug: this.slugify(productName) || 'product',
-      selectionSlug: this.slugify(displayName) || 'single-view',
+      selectionSlug: this.slugify(this.buildSelectionLabel(product) || displayName || 'single_view'),
       fabricId: this.toNumber(product.fd_id),
       colorId: this.toNumber(product.cd_id),
       pricingGroupId: this.toNumber(product.groupid),
@@ -1272,6 +1671,10 @@ getProductDescription(product: GroupedProduct): string {
 
   private normalizeForMatch(value: string): string {
     return this.cleanText(value).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  }
+
+  private normalizeText(value: string): string {
+    return String(value || '').trim().toLowerCase().replace(/\s+/g, ' ');
   }
 
   private slugify(value: string): string {

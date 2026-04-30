@@ -422,6 +422,7 @@
         </div>
         <div class="wishlist-popup-head-actions">
           <button
+            mat-button
             type="button"
             *ngIf="wishlistCount > 0"
             (click)="clearWishlist($event)">
@@ -435,6 +436,13 @@
             <mat-icon>close</mat-icon>
           </button>
         </div>
+      </div>
+
+      <div class="wishlist-refresh-state" *ngIf="isWishlistRefreshing">
+        Refreshing latest prices and details...
+      </div>
+      <div class="wishlist-refresh-error" *ngIf="!isWishlistRefreshing && wishlistRefreshError">
+        {{ wishlistRefreshError }}
       </div>
 
       <div class="wishlist-popup-empty" *ngIf="wishlistItems.length === 0">
@@ -460,9 +468,11 @@
             <div class="wishlist-item-copy">
               <div class="wishlist-item-product">{{ item.productName || 'Product' }}</div>
               <h4>{{ item.displayName || 'Saved item' }}</h4>
-              <div class="wishlist-item-meta" *ngIf="getWishlistMetaParts(item).length > 0">
-                <span *ngFor="let part of getWishlistMetaParts(item)">{{ part }}</span>
-              </div>
+              <ng-container *ngIf="getWishlistMetaParts(item) as metaParts">
+                <div class="wishlist-item-meta" *ngIf="metaParts.length > 0">
+                  <span *ngFor="let metaPart of metaParts">{{ metaPart }}</span>
+                </div>
+              </ng-container>
               <div class="wishlist-item-added">
                 Saved {{ item.addedAt | date:'d MMM y' }}
               </div>
