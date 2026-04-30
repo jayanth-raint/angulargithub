@@ -91,6 +91,15 @@
         </div>
 
         <div class="header-tools">
+          <button
+            *ngIf="isMobileViewport && hasSidebar"
+            type="button"
+            class="mobile-filter-btn"
+            (click)="openMobileFilterDrawer($event)">
+            <mat-icon>tune</mat-icon>
+            <span>Filters</span>
+          </button>
+
           <!-- Wishlist launch button -->
           <button
             type="button"
@@ -156,83 +165,12 @@
       </section>
 
       <!-- Content: sidebar + grid -->
-      <section class="listing-content" [class.no-sidebar]="filterCategories.length === 0">
+      <section class="listing-content" [class.no-sidebar]="!hasSidebar || isMobileViewport">
 
         <!-- Filter sidebar -->
-        <aside class="sidebar" *ngIf="filterCategories.length > 0">
+        <aside class="sidebar" *ngIf="hasSidebar && !isMobileViewport">
           <div class="sidebar-card">
-            <div class="sidebar-head">
-              <h3>Filters</h3>
-              <button type="button" class="sidebar-clear-btn" (click)="clearAllFilters()">Clear all</button>
-            </div>
-
-            <div class="filter-search">
-              <label class="filter-search-label" for="grouping-filter-search">Search filters</label>
-              <div class="filter-search-field">
-                <mat-icon aria-hidden="true">search</mat-icon>
-                <input
-                  id="grouping-filter-search"
-                  type="text"
-                  placeholder="Search options"
-                  autocomplete="off"
-                  [value]="filterSearchTerm"
-                  (input)="onFilterSearchInput($event)">
-                <button
-                  *ngIf="filterSearchTerm"
-                  type="button"
-                  class="filter-search-clear-btn"
-                  aria-label="Clear filter search"
-                  (click)="clearFilterSearch()">
-                  <mat-icon>close</mat-icon>
-                </button>
-              </div>
-            </div>
-
-            <ng-container *ngIf="visibleFilterCategories as categoryViews">
-              <div class="filter-empty-state" *ngIf="categoryViews.length === 0">
-                No matching filters found.
-              </div>
-
-              <div class="filter-sections" *ngIf="categoryViews.length > 0">
-                <div class="filter-section" *ngFor="let categoryView of categoryViews; trackBy: trackByFilterCategoryView">
-                  <button
-                    type="button"
-                    class="filter-section-toggle"
-                    [class.search-active]="hasFilterSearch"
-                    [attr.aria-expanded]="!isFilterGroupCollapsed(categoryView.category.key)"
-                    (click)="toggleFilterGroup(categoryView.category.key)">
-                    <span class="filter-section-title">{{ categoryView.category.name }}</span>
-                    <mat-icon class="filter-section-caret" [class.collapsed]="isFilterGroupCollapsed(categoryView.category.key)">
-                      expand_more
-                    </mat-icon>
-                  </button>
-
-                  <div class="filter-section-body" *ngIf="!isFilterGroupCollapsed(categoryView.category.key)">
-                    <div class="filter-group">
-                      <mat-checkbox
-                        class="filter-option"
-                        *ngFor="let option of categoryView.values; trackBy: trackByFilterOption"
-                        [checked]="isFilterSelected(categoryView.category.key, option.value)"
-                        (change)="onFilterToggle(categoryView.category.key, option.value, $event.checked)">
-                        <span class="filter-option-content">
-                          <img
-                            *ngIf="getFilterOptionImageUrl(option) as imageUrl"
-                            class="filter-option-image"
-                            [src]="imageUrl"
-                            [attr.data-alt-src]="getFilterOptionAlternateImageUrl(option) || null"
-                            (error)="onFilterOptionImageError($event)"
-                            alt=""
-                            aria-hidden="true"
-                            loading="lazy"
-                            decoding="async">
-                          <span class="filter-option-label">{{ option.label }}</span>
-                        </span>
-                      </mat-checkbox>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </ng-container>
+            <ng-container *ngTemplateOutlet="filtersContent"></ng-container>
           </div>
         </aside>
 
@@ -394,6 +332,30 @@
         </div>
       </section>
     </div>
+
+    <div
+      class="mobile-filter-drawer-backdrop"
+      *ngIf="isMobileViewport && hasSidebar && isMobileFilterDrawerOpen"
+      (click)="closeMobileFilterDrawer($event)">
+      <aside class="mobile-filter-drawer" (click)="$event.stopPropagation()">
+        <div class="sidebar-card mobile-sidebar-card">
+          <div class="sidebar-head">
+            <h3>Filters</h3>
+            <div class="mobile-filter-actions">
+              <button type="button" class="sidebar-clear-btn" (click)="clearAllFilters()">Clear all</button>
+              <button
+                type="button"
+                class="mobile-filter-close-btn"
+                aria-label="Close filters"
+                (click)="closeMobileFilterDrawer($event)">
+                <mat-icon>close</mat-icon>
+              </button>
+            </div>
+          </div>
+          <ng-container *ngTemplateOutlet="filtersContent"></ng-container>
+        </div>
+      </aside>
+    </div>
   </ng-container>
 
   <!-- Wishlist popup -->
@@ -508,5 +470,75 @@
       </div>
     </div>
   </div>
+
+  <ng-template #filtersContent>
+    <div class="filter-search">
+      <label class="filter-search-label" for="grouping-filter-search">Search filters</label>
+      <div class="filter-search-field">
+        <mat-icon aria-hidden="true">search</mat-icon>
+        <input
+          id="grouping-filter-search"
+          type="text"
+          placeholder="Search options"
+          autocomplete="off"
+          [value]="filterSearchTerm"
+          (input)="onFilterSearchInput($event)">
+        <button
+          *ngIf="filterSearchTerm"
+          type="button"
+          class="filter-search-clear-btn"
+          aria-label="Clear filter search"
+          (click)="clearFilterSearch()">
+          <mat-icon>close</mat-icon>
+        </button>
+      </div>
+    </div>
+
+    <ng-container *ngIf="visibleFilterCategories as categoryViews">
+      <div class="filter-empty-state" *ngIf="categoryViews.length === 0">
+        No matching filters found.
+      </div>
+
+      <div class="filter-sections" *ngIf="categoryViews.length > 0">
+        <div class="filter-section" *ngFor="let categoryView of categoryViews; trackBy: trackByFilterCategoryView">
+          <button
+            type="button"
+            class="filter-section-toggle"
+            [class.search-active]="hasFilterSearch"
+            [attr.aria-expanded]="!isFilterGroupCollapsed(categoryView.category.key)"
+            (click)="toggleFilterGroup(categoryView.category.key)">
+            <span class="filter-section-title">{{ categoryView.category.name }}</span>
+            <mat-icon class="filter-section-caret" [class.collapsed]="isFilterGroupCollapsed(categoryView.category.key)">
+              expand_more
+            </mat-icon>
+          </button>
+
+          <div class="filter-section-body" *ngIf="!isFilterGroupCollapsed(categoryView.category.key)">
+            <div class="filter-group">
+              <mat-checkbox
+                class="filter-option"
+                *ngFor="let option of categoryView.values; trackBy: trackByFilterOption"
+                [checked]="isFilterSelected(categoryView.category.key, option.value)"
+                (change)="onFilterToggle(categoryView.category.key, option.value, $event.checked)">
+                <span class="filter-option-content">
+                  <img
+                    *ngIf="getFilterOptionImageUrl(option) as imageUrl"
+                    class="filter-option-image"
+                    [src]="imageUrl"
+                    [attr.data-alt-src]="getFilterOptionAlternateImageUrl(option) || null"
+                    (error)="onFilterOptionImageError($event)"
+                    alt=""
+                    aria-hidden="true"
+                    loading="lazy"
+                    decoding="async">
+                  <span class="filter-option-label">{{ option.label }}</span>
+                </span>
+              </mat-checkbox>
+            </div>
+          </div>
+        </div>
+      </div>
+    </ng-container>
+  </ng-template>
 
 </div>

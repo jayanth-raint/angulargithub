@@ -133,6 +133,8 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
 
   sortBy: SortKey = 'defaultsorting';
   isSortMenuOpen = false;
+  isMobileViewport = false;
+  isMobileFilterDrawerOpen = false;
 
   filterCategories: GroupFilter[] = [];
   selectedFilters: Record<string, Set<string>> = {};
@@ -160,6 +162,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   private readonly frameAlphaThreshold = 40;
   private readonly maxParallelImageCompositions = 4;
   private readonly wishlistRefreshPerPage = 2000;
+  private readonly mobileViewportMaxWidth = 860;
   private composedImageMap = new Map<string, string>();
   private composingImageKeys = new Set<string>();
   private failedImageKeys = new Set<string>();
@@ -187,6 +190,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
+    this.applyViewportMode();
     if (this.enableWishlist) {
       this.wishlistService.items$.pipe(takeUntil(this.destroy$)).subscribe(() => this.cd.markForCheck());
     }
@@ -216,8 +220,20 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     }
   }
 
+  @HostListener('window:resize')
+  onWindowResize(): void {
+    this.applyViewportMode();
+  }
+
   @HostListener('document:keydown.escape', ['$event'])
   onEscapeKeydown(event: Event): void {
+    if (this.isMobileFilterDrawerOpen) {
+      event.preventDefault();
+      this.isMobileFilterDrawerOpen = false;
+      this.cd.markForCheck();
+      return;
+    }
+
     if (this.isWishlistPopupOpen) {
       event.preventDefault();
       this.isWishlistPopupOpen = false;
@@ -234,6 +250,31 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     this.cd.markForCheck();
   }
 
+  private applyViewportMode(): void {
+    const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 1280;
+    const nextIsMobile = viewportWidth <= this.mobileViewportMaxWidth;
+    let shouldMarkForCheck = false;
+
+    if (this.isMobileViewport !== nextIsMobile) {
+      this.isMobileViewport = nextIsMobile;
+      shouldMarkForCheck = true;
+    }
+
+    if (nextIsMobile && this.isSortMenuOpen) {
+      this.isSortMenuOpen = false;
+      shouldMarkForCheck = true;
+    }
+
+    if (!nextIsMobile && this.isMobileFilterDrawerOpen) {
+      this.isMobileFilterDrawerOpen = false;
+      shouldMarkForCheck = true;
+    }
+
+    if (shouldMarkForCheck) {
+      this.cd.markForCheck();
+    }
+  }
+
   get totalGroupProductCount(): number {
     return this.allGroups.reduce((sum, g) => sum + g.productIds.length, 0);
   }
@@ -248,6 +289,10 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
 
   get activeFilterCount(): number {
     return Object.values(this.selectedFilters).reduce((sum, set) => sum + (set?.size || 0), 0);
+  }
+
+  get hasSidebar(): boolean {
+    return this.filterCategories.length > 0;
   }
 
   get canGoToPreviousPage(): boolean {
@@ -397,6 +442,31 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   clearFilterSearch(): void {
     if (!this.filterSearchTerm) { return; }
     this.filterSearchTerm = '';
+    this.cd.markForCheck();
+  }
+
+  openMobileFilterDrawer(event?: Event): void {
+    event?.preventDefault();
+    event?.stopPropagation();
+    if (!this.isMobileViewport || !this.hasSidebar) {
+      return;
+    }
+    if (this.isMobileFilterDrawerOpen) {
+      return;
+    }
+    this.isSortMenuOpen = false;
+    this.isWishlistPopupOpen = false;
+    this.isMobileFilterDrawerOpen = true;
+    this.cd.markForCheck();
+  }
+
+  closeMobileFilterDrawer(event?: Event): void {
+    event?.preventDefault();
+    event?.stopPropagation();
+    if (!this.isMobileFilterDrawerOpen) {
+      return;
+    }
+    this.isMobileFilterDrawerOpen = false;
     this.cd.markForCheck();
   }
 
@@ -596,6 +666,7 @@ getProductDescription(product: GroupedProduct): string {
     event?.stopPropagation();
     if (this.isWishlistPopupOpen) { return; }
     this.isSortMenuOpen = false;
+    this.isMobileFilterDrawerOpen = false;
     this.isWishlistPopupOpen = true;
     this.wishlistRefreshError = null;
     this.refreshWishlistItemsFromApi();
@@ -773,6 +844,7 @@ getProductDescription(product: GroupedProduct): string {
     this.sortBy = 'defaultsorting';
     this.filterSearchTerm = '';
     this.filterCategories = [];
+    this.isMobileFilterDrawerOpen = false;
     this.isWishlistPopupOpen = false;
     this.isWishlistRefreshing = false;
     this.wishlistRefreshError = null;
