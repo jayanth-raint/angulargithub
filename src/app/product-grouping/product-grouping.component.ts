@@ -68,6 +68,11 @@ interface GroupFilterOption {
   categoryId: number | null;
 }
 
+interface GroupFilterView {
+  category: GroupFilter;
+  values: GroupFilterOption[];
+}
+
 interface ProductGroupSection {
   name: string;
   routeSegment: string;
@@ -126,6 +131,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   filterCategories: GroupFilter[] = [];
   selectedFilters: Record<string, Set<string>> = {};
   collapsedFilterGroups: Record<string, boolean> = {};
+  filterSearchTerm = '';
 
   enableWishlist = true;
   isWishlistPopupOpen = false;
@@ -136,6 +142,9 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
 
   readonly imgpath = `${environment.apiUrl}/api/public/storage/attachments/${environment.apiName}/material/colour/`;
   readonly skeletonCards = Array.from({ length: 6 });
+  readonly skeletonGroupChips = Array.from({ length: 4 });
+  readonly skeletonFilterBlocks = Array.from({ length: 3 });
+  readonly skeletonFilterLines = Array.from({ length: 4 });
   private readonly composedImageCacheLimit = 160;
   private readonly imageLoadPromiseCacheLimit = 300;
   private readonly frameTransparentRegionCacheLimit = 200;
@@ -247,13 +256,17 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     return cat.key;
   }
 
+  trackByFilterCategoryView(_: number, view: GroupFilterView): string {
+    return view.category.key;
+  }
+
   trackByFilterOption(_: number, option: GroupFilterOption): string {
     return String(option.id ?? option.value);
   }
 
   getFilterOptionImageUrl(option: GroupFilterOption | null | undefined): string {
     const image = String(option?.image || '').trim();
-    if (!image) { return ''; }
+    if (!image) { return this.filterOptionFallbackImageUrl; }
     return this.resolveStorageImageUrl(image);
   }
 
@@ -347,12 +360,61 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     this.loadGroupProducts();
   }
 
+  onFilterSearchInput(event: Event): void {
+    const target = event.target as HTMLInputElement | null;
+    this.filterSearchTerm = String(target?.value || '');
+    this.cd.markForCheck();
+  }
+
+  clearFilterSearch(): void {
+    if (!this.filterSearchTerm) { return; }
+    this.filterSearchTerm = '';
+    this.cd.markForCheck();
+  }
+
+  get hasFilterSearch(): boolean {
+    return this.normalizeFilterValue(this.filterSearchTerm).length > 0;
+  }
+
+  get visibleFilterCategories(): GroupFilterView[] {
+    const normalizedSearch = this.normalizeFilterValue(this.filterSearchTerm);
+    const hasSearch = normalizedSearch.length > 0;
+
+    return this.filterCategories
+      .map((category) => {
+        const allValues = Array.isArray(category?.values) ? category.values : [];
+        if (!allValues.length) { return null; }
+
+        const categoryMatches = hasSearch && this.normalizeFilterValue(category.name).includes(normalizedSearch);
+        const values = !hasSearch || categoryMatches
+          ? allValues
+          : allValues.filter((value) => {
+              const label = String(value?.label || value?.value || '').trim();
+              return this.normalizeFilterValue(label).includes(normalizedSearch);
+            });
+
+        if (!values.length) { return null; }
+
+        return {
+          category,
+          values
+        } as GroupFilterView;
+      })
+      .filter((view): view is GroupFilterView => !!view);
+  }
+
   toggleFilterGroup(key: string): void {
+    if (this.hasFilterSearch) {
+      return;
+    }
     this.collapsedFilterGroups[key] = !this.collapsedFilterGroups[key];
     this.cd.markForCheck();
   }
 
   isFilterGroupCollapsed(key: string): boolean {
+    if (this.hasFilterSearch) {
+      return false;
+    }
     return !!this.collapsedFilterGroups[key];
   }
 
@@ -635,6 +697,7 @@ getProductDescription(product: GroupedProduct): string {
     this.currentPage = 1;
     this.selectedFilters = {};
     this.sortBy = 'defaultsorting';
+    this.filterSearchTerm = '';
     this.filterCategories = [];
     this.resetCardImageCompositionCaches();
     this.loadGroupProductMeta(productIds);

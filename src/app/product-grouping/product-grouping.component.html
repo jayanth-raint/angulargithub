@@ -2,26 +2,60 @@
 
   <!-- Groups loading skeleton -->
   <ng-container *ngIf="isLoading">
-    <div class="listing-main">
-      <div class="listing-skeleton-header">
-        <div class="skeleton skeleton-title"></div>
+    <div class="listing-main listing-skeleton" aria-hidden="true">
+      <section class="listing-header listing-skeleton-header">
+        <div class="header-copy skeleton-copy">
+          <div class="skeleton skeleton-title"></div>
+          <div class="skeleton skeleton-subtitle"></div>
+          <div class="skeleton skeleton-count"></div>
+        </div>
         <div class="skeleton-tools">
           <div class="skeleton skeleton-top-action"></div>
           <div class="skeleton skeleton-sort"></div>
         </div>
+      </section>
+
+      <div class="group-nav skeleton-nav">
+        <div class="skeleton skeleton-chip" *ngFor="let _ of skeletonGroupChips"></div>
       </div>
-      <div class="listing-content no-sidebar">
-        <div class="products-grid cols-3">
-          <div class="product-card-wrap skeleton-card" *ngFor="let _ of skeletonCards">
-            <div class="skeleton skeleton-card-image"></div>
-            <div class="skeleton-card-body">
-              <div class="skeleton skeleton-card-title"></div>
-              <div class="skeleton skeleton-card-line"></div>
-              <div class="skeleton skeleton-card-btn"></div>
+
+      <section class="listing-content">
+        <aside class="sidebar">
+          <div class="sidebar-card skeleton-sidebar-card">
+            <div class="sidebar-head">
+              <div class="skeleton skeleton-filter-head"></div>
+              <div class="skeleton skeleton-filter-clear"></div>
+            </div>
+
+            <div class="skeleton-filter-block" *ngFor="let _ of skeletonFilterBlocks">
+              <div class="skeleton skeleton-filter-title"></div>
+              <div class="skeleton skeleton-filter-line" *ngFor="let __ of skeletonFilterLines"></div>
+            </div>
+          </div>
+        </aside>
+
+        <div class="products-wrapper">
+          <div class="products-grid cols-3 skeleton-products-grid">
+            <div class="product-card-wrap skeleton-card" *ngFor="let _ of skeletonCards">
+              <div class="skeleton skeleton-card-image"></div>
+              <div class="skeleton-card-body">
+                <div class="skeleton-card-top">
+                  <div class="skeleton-card-copy">
+                    <div class="skeleton skeleton-card-type"></div>
+                    <div class="skeleton skeleton-card-title"></div>
+                    <div class="skeleton skeleton-card-line"></div>
+                    <div class="skeleton skeleton-card-line short"></div>
+                  </div>
+                  <div class="skeleton skeleton-card-swatch"></div>
+                </div>
+                <div class="skeleton skeleton-card-price-label"></div>
+                <div class="skeleton skeleton-card-price"></div>
+                <div class="skeleton skeleton-card-btn"></div>
+              </div>
             </div>
           </div>
         </div>
-      </div>
+      </section>
     </div>
   </ng-container>
 
@@ -132,42 +166,73 @@
               <button type="button" class="sidebar-clear-btn" (click)="clearAllFilters()">Clear all</button>
             </div>
 
-            <div class="filter-section" *ngFor="let cat of filterCategories; trackBy: trackByFilterCategory">
-              <button
-                type="button"
-                class="filter-section-toggle"
-                [attr.aria-expanded]="!isFilterGroupCollapsed(cat.key)"
-                (click)="toggleFilterGroup(cat.key)">
-                <span class="filter-section-title">{{ cat.name }}</span>
-                <mat-icon class="filter-section-caret" [class.collapsed]="isFilterGroupCollapsed(cat.key)">
-                  expand_more
-                </mat-icon>
-              </button>
-
-              <div class="filter-section-body" *ngIf="!isFilterGroupCollapsed(cat.key)">
-                <div class="filter-group">
-                  <mat-checkbox
-                    class="filter-option"
-                    *ngFor="let option of cat.values; trackBy: trackByFilterOption"
-                    [checked]="isFilterSelected(cat.key, option.value)"
-                    (change)="onFilterToggle(cat.key, option.value, $event.checked)">
-                    <span class="filter-option-content">
-                      <img
-                        *ngIf="getFilterOptionImageUrl(option) as imageUrl"
-                        class="filter-option-image"
-                        [src]="imageUrl"
-                        [attr.data-alt-src]="getFilterOptionAlternateImageUrl(option) || null"
-                        (error)="onFilterOptionImageError($event)"
-                        alt=""
-                        aria-hidden="true"
-                        loading="lazy"
-                        decoding="async">
-                      <span class="filter-option-label">{{ option.label }}</span>
-                    </span>
-                  </mat-checkbox>
-                </div>
+            <div class="filter-search">
+              <label class="filter-search-label" for="grouping-filter-search">Search filters</label>
+              <div class="filter-search-field">
+                <mat-icon aria-hidden="true">search</mat-icon>
+                <input
+                  id="grouping-filter-search"
+                  type="text"
+                  placeholder="Search options"
+                  autocomplete="off"
+                  [value]="filterSearchTerm"
+                  (input)="onFilterSearchInput($event)">
+                <button
+                  *ngIf="filterSearchTerm"
+                  type="button"
+                  class="filter-search-clear-btn"
+                  aria-label="Clear filter search"
+                  (click)="clearFilterSearch()">
+                  <mat-icon>close</mat-icon>
+                </button>
               </div>
             </div>
+
+            <ng-container *ngIf="visibleFilterCategories as categoryViews">
+              <div class="filter-empty-state" *ngIf="categoryViews.length === 0">
+                No matching filters found.
+              </div>
+
+              <div class="filter-sections" *ngIf="categoryViews.length > 0">
+                <div class="filter-section" *ngFor="let categoryView of categoryViews; trackBy: trackByFilterCategoryView">
+                  <button
+                    type="button"
+                    class="filter-section-toggle"
+                    [class.search-active]="hasFilterSearch"
+                    [attr.aria-expanded]="!isFilterGroupCollapsed(categoryView.category.key)"
+                    (click)="toggleFilterGroup(categoryView.category.key)">
+                    <span class="filter-section-title">{{ categoryView.category.name }}</span>
+                    <mat-icon class="filter-section-caret" [class.collapsed]="isFilterGroupCollapsed(categoryView.category.key)">
+                      expand_more
+                    </mat-icon>
+                  </button>
+
+                  <div class="filter-section-body" *ngIf="!isFilterGroupCollapsed(categoryView.category.key)">
+                    <div class="filter-group">
+                      <mat-checkbox
+                        class="filter-option"
+                        *ngFor="let option of categoryView.values; trackBy: trackByFilterOption"
+                        [checked]="isFilterSelected(categoryView.category.key, option.value)"
+                        (change)="onFilterToggle(categoryView.category.key, option.value, $event.checked)">
+                        <span class="filter-option-content">
+                          <img
+                            *ngIf="getFilterOptionImageUrl(option) as imageUrl"
+                            class="filter-option-image"
+                            [src]="imageUrl"
+                            [attr.data-alt-src]="getFilterOptionAlternateImageUrl(option) || null"
+                            (error)="onFilterOptionImageError($event)"
+                            alt=""
+                            aria-hidden="true"
+                            loading="lazy"
+                            decoding="async">
+                          <span class="filter-option-label">{{ option.label }}</span>
+                        </span>
+                      </mat-checkbox>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </ng-container>
           </div>
         </aside>
 
@@ -180,8 +245,17 @@
               <div class="product-card-wrap skeleton-card" *ngFor="let _ of skeletonCards">
                 <div class="skeleton skeleton-card-image"></div>
                 <div class="skeleton-card-body">
-                  <div class="skeleton skeleton-card-title"></div>
-                  <div class="skeleton skeleton-card-line"></div>
+                  <div class="skeleton-card-top">
+                    <div class="skeleton-card-copy">
+                      <div class="skeleton skeleton-card-type"></div>
+                      <div class="skeleton skeleton-card-title"></div>
+                      <div class="skeleton skeleton-card-line"></div>
+                      <div class="skeleton skeleton-card-line short"></div>
+                    </div>
+                    <div class="skeleton skeleton-card-swatch"></div>
+                  </div>
+                  <div class="skeleton skeleton-card-price-label"></div>
+                  <div class="skeleton skeleton-card-price"></div>
                   <div class="skeleton skeleton-card-btn"></div>
                 </div>
               </div>

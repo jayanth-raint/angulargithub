@@ -476,6 +476,95 @@
 
 .sidebar-clear-btn:hover { color: #d8495c; }
 
+.filter-search {
+  margin-bottom: 12px;
+}
+
+.filter-search-label {
+  display: block;
+  margin: 0 0 6px;
+  color: #5d728b;
+  font-size: 12px;
+  line-height: 1.2;
+  font-weight: 700;
+}
+
+.filter-search-field {
+  min-height: 38px;
+  border: 1px solid #d4dfeb;
+  border-radius: 10px;
+  background: #fff;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+}
+
+.filter-search-field .mat-icon {
+  width: 16px;
+  height: 16px;
+  font-size: 16px;
+  line-height: 16px;
+  color: #7388a1;
+  flex-shrink: 0;
+}
+
+.filter-search-field input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 36px;
+  border: 0;
+  background: transparent;
+  color: #1e3d60;
+  font-size: 13px;
+  line-height: 1.2;
+  font-weight: 600;
+}
+
+.filter-search-field input:focus {
+  outline: none;
+}
+
+.filter-search-field:focus-within {
+  border-color: rgba(var(--primary-color-rgb), 0.4);
+  box-shadow: 0 0 0 2px rgba(var(--primary-color-rgb), 0.14);
+}
+
+.filter-search-clear-btn {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 999px;
+  background: #edf3f9;
+  color: #345576;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.filter-search-clear-btn .mat-icon {
+  width: 15px;
+  height: 15px;
+  font-size: 15px;
+  line-height: 15px;
+}
+
+.filter-empty-state {
+  margin: 4px 0 0;
+  color: #5c728d;
+  font-size: 13px;
+  line-height: 1.3;
+  font-weight: 600;
+}
+
+.filter-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
 .filter-section {
   border-top: 1px solid #e3ebf4;
   padding-top: 12px;
@@ -500,6 +589,10 @@
   font-weight: 600;
   text-align: left;
   cursor: pointer;
+}
+
+.filter-section-toggle.search-active {
+  cursor: default;
 }
 
 .filter-section-caret {
@@ -869,10 +962,15 @@
 }
 
 /* ── Skeleton cards ── */
+.listing-skeleton {
+  pointer-events: none;
+}
+
 .skeleton-card {
   border: 1px solid rgba(24, 49, 60, 0.06);
   border-radius: 20px;
   overflow: hidden;
+  background: #fff;
 }
 
 .skeleton-card-body {
@@ -880,6 +978,7 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-height: 200px;
 }
 
 .skeleton {
@@ -893,13 +992,134 @@
 
 @keyframes shimmer { to { background-position-x: -200%; } }
 
-.skeleton-title { height: 28px; width: 60%; }
+.skeleton-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.skeleton-title { height: 46px; width: clamp(230px, 38vw, 420px); }
+.skeleton-subtitle { height: 14px; width: clamp(170px, 24vw, 230px); }
+.skeleton-count { height: 16px; width: clamp(150px, 22vw, 210px); }
 .skeleton-top-action { height: 36px; width: 120px; border-radius: 999px; }
-.skeleton-sort { height: 36px; width: 140px; border-radius: 999px; }
-.skeleton-card-image { aspect-ratio: 4 / 3; border-radius: 0; }
-.skeleton-card-title { height: 20px; width: 80%; }
-.skeleton-card-line { height: 14px; width: 50%; }
-.skeleton-card-btn { height: 36px; border-radius: 999px; }
+.skeleton-sort { height: 44px; width: 198px; border-radius: 999px; }
+
+.skeleton-nav {
+  gap: 10px;
+}
+
+.skeleton-chip {
+  width: 118px;
+  height: 34px;
+  border-radius: 999px;
+}
+
+.skeleton-sidebar-card {
+  border: 1px solid #d8e1ec;
+}
+
+.skeleton-filter-head {
+  width: 44%;
+  height: 18px;
+}
+
+.skeleton-filter-clear {
+  width: 62px;
+  height: 14px;
+}
+
+.skeleton-filter-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.skeleton-filter-block + .skeleton-filter-block {
+  margin-top: 14px;
+}
+
+.skeleton-filter-title {
+  width: 56%;
+  height: 15px;
+}
+
+.skeleton-filter-line {
+  width: 100%;
+  height: 14px;
+}
+
+.skeleton-filter-line:nth-child(odd) {
+  width: 88%;
+}
+
+.skeleton-products-grid {
+  pointer-events: none;
+}
+
+.skeleton-card-image {
+  width: 100%;
+  min-height: 252px;
+  border-radius: 0;
+}
+
+.skeleton-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.skeleton-card-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.skeleton-card-type {
+  width: 42%;
+  height: 13px;
+}
+
+.skeleton-card-title {
+  width: 78%;
+  height: 24px;
+  margin-top: 7px;
+}
+
+.skeleton-card-line {
+  width: 100%;
+  height: 14px;
+  margin-top: 7px;
+}
+
+.skeleton-card-line.short {
+  width: 84%;
+}
+
+.skeleton-card-swatch {
+  width: 68px;
+  min-width: 68px;
+  height: 68px;
+  border-radius: 8px;
+}
+
+.skeleton-card-price-label {
+  width: 34%;
+  height: 14px;
+  margin-top: 10px;
+}
+
+.skeleton-card-price {
+  width: 46%;
+  height: 24px;
+  margin-top: 6px;
+}
+
+.skeleton-card-btn {
+  width: 100%;
+  height: 36px;
+  margin-top: auto;
+  border-radius: 999px;
+}
 
 .listing-skeleton-header {
   display: flex;
