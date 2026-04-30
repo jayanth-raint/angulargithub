@@ -522,7 +522,7 @@
                 (change)="onFilterToggle(categoryView.category.key, option.value, $event.checked)">
                 <span class="filter-option-content">
                   <img
-                    *ngIf="getFilterOptionImageUrl(option) as imageUrl"
+                    *ngIf="option.image && getFilterOptionImageUrl(option) as imageUrl"
                     class="filter-option-image"
                     [src]="imageUrl"
                     [attr.data-alt-src]="getFilterOptionAlternateImageUrl(option) || null"

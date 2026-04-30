@@ -73,10 +73,16 @@ interface GroupFilterView {
   values: GroupFilterOption[];
 }
 
+interface GroupProductOption {
+  id: number;
+  name: string;
+}
+
 interface ProductGroupSection {
   name: string;
   routeSegment: string;
   productIds: number[];
+  products: GroupProductOption[];
 }
 
 interface GroupProductMeta {
@@ -100,6 +106,7 @@ interface WishlistRefreshProductData {
 })
 export class ProductGroupingComponent implements OnInit, OnDestroy {
   @ViewChild('sortDropdownRef') sortDropdownRef?: ElementRef<HTMLElement>;
+  private readonly localProductFilterKey = '__products';
 
   private readonly destroy$ = new Subject<void>();
   private readonly apiContext = {
@@ -121,6 +128,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   noGroupMatch = false;
 
   allGroups: ProductGroupSection[] = [];
+  activeGroupProducts: GroupProductOption[] = [];
   selectedGroupProductIds: number[] = [];
 
   isListLoading = false;
@@ -292,7 +300,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   }
 
   get hasSidebar(): boolean {
-    return this.filterCategories.length > 0;
+    return this.getAllFilterCategories().length > 0;
   }
 
   get canGoToPreviousPage(): boolean {
@@ -424,13 +432,14 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
       this.selectedFilters[filterKey].delete(normalized);
     }
     this.currentPage = 1;
-    this.loadGroupProducts();
+    this.loadGroupProducts(this.isLocalFilterKey(filterKey));
   }
 
   clearAllFilters(): void {
+    const shouldReloadFilters = this.hasActiveLocalFilters();
     this.selectedFilters = {};
     this.currentPage = 1;
-    this.loadGroupProducts();
+    this.loadGroupProducts(shouldReloadFilters);
   }
 
   onFilterSearchInput(event: Event): void {
@@ -478,7 +487,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     const normalizedSearch = this.normalizeFilterValue(this.filterSearchTerm);
     const hasSearch = normalizedSearch.length > 0;
 
-    return this.filterCategories
+    return this.getAllFilterCategories()
       .map((category) => {
         const allValues = Array.isArray(category?.values) ? category.values : [];
         if (!allValues.length) { return null; }
@@ -605,6 +614,12 @@ getProductDescription(product: GroupedProduct): string {
 
   getProductTitle(product: GroupedProduct): string {
     return String(product?.productname || '').trim() || 'Product';
+  }
+
+  getGroupProductLabel(product: GroupProductOption): string {
+    const productId = this.toNumber(product?.id);
+    const metaName = productId > 0 ? this.cleanText(this.productMetaById.get(productId)?.name) : '';
+    return metaName || this.cleanText(product?.name) || 'Product';
   }
 
   getPrice(product: GroupedProduct): number {
@@ -778,20 +793,30 @@ getProductDescription(product: GroupedProduct): string {
       .map(([groupName, products]) => {
         const rawGroupName = this.cleanText(groupName);
         const displayGroupName = rawGroupName.replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
-        const ids = this.toArray(products)
-          .map(p => {
+        const seenIds = new Set<number>();
+        const items = this.toArray(products)
+          .map((p): GroupProductOption | null => {
             const id = this.toNumber(p?.id);
             const name = this.cleanText(p?.product_name || p?.productname || p?.label);
             if (id > 0 && name) {
               this.productNameToId.set(this.normalizeForMatch(name), id);
             }
-            return id;
+            if (id <= 0 || seenIds.has(id)) {
+              return null;
+            }
+
+            seenIds.add(id);
+            return {
+              id,
+              name: name || `Product ${id}`
+            };
           })
-          .filter(id => id > 0);
+          .filter((item): item is GroupProductOption => item !== null);
         return {
           name: displayGroupName || rawGroupName,
           routeSegment: rawGroupName,
-          productIds: [...new Set(ids)]
+          productIds: items.map((item) => item.id),
+          products: items
         };
       })
       .filter(g => !!g.name && g.productIds.length > 0);
@@ -800,6 +825,7 @@ getProductDescription(product: GroupedProduct): string {
   private applyGroupSelection(): void {
     if (!this.allGroups.length) {
       this.selectedGroupName = null;
+      this.activeGroupProducts = [];
       this.selectedGroupProductIds = [];
       this.noGroupMatch = false;
       return;
@@ -807,6 +833,7 @@ getProductDescription(product: GroupedProduct): string {
 
     if (!this.requestedGroup) {
       this.selectedGroupName = null;
+      this.activeGroupProducts = [];
       this.selectedGroupProductIds = [...new Set(this.allGroups.flatMap(g => g.productIds))];
       this.noGroupMatch = false;
       this.loadGroupContent();
@@ -817,6 +844,7 @@ getProductDescription(product: GroupedProduct): string {
     const found = this.allGroups.find(g => this.groupMatches(requested, g.name));
     if (!found) {
       this.selectedGroupName = null;
+      this.activeGroupProducts = [];
       this.selectedGroupProductIds = [];
       this.noGroupMatch = true;
       this.groupProducts = [];
@@ -825,6 +853,7 @@ getProductDescription(product: GroupedProduct): string {
     }
 
     this.selectedGroupName = found.name;
+    this.activeGroupProducts = found.products;
     this.selectedGroupProductIds = found.productIds;
     this.noGroupMatch = false;
     this.loadGroupContent();
@@ -1063,7 +1092,7 @@ getProductDescription(product: GroupedProduct): string {
   }
 
   private loadGroupProducts(includeFilters = false): void {
-    const productIds = this.selectedGroupProductIds;
+    const productIds = this.getScopedProductIds();
     if (!productIds.length) {
       this.groupProducts = [];
       this.totalProducts = 0;
@@ -1181,9 +1210,66 @@ getProductDescription(product: GroupedProduct): string {
   private buildFilterData(): Record<string, string[]> {
     const result: Record<string, string[]> = {};
     Object.entries(this.selectedFilters).forEach(([key, set]) => {
+      if (this.isLocalFilterKey(key)) { return; }
       if (set && set.size > 0) { result[key] = Array.from(set); }
     });
     return result;
+  }
+
+  private getAllFilterCategories(): GroupFilter[] {
+    const categories = [...this.filterCategories];
+    const productFilter = this.buildLocalProductFilter();
+    if (productFilter) {
+      categories.unshift(productFilter);
+    }
+    return categories;
+  }
+
+  private buildLocalProductFilter(): GroupFilter | null {
+    if (!this.selectedGroupName || this.activeGroupProducts.length <= 1) {
+      return null;
+    }
+
+    return {
+      name: 'Products',
+      key: this.localProductFilterKey,
+      values: this.activeGroupProducts.map((product) => ({
+        value: String(product.id),
+        label: this.getGroupProductLabel(product),
+        count: null,
+        image: '',
+        id: product.id,
+        categoryId: null
+      }))
+    };
+  }
+
+  private getScopedProductIds(): number[] {
+    const baseProductIds = [...new Set(
+      this.selectedGroupProductIds
+        .map((productId) => this.toNumber(productId))
+        .filter((productId) => productId > 0)
+    )];
+
+    const selectedProductIds = Array.from(this.selectedFilters[this.localProductFilterKey] || [])
+      .map((value) => this.toNumber(value))
+      .filter((productId) => productId > 0);
+
+    if (!selectedProductIds.length) {
+      return baseProductIds;
+    }
+
+    const baseProductIdSet = new Set(baseProductIds);
+    const scopedProductIds = selectedProductIds.filter((productId) => baseProductIdSet.has(productId));
+    return scopedProductIds.length ? scopedProductIds : baseProductIds;
+  }
+
+  private isLocalFilterKey(filterKey: string): boolean {
+    return String(filterKey || '').trim() === this.localProductFilterKey;
+  }
+
+  private hasActiveLocalFilters(): boolean {
+    return (this.selectedFilters[this.localProductFilterKey]?.size || 0) > 0;
   }
 
   private getCardImageForSlot(slotKey: string, product: GroupedProduct): string {
