@@ -1643,7 +1643,7 @@
   padding: 14px 14px 14px;
   display: flex;
   flex-direction: column;
-  min-height: 188px;
+  min-height: 150px;
 }
 
 .card-info-row {
@@ -1696,6 +1696,7 @@
 }
 
 .product-desc {
+  display: none;
   margin: 8px 0 0;
   font-size: 14px !important;
   line-height: 1.4 !important;
@@ -1792,6 +1793,7 @@
   font-size: 12px !important;
   line-height: 1.25 !important;
   font-weight: 400;
+  white-space: nowrap;
 }
 
 .price-block {
@@ -1801,7 +1803,11 @@
 }
 
 .price-block.no-extra-price {
-  justify-content: end;
+  min-height: 0;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 8px;
+  justify-content: flex-start;
 }
 
 .price {
@@ -1862,6 +1868,10 @@
 .card-actions.single-action .customize-btn,
 .card-actions.single-action .sample-btn {
   width: 100%;
+}
+
+.card-actions.single-action {
+  margin-top: 12px;
 }
 
 .card-actions.single-action app-freesample.sample-action {
@@ -2622,6 +2632,11 @@ button.sort-menu-option {
 .products-grid.cols-1 .product-card:not(.skeleton-product-card) .price-wrap {
   margin-top: 6px;
   justify-content: flex-end;
+}
+
+.products-grid.cols-1 .product-card:not(.skeleton-product-card) .price-block.no-extra-price {
+  align-items: baseline;
+  text-align: left;
 }
 
 .products-grid.cols-1 .product-card:not(.skeleton-product-card) .price {

@@ -506,7 +506,7 @@
                 [class.has-extra-price]="hasExtraOffer(product)"
                 [class.no-extra-price]="!hasExtraOffer(product)">
                 <div class="price-label">
-                  {{ hasExtraOffer(product) ? 'Offer price' : 'Starting from' }}
+                  {{ getPriceLabel(product) }}
                 </div>
                 <div class="price-wrap">
                   <span class="price">
@@ -658,7 +658,7 @@
                 [class.has-extra-price]="hasExtraOffer(group.activeVariant)"
                 [class.no-extra-price]="!hasExtraOffer(group.activeVariant)">
                 <div class="price-label">
-                  {{ hasExtraOffer(group.activeVariant) ? 'Offer price' : 'Starting from' }}
+                  {{ getPriceLabel(group.activeVariant) }}
                 </div>
                 <div class="price-wrap">
                   <span class="price">

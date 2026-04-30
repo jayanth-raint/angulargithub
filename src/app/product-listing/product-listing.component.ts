@@ -58,6 +58,8 @@ interface ListingProductItem {
   minprice?: string | number;
   minimum_price?: string | number;
   price?: string | number;
+  ecom_unitcost?: string | number;
+  unitcost?: string | number;
   extraoffer?: string | number;
   extra_offer?: string | number;
   colorimage?: string;
@@ -1764,6 +1766,9 @@ export class ProductListingComponent implements OnInit, OnDestroy {
       option?.optionname || option?.name || option?.label || option?.value || `Accessory ${fallbackIndex + 1}`
     ).trim();
     const optionImage = String(option?.optionimage || option?.option_image || option?.image || '').trim();
+    const unitCost = option?.ecom_unitcost ?? option?.unitcost ?? option?.unit_cost;
+    const resolvedPrice =
+      unitCost ?? option?.minprice ?? option?.minimum_price ?? option?.price ?? option?.finalprice ?? 0;
 
     return {
       category: this.accessoriesProductCategoryId,
@@ -1788,10 +1793,13 @@ export class ProductListingComponent implements OnInit, OnDestroy {
       optionimage: optionImage,
       image: optionImage,
       ecomdescription: option?.ecomdescription || option?.description || '',
-      minprice: option?.minprice ?? option?.minimum_price ?? option?.price ?? option?.finalprice ?? 0,
-      minimum_price: option?.minimum_price ?? option?.minprice ?? option?.price ?? option?.finalprice ?? 0,
-      prices: option?.prices ?? option?.price ?? 0,
-      finalprice: option?.finalprice ?? option?.price ?? 0
+      ecom_unitcost: unitCost,
+      unitcost: unitCost,
+      minprice: resolvedPrice,
+      minimum_price: resolvedPrice,
+      price: resolvedPrice,
+      prices: option?.prices ?? resolvedPrice,
+      finalprice: option?.finalprice ?? resolvedPrice
     };
   }
 
@@ -3165,7 +3173,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     const description = descriptionRaw
       ? (descriptionRaw.length > 95 ? `${descriptionRaw.slice(0, 95)}...` : descriptionRaw)
       : 'Stylish and versatile design for any space.';
-    const originalPrice = this.toNumber(product?.minprice ?? product?.minimum_price ?? product?.price);
+    const originalPrice = this.resolveProductCardPrice(product);
     const offerPercentRaw = this.toNumber(
       product?.extraoffer ?? product?.extra_offer ?? product?.['extra offer']
     );
@@ -3863,7 +3871,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     if (Number.isFinite(listing?.price)) {
       return Number(listing?.price);
     }
-    return this.toNumber(product?.minprice ?? product?.minimum_price ?? product?.price);
+    return this.resolveProductCardPrice(product);
   }
 
   getOriginalPrice(product: ListingProductItem): number {
@@ -3871,6 +3879,22 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     if (Number.isFinite(listing?.originalPrice)) {
       return Number(listing?.originalPrice);
     }
+    return this.resolveProductCardPrice(product);
+  }
+
+  private resolveProductCardPrice(product: ListingProductItem | null | undefined): number {
+    if (!product) {
+      return 0;
+    }
+
+    const categoryId = this.toNumber(product?.category || this.productCategory);
+    if (categoryId === this.accessoriesProductCategoryId) {
+      const unitCost = this.toNumber(product?.ecom_unitcost ?? product?.unitcost);
+      if (unitCost > 0) {
+        return unitCost;
+      }
+    }
+
     return this.toNumber(product?.minprice ?? product?.minimum_price ?? product?.price);
   }
 
@@ -3884,6 +3908,14 @@ export class ProductListingComponent implements OnInit, OnDestroy {
 
   hasExtraOffer(product: ListingProductItem): boolean {
     return this.getOfferPercent(product) > 0 && this.getOriginalPrice(product) > 0;
+  }
+
+  getPriceLabel(product: ListingProductItem): string {
+    const categoryId = this.toNumber(product?.category || this.productCategory);
+    if (categoryId === this.accessoriesProductCategoryId) {
+      return this.hasExtraOffer(product) ? 'Offer price' : 'Starting from';
+    }
+    return this.hasExtraOffer(product) ? 'Offer price' : 'Starting from';
   }
 
   getOfferBadgeLabel(product: ListingProductItem): string {
