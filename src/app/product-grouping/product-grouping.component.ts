@@ -148,6 +148,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   selectedFilters: Record<string, Set<string>> = {};
   collapsedFilterGroups: Record<string, boolean> = {};
   filterSearchTerm = '';
+  private localProductFilterDirty = false;
 
   enableWishlist = true;
   isWishlistPopupOpen = false;
@@ -370,6 +371,10 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     return '';
   }
 
+  hasFilterOptionCount(option: GroupFilterOption | null | undefined): boolean {
+    return Number.isFinite(option?.count) && Number(option?.count) >= 0;
+  }
+
   onFilterOptionImageError(event: Event): void {
     const target = event.target as HTMLImageElement | null;
     if (!target) { return; }
@@ -418,18 +423,31 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   }
 
   isFilterSelected(filterKey: string, value: string): boolean {
-    return this.selectedFilters[filterKey]?.has(this.normalizeFilterValue(value)) ?? false;
+    const normalizedValue = this.normalizeFilterValue(value);
+    if (this.isLocalFilterKey(filterKey)) {
+      return this.getEffectiveLocalProductFilterSelection().has(normalizedValue);
+    }
+    return this.selectedFilters[filterKey]?.has(normalizedValue) ?? false;
   }
 
   onFilterToggle(filterKey: string, value: string, checked: boolean): void {
     const normalized = this.normalizeFilterValue(value);
-    if (!this.selectedFilters[filterKey]) {
+    if (this.isLocalFilterKey(filterKey) && !this.localProductFilterDirty) {
+      this.selectedFilters[filterKey] = new Set(this.getDefaultLocalProductFilterSelection());
+      this.localProductFilterDirty = true;
+    } else if (!this.selectedFilters[filterKey]) {
       this.selectedFilters[filterKey] = new Set();
     }
     if (checked) {
       this.selectedFilters[filterKey].add(normalized);
     } else {
       this.selectedFilters[filterKey].delete(normalized);
+    }
+    if (this.selectedFilters[filterKey]?.size === 0) {
+      delete this.selectedFilters[filterKey];
+    }
+    if (this.isLocalFilterKey(filterKey)) {
+      this.normalizeLocalProductFilterState();
     }
     this.currentPage = 1;
     this.loadGroupProducts(this.isLocalFilterKey(filterKey));
@@ -438,6 +456,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   clearAllFilters(): void {
     const shouldReloadFilters = this.hasActiveLocalFilters();
     this.selectedFilters = {};
+    this.localProductFilterDirty = false;
     this.currentPage = 1;
     this.loadGroupProducts(shouldReloadFilters);
   }
@@ -832,9 +851,10 @@ getProductDescription(product: GroupedProduct): string {
     }
 
     if (!this.requestedGroup) {
+      const allProducts = this.buildAllGroupProducts();
       this.selectedGroupName = null;
-      this.activeGroupProducts = [];
-      this.selectedGroupProductIds = [...new Set(this.allGroups.flatMap(g => g.productIds))];
+      this.activeGroupProducts = allProducts;
+      this.selectedGroupProductIds = allProducts.map((product) => product.id);
       this.noGroupMatch = false;
       this.loadGroupContent();
       return;
@@ -870,6 +890,7 @@ getProductDescription(product: GroupedProduct): string {
 
     this.currentPage = 1;
     this.selectedFilters = {};
+    this.localProductFilterDirty = false;
     this.sortBy = 'defaultsorting';
     this.filterSearchTerm = '';
     this.filterCategories = [];
@@ -1095,8 +1116,10 @@ getProductDescription(product: GroupedProduct): string {
     const productIds = this.getScopedProductIds();
     if (!productIds.length) {
       this.groupProducts = [];
+      this.filterCategories = [];
       this.totalProducts = 0;
       this.totalPages = 0;
+      this.listErrorMessage = null;
       this.cd.markForCheck();
       return;
     }
@@ -1189,18 +1212,44 @@ getProductDescription(product: GroupedProduct): string {
 
     if (!label || !value) { return null; }
 
-    const countValue = Number(typeof rawValue === 'object' ? rawValue?.count : NaN);
     const idValue = Number(typeof rawValue === 'object' ? rawValue?.id : NaN);
     const categoryIdValue = Number(typeof rawValue === 'object' ? (rawValue?.categoryid ?? rawValue?.categoryId) : NaN);
 
     return {
       value,
       label,
-      count: Number.isFinite(countValue) ? countValue : null,
+      count: this.resolveFilterOptionCount(rawValue),
       image: typeof rawValue === 'object' ? String(rawValue?.img || rawValue?.image || rawValue?.imageUrl || '').trim() : '',
       id: Number.isFinite(idValue) ? idValue : null,
       categoryId: Number.isFinite(categoryIdValue) ? categoryIdValue : null
     };
+  }
+
+  private resolveFilterOptionCount(rawValue: any): number | null {
+    if (!rawValue || typeof rawValue !== 'object') {
+      return null;
+    }
+
+    const candidates = [
+      rawValue.count,
+      rawValue.option_count,
+      rawValue.optioncount,
+      rawValue.product_count,
+      rawValue.productcount,
+      rawValue.total
+    ];
+
+    for (const candidate of candidates) {
+      if (candidate === null || candidate === undefined || candidate === '') {
+        continue;
+      }
+      const parsed = Number(candidate);
+      if (Number.isFinite(parsed) && parsed >= 0) {
+        return Math.floor(parsed);
+      }
+    }
+
+    return null;
   }
 
   private normalizeFilterValue(value: string): string {
@@ -1226,7 +1275,7 @@ getProductDescription(product: GroupedProduct): string {
   }
 
   private buildLocalProductFilter(): GroupFilter | null {
-    if (!this.selectedGroupName || this.activeGroupProducts.length <= 1) {
+    if (this.activeGroupProducts.length === 0) {
       return null;
     }
 
@@ -1244,6 +1293,74 @@ getProductDescription(product: GroupedProduct): string {
     };
   }
 
+  private buildAllGroupProducts(): GroupProductOption[] {
+    const seenIds = new Set<number>();
+    return this.allGroups
+      .flatMap((group) => Array.isArray(group?.products) ? group.products : [])
+      .map((product) => ({
+        id: this.toNumber(product?.id),
+        name: this.cleanText(product?.name) || `Product ${this.toNumber(product?.id)}`
+      }))
+      .filter((product) => {
+        if (product.id <= 0 || seenIds.has(product.id)) {
+          return false;
+        }
+        seenIds.add(product.id);
+        return true;
+      });
+  }
+
+  private getDefaultLocalProductFilterSelection(): Set<string> {
+    if (!this.selectedGroupName) {
+      return new Set<string>();
+    }
+
+    return new Set(
+      this.activeGroupProducts
+        .map((product) => this.normalizeFilterValue(String(product?.id ?? '')))
+        .filter((value) => !!value)
+    );
+  }
+
+  private getEffectiveLocalProductFilterSelection(): Set<string> {
+    const explicitSelection = this.selectedFilters[this.localProductFilterKey];
+    if (this.localProductFilterDirty) {
+      return explicitSelection ? new Set(explicitSelection) : new Set<string>();
+    }
+    return this.getDefaultLocalProductFilterSelection();
+  }
+
+  private normalizeLocalProductFilterState(): void {
+    if (!this.localProductFilterDirty) {
+      return;
+    }
+
+    const explicitSelection = this.selectedFilters[this.localProductFilterKey] || new Set<string>();
+    if (this.areSetsEqual(explicitSelection, this.getDefaultLocalProductFilterSelection())) {
+      delete this.selectedFilters[this.localProductFilterKey];
+      this.localProductFilterDirty = false;
+      return;
+    }
+
+    if (explicitSelection.size === 0) {
+      delete this.selectedFilters[this.localProductFilterKey];
+    }
+  }
+
+  private areSetsEqual(left: Set<string>, right: Set<string>): boolean {
+    if (left.size !== right.size) {
+      return false;
+    }
+
+    for (const value of left) {
+      if (!right.has(value)) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
   private getScopedProductIds(): number[] {
     const baseProductIds = [...new Set(
       this.selectedGroupProductIds
@@ -1251,17 +1368,21 @@ getProductDescription(product: GroupedProduct): string {
         .filter((productId) => productId > 0)
     )];
 
+    if (!this.localProductFilterDirty) {
+      return baseProductIds;
+    }
+
     const selectedProductIds = Array.from(this.selectedFilters[this.localProductFilterKey] || [])
       .map((value) => this.toNumber(value))
       .filter((productId) => productId > 0);
 
     if (!selectedProductIds.length) {
-      return baseProductIds;
+      return [];
     }
 
     const baseProductIdSet = new Set(baseProductIds);
     const scopedProductIds = selectedProductIds.filter((productId) => baseProductIdSet.has(productId));
-    return scopedProductIds.length ? scopedProductIds : baseProductIds;
+    return scopedProductIds;
   }
 
   private isLocalFilterKey(filterKey: string): boolean {
@@ -1269,7 +1390,7 @@ getProductDescription(product: GroupedProduct): string {
   }
 
   private hasActiveLocalFilters(): boolean {
-    return (this.selectedFilters[this.localProductFilterKey]?.size || 0) > 0;
+    return this.localProductFilterDirty || (this.selectedFilters[this.localProductFilterKey]?.size || 0) > 0;
   }
 
   private getCardImageForSlot(slotKey: string, product: GroupedProduct): string {

@@ -679,6 +679,20 @@
   cursor: pointer;
 }
 
+.filter-section-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.filter-section-count {
+  color: #6a8199;
+  font-size: 12px;
+  line-height: 1.2;
+  font-weight: 700;
+}
+
 .filter-section-toggle.search-active {
   cursor: default;
 }
@@ -1840,4 +1854,12 @@
     grid-area: actions;
     justify-content: flex-end;
   }
+}
+
+.filter-option-count {
+  margin-left: 2px;
+  color: #66809b;
+  font-size: 12px;
+  line-height: 1.2;
+  font-weight: 700;
 }

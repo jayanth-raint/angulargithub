@@ -507,7 +507,10 @@
             [class.search-active]="hasFilterSearch"
             [attr.aria-expanded]="!isFilterGroupCollapsed(categoryView.category.key)"
             (click)="toggleFilterGroup(categoryView.category.key)">
-            <span class="filter-section-title">{{ categoryView.category.name }}</span>
+            <span class="filter-section-title-wrap">
+              <span class="filter-section-title">{{ categoryView.category.name }}</span>
+              <span class="filter-section-count">({{ categoryView.category.values.length }})</span>
+            </span>
             <mat-icon class="filter-section-caret" [class.collapsed]="isFilterGroupCollapsed(categoryView.category.key)">
               expand_more
             </mat-icon>
@@ -532,6 +535,9 @@
                     loading="lazy"
                     decoding="async">
                   <span class="filter-option-label">{{ option.label }}</span>
+                  <span class="filter-option-count" *ngIf="hasFilterOptionCount(option)">
+                    ({{ option.count }})
+                  </span>
                 </span>
               </mat-checkbox>
             </div>
