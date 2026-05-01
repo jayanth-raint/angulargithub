@@ -1311,10 +1311,6 @@ getProductDescription(product: GroupedProduct): string {
   }
 
   private getDefaultLocalProductFilterSelection(): Set<string> {
-    if (!this.selectedGroupName) {
-      return new Set<string>();
-    }
-
     return new Set(
       this.activeGroupProducts
         .map((product) => this.normalizeFilterValue(String(product?.id ?? '')))
