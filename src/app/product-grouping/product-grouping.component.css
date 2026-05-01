@@ -893,9 +893,19 @@
 
 .filter-option {
   min-height: 32px;
+  padding: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
   font-size: 14px;
   line-height: 1.3;
   color: #173454;
+  border-radius: 8px;
+  transition: background-color 0.15s ease;
+}
+
+.filter-option:hover {
+  background: #f0f0f0fc;
 }
 
 .filter-option-content {

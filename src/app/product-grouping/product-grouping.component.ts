@@ -1821,6 +1821,21 @@ getProductDescription(product: GroupedProduct): string {
       return bannerUrl;
     }
 
+    const parsedBanner = this.extractLastImage(product?.pi_prodbannerimage);
+    if (parsedBanner) {
+      return this.resolveStorageImageUrl(parsedBanner);
+    }
+
+    const parsedBackground = this.extractFirstImage(product?.pi_backgroundimage);
+    if (parsedBackground) {
+      return this.resolveStorageImageUrl(parsedBackground);
+    }
+
+    const parsedProductImage = this.extractFirstImage(product?.pi_productimage || product?.pi_deafultimage);
+    if (parsedProductImage) {
+      return this.resolveStorageImageUrl(parsedProductImage);
+    }
+
     return fallbackFrameImageUrl || this.resolveFrameImageFromProductDetail(product);
   }
 
@@ -1854,6 +1869,30 @@ getProductDescription(product: GroupedProduct): string {
     if (typeof raw === 'object') {
       const values = Object.values(raw);
       return values.length ? String(values[0] || '') : '';
+    }
+
+    return '';
+  }
+
+  private extractLastImage(raw: any): string {
+    if (!raw) { return ''; }
+    if (Array.isArray(raw) && raw.length) { return String(raw[raw.length - 1] || ''); }
+
+    if (typeof raw === 'string') {
+      const trimmed = raw.trim();
+      if (!trimmed) { return ''; }
+
+      try {
+        const parsed = JSON.parse(trimmed);
+        return this.extractLastImage(parsed);
+      } catch {
+        return trimmed;
+      }
+    }
+
+    if (typeof raw === 'object') {
+      const values = Object.values(raw);
+      return values.length ? String(values[values.length - 1] || '') : '';
     }
 
     return '';
