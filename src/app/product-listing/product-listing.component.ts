@@ -4146,6 +4146,10 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     return product?.__listing?.description || this.hydrateListingProduct(product, 0).__listing?.description || '';
   }
 
+  hasAnyProductDescription(products: ListingProductItem[] | null | undefined): boolean {
+    return Array.isArray(products) && products.some((product) => !!this.getProductDescription(product).trim());
+  }
+
   readonly trackCategory = (index: number, category: ListingCategory): string =>
     this.categoryKey(category);
 
