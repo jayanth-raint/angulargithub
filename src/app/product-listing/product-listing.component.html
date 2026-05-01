@@ -168,7 +168,7 @@
               </div>
             </div>
 
-            <div class="view-switch" role="group" aria-label="Listing view mode" *ngIf="showListGridViewToggle">
+            <div class="view-switch" role="group" aria-label="Listing view mode" *ngIf="showListGridViewToggle" style="display:none;">
               <button
                 type="button"
                 mat-icon-button
@@ -439,6 +439,7 @@
           *ngIf="!isListLoading && !isFabricViewMode && paginatedProducts.length > 0">
           <mat-card
             class="product-card"
+            [class.accessory-product-card]="productCategory == 2"
             *ngFor="let product of paginatedProducts; let cardIndex = index; trackBy: trackProduct">
               <div class="card-image">
                 <button
@@ -500,7 +501,7 @@
               </div>
 
               <p
-                *ngIf="productCategory == 2"
+                *ngIf="productCategory == 2 && hasAnyProductDescription(paginatedProducts)"
                 class="product-desc"
                 [class.product-desc-accessories]="productCategory == 2"
                 [class.product-desc-empty]="!getProductDescription(product)"
@@ -630,7 +631,7 @@
               </div>
 
               <p
-                *ngIf="productCategory == 2"
+                *ngIf="productCategory == 2 && hasAnyProductDescription(group.variants)"
                 class="product-desc"
                 [class.product-desc-accessories]="productCategory == 2"
                 [class.product-desc-empty]="!getProductDescription(group.activeVariant)"
