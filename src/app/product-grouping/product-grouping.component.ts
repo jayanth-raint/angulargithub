@@ -124,8 +124,10 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   isLoading = false;
   errorMessage: string | null = null;
   requestedGroup: string | null = null;
+  requestedProduct: string | null = null;
   selectedGroupName: string | null = null;
   noGroupMatch = false;
+  scopedRouteProductId = 0;
 
   allGroups: ProductGroupSection[] = [];
   activeGroupProducts: GroupProductOption[] = [];
@@ -206,6 +208,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
 
     this.route.paramMap.pipe(takeUntil(this.destroy$)).subscribe(params => {
       this.requestedGroup = this.cleanText(params.get('group'));
+      this.requestedProduct = this.cleanText(params.get('product'));
       this.applyGroupSelection();
       this.cd.markForCheck();
     });
@@ -302,6 +305,20 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
 
   get hasSidebar(): boolean {
     return this.getAllFilterCategories().length > 0;
+  }
+
+  get isProductScopedLandingMode(): boolean {
+    return this.scopedRouteProductId > 0;
+  }
+
+  get pageTitle(): string {
+    if (!this.isProductScopedLandingMode) {
+      return this.selectedGroupName || 'All Products';
+    }
+
+    const scopedProduct = this.activeGroupProducts.find((product) => this.toNumber(product?.id) === this.scopedRouteProductId);
+    const scopedProductName = scopedProduct ? this.getGroupProductLabel(scopedProduct) : '';
+    return scopedProductName || this.formatRequestedProductLabel(this.requestedProduct) || 'Product';
   }
 
   get canGoToPreviousPage(): boolean {
@@ -842,6 +859,8 @@ getProductDescription(product: GroupedProduct): string {
   }
 
   private applyGroupSelection(): void {
+    this.scopedRouteProductId = 0;
+
     if (!this.allGroups.length) {
       this.selectedGroupName = null;
       this.activeGroupProducts = [];
@@ -850,19 +869,26 @@ getProductDescription(product: GroupedProduct): string {
       return;
     }
 
-    if (!this.requestedGroup) {
-      const allProducts = this.buildAllGroupProducts();
-      this.selectedGroupName = null;
-      this.activeGroupProducts = allProducts;
-      this.selectedGroupProductIds = allProducts.map((product) => product.id);
-      this.noGroupMatch = false;
-      this.loadGroupContent();
+    if (this.isAllGroupsAlias(this.requestedGroup)) {
+      const requestedProductId = this.resolveRequestedProductId(this.requestedProduct);
+      if (requestedProductId > 0) {
+        this.selectScopedRouteProduct(requestedProductId);
+        return;
+      }
+
+      this.selectAllGroups();
       return;
     }
 
-    const requested = this.requestedGroup;
+    const requested = this.requestedGroup || '';
     const found = this.allGroups.find(g => this.groupMatches(requested, g.name));
     if (!found) {
+      const requestedProductId = this.resolveRequestedProductId(requested);
+      if (requestedProductId > 0) {
+        this.selectAllGroups([requestedProductId]);
+        return;
+      }
+
       this.selectedGroupName = null;
       this.activeGroupProducts = [];
       this.selectedGroupProductIds = [];
@@ -876,10 +902,40 @@ getProductDescription(product: GroupedProduct): string {
     this.activeGroupProducts = found.products;
     this.selectedGroupProductIds = found.productIds;
     this.noGroupMatch = false;
+    const requestedProductId = this.resolveRequestedProductId(this.requestedProduct);
+    const preselectedProductIds = requestedProductId > 0 && found.productIds.includes(requestedProductId)
+      ? [requestedProductId]
+      : [];
+      this.loadGroupContent(preselectedProductIds);
+  }
+
+  private selectAllGroups(preselectedProductIds: number[] = []): void {
+    const allProducts = this.buildAllGroupProducts();
+    this.selectedGroupName = null;
+    this.activeGroupProducts = allProducts;
+    this.selectedGroupProductIds = allProducts.map((product) => product.id);
+    this.noGroupMatch = false;
+    this.loadGroupContent(preselectedProductIds);
+  }
+
+  private selectScopedRouteProduct(productId: number): void {
+    const normalizedProductId = this.toNumber(productId);
+    const allProducts = this.buildAllGroupProducts();
+    const matchedProduct = allProducts.find((product) => product.id === normalizedProductId);
+    if (!matchedProduct) {
+      this.selectAllGroups();
+      return;
+    }
+
+    this.scopedRouteProductId = normalizedProductId;
+    this.selectedGroupName = null;
+    this.activeGroupProducts = [matchedProduct];
+    this.selectedGroupProductIds = [normalizedProductId];
+    this.noGroupMatch = false;
     this.loadGroupContent();
   }
 
-  private loadGroupContent(): void {
+  private loadGroupContent(preselectedProductIds: number[] = []): void {
     const productIds = this.selectedGroupProductIds;
     if (!productIds.length) {
       this.groupProducts = [];
@@ -891,6 +947,16 @@ getProductDescription(product: GroupedProduct): string {
     this.currentPage = 1;
     this.selectedFilters = {};
     this.localProductFilterDirty = false;
+    const normalizedPreselectedProductIds = [...new Set(
+      preselectedProductIds
+        .map((productId) => this.toNumber(productId))
+        .filter((productId) => productId > 0)
+        .map((productId) => this.normalizeFilterValue(String(productId)))
+    )];
+    if (normalizedPreselectedProductIds.length) {
+      this.selectedFilters[this.localProductFilterKey] = new Set(normalizedPreselectedProductIds);
+      this.localProductFilterDirty = true;
+    }
     this.collapsedFilterGroups = {
       [this.localProductFilterKey]: true
     };
@@ -1278,7 +1344,7 @@ getProductDescription(product: GroupedProduct): string {
   }
 
   private buildLocalProductFilter(): GroupFilter | null {
-    if (this.activeGroupProducts.length === 0) {
+    if (this.isProductScopedLandingMode || this.activeGroupProducts.length === 0) {
       return null;
     }
 
@@ -1945,6 +2011,29 @@ getProductDescription(product: GroupedProduct): string {
 
   private groupMatches(requested: string, actual: string): boolean {
     return this.normalizeForMatch(requested) === this.normalizeForMatch(actual);
+  }
+
+  private isAllGroupsAlias(value: string | null): boolean {
+    const normalized = this.normalizeForMatch(value || '');
+    return !normalized || normalized === 'all' || normalized === 'all-groups';
+  }
+
+  private resolveRequestedProductId(value: string | null): number {
+    const normalized = this.normalizeForMatch(value || '');
+    return normalized ? (this.productNameToId.get(normalized) || 0) : 0;
+  }
+
+  private formatRequestedProductLabel(value: string | null): string {
+    const cleaned = this.cleanText(value);
+    if (!cleaned) {
+      return '';
+    }
+
+    return cleaned
+      .replace(/[-_]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/\b\w/g, (match) => match.toUpperCase());
   }
 
   private normalizeForMatch(value: string): string {

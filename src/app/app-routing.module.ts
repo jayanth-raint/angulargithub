@@ -7,6 +7,7 @@ import { QuickQuoteComponent } from './quick-quote/quick-quote.component';
 
 const routes: Routes = [
   { path: 'quick-quote', component: QuickQuoteComponent },
+  { path: 'product-grouping/:group/:product', loadComponent: () => import('./product-grouping/product-grouping.component').then(m => m.ProductGroupingComponent) },
   { path: 'product-grouping/:group', loadComponent: () => import('./product-grouping/product-grouping.component').then(m => m.ProductGroupingComponent) },
   { path: 'product-grouping', loadComponent: () => import('./product-grouping/product-grouping.component').then(m => m.ProductGroupingComponent) },
   { path: 'product-listing/:product_id/:product/:cart_productid', component: ProductListingComponent },

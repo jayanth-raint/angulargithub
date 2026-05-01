@@ -78,11 +78,11 @@
       <!-- Listing header -->
       <section class="listing-header">
         <div class="header-copy">
-          <h1>{{ selectedGroupName || 'All Products' }}</h1>
+          <h1>{{ pageTitle }}</h1>
           <div class="header-breadcrumb">
             <a [href]="homeUrl">Home</a>
             <span>/</span>
-            <span>{{ selectedGroupName || 'All Products' }}</span>
+            <span>{{ pageTitle }}</span>
           </div>
           <p *ngIf="!isListLoading; else loadingCount">
             Showing {{ groupProducts.length }} of {{ totalProducts }} products
@@ -141,7 +141,7 @@
       </section>
 
       <!-- Group navigation -->
-      <nav class="group-nav" *ngIf="allGroups.length" aria-label="Product group navigation">
+      <nav class="group-nav" *ngIf="allGroups.length && !isProductScopedLandingMode" aria-label="Product group navigation">
         <a
           class="group-nav__link"
           [class.group-nav__link--active]="!selectedGroupName"
