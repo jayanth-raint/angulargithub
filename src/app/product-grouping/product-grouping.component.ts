@@ -152,7 +152,9 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   filterSearchTerm = '';
   private localProductFilterDirty = false;
 
-  enableWishlist = true;
+  // Toggle wishlist visibility/behavior for the product-grouping page.
+  readonly wishlistEnabledByDefault = false;
+  enableWishlist = this.wishlistEnabledByDefault;
   isWishlistPopupOpen = false;
   isWishlistRefreshing = false;
   wishlistRefreshError: string | null = null;
@@ -319,6 +321,10 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     const scopedProduct = this.activeGroupProducts.find((product) => this.toNumber(product?.id) === this.scopedRouteProductId);
     const scopedProductName = scopedProduct ? this.getGroupProductLabel(scopedProduct) : '';
     return scopedProductName || this.formatRequestedProductLabel(this.requestedProduct) || 'Product';
+  }
+
+  get notFoundRequestLabel(): string {
+    return this.formatRequestedProductLabel(this.requestedProduct || this.requestedGroup) || 'requested item';
   }
 
   get canGoToPreviousPage(): boolean {
@@ -835,7 +841,7 @@ getProductDescription(product: GroupedProduct): string {
             const id = this.toNumber(p?.id);
             const name = this.cleanText(p?.product_name || p?.productname || p?.label);
             if (id > 0 && name) {
-              this.productNameToId.set(this.normalizeForMatch(name), id);
+              this.registerProductMatchKeys(id, name, rawGroupName);
             }
             if (id <= 0 || seenIds.has(id)) {
               return null;
@@ -858,6 +864,42 @@ getProductDescription(product: GroupedProduct): string {
       .filter(g => !!g.name && g.productIds.length > 0);
   }
 
+  private registerProductMatchKeys(productId: number, productName: string, groupName: string = ''): void {
+    const normalizedProductId = this.toNumber(productId);
+    const productSlug = this.normalizeForMatch(productName);
+    if (normalizedProductId <= 0 || !productSlug) {
+      return;
+    }
+
+    this.productNameToId.set(productSlug, normalizedProductId);
+
+    this.buildGroupAwareProductAliases(productSlug, groupName)
+      .forEach((alias) => {
+        if (!this.productNameToId.has(alias)) {
+          this.productNameToId.set(alias, normalizedProductId);
+        }
+      });
+  }
+
+  private buildGroupAwareProductAliases(productSlug: string, groupName: string): string[] {
+    const normalizedProductSlug = this.normalizeForMatch(productSlug);
+    const normalizedGroupSlug = this.normalizeForMatch(groupName);
+    if (!normalizedProductSlug || !normalizedGroupSlug) {
+      return [];
+    }
+
+    const aliases = new Set<string>();
+    if (
+      (normalizedGroupSlug === 'single-door' || normalizedGroupSlug === 'large-door' || normalizedGroupSlug === 'double-door') &&
+      normalizedProductSlug.endsWith('-door') &&
+      !normalizedProductSlug.includes(normalizedGroupSlug)
+    ) {
+      aliases.add(normalizedProductSlug.replace(/-door$/, `-${normalizedGroupSlug}`));
+    }
+
+    return Array.from(aliases);
+  }
+
   private applyGroupSelection(): void {
     this.scopedRouteProductId = 0;
 
@@ -869,13 +911,23 @@ getProductDescription(product: GroupedProduct): string {
       return;
     }
 
-    if (this.isAllGroupsAlias(this.requestedGroup)) {
+    if (this.isDirectProductRoute()) {
       const requestedProductId = this.resolveRequestedProductId(this.requestedProduct);
       if (requestedProductId > 0) {
         this.selectScopedRouteProduct(requestedProductId);
         return;
       }
 
+      this.selectedGroupName = null;
+      this.activeGroupProducts = [];
+      this.selectedGroupProductIds = [];
+      this.noGroupMatch = true;
+      this.groupProducts = [];
+      this.filterCategories = [];
+      return;
+    }
+
+    if (!this.requestedGroup || this.isAllGroupsAlias(this.requestedGroup)) {
       this.selectAllGroups();
       return;
     }
@@ -2013,9 +2065,13 @@ getProductDescription(product: GroupedProduct): string {
     return this.normalizeForMatch(requested) === this.normalizeForMatch(actual);
   }
 
+  private isDirectProductRoute(): boolean {
+    return !this.cleanText(this.requestedGroup) && !!this.cleanText(this.requestedProduct);
+  }
+
   private isAllGroupsAlias(value: string | null): boolean {
     const normalized = this.normalizeForMatch(value || '');
-    return !normalized || normalized === 'all' || normalized === 'all-groups';
+    return normalized === 'all' || normalized === 'all-groups';
   }
 
   private resolveRequestedProductId(value: string | null): number {
