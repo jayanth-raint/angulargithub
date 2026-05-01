@@ -1712,6 +1712,62 @@ public enableDimensions(on: boolean): void {
     return new THREE.Color(r / count / 255, g / count / 255, b / count / 255);
   }
 
+  // Extracts the dominant door/panel color from a product image.
+  // Samples the center 60% of the image and ignores very dark (shadows),
+  // very light (background/sky), and unsaturated (gray walls) pixels so that
+  // the actual door color is returned rather than a scene average.
+  private extractDominantColor(texture: THREE.Texture): THREE.Color {
+    const img = texture.image as HTMLImageElement;
+    if (!img || !img.width || !img.height) return new THREE.Color(0xffffff);
+
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d')!;
+    canvas.width = img.width;
+    canvas.height = img.height;
+    ctx.drawImage(img, 0, 0);
+
+    // Focus on the center 60% region where the door panel is most likely
+    const cx0 = Math.floor(img.width * 0.2);
+    const cy0 = Math.floor(img.height * 0.2);
+    const regionW = Math.floor(img.width * 0.6);
+    const regionH = Math.floor(img.height * 0.6);
+    const data = ctx.getImageData(cx0, cy0, regionW, regionH).data;
+
+    let r = 0, g = 0, b = 0, count = 0;
+    const step = 4 * 8; // sample every 8th pixel for speed
+
+    for (let i = 0; i < data.length; i += step) {
+      const pa = data[i + 3];
+      if (pa < 128) continue; // skip transparent
+
+      const pr = data[i] / 255;
+      const pg = data[i + 1] / 255;
+      const pb = data[i + 2] / 255;
+
+      // Compute HSL lightness and saturation to filter out surroundings
+      const max = Math.max(pr, pg, pb);
+      const min = Math.min(pr, pg, pb);
+      const l = (max + min) / 2;
+      const chroma = max - min;
+      const s = chroma === 0 ? 0 : chroma / (1 - Math.abs(2 * l - 1));
+
+      // Skip very dark (<12%), very light (>88%), or near-gray (<4% sat)
+      if (l < 0.12 || l > 0.88 || s < 0.04) continue;
+
+      r += pr;
+      g += pg;
+      b += pb;
+      count++;
+    }
+
+    // If filtering removed everything (very neutral door), fall back to center average
+    if (count === 0) {
+      return this.extractAverageColor(texture);
+    }
+
+    return new THREE.Color(r / count, g / count, b / count);
+  }
+
   public updateTextures(backgroundUrl: string): void {
     if (!backgroundUrl) return;
 
@@ -1754,6 +1810,28 @@ public enableDimensions(on: boolean): void {
         ) {
           if (!this.cube5Meshes || this.cube5Meshes.length === 0) {
             this.pendingTextureUrl = backgroundUrl;
+            return;
+          }
+
+          if (this.type === 'generic') {
+            const baseColor = this.extractDominantColor(texture).convertSRGBToLinear();
+            const profile = this.getBlindMaterialProfile('generic');
+            for (const mesh of this.cube5Meshes) {
+              if (Array.isArray(mesh.material)) {
+                mesh.material.forEach((m: any) => m.dispose());
+              } else if (mesh.material) {
+                (mesh.material as THREE.Material).dispose();
+              }
+              mesh.material = new THREE.MeshStandardMaterial({
+                color: baseColor,
+                roughness: profile.roughness,
+                metalness: profile.metalness,
+                side: THREE.DoubleSide
+              });
+              mesh.castShadow = true;
+              mesh.receiveShadow = true;
+            }
+            this.render();
             return;
           }
 
@@ -2061,7 +2139,7 @@ public enableDimensions(on: boolean): void {
           (this.cubeMesh.material as THREE.Material).dispose();
         }
 
-      const baseColor = this.extractAverageColor(texture).convertSRGBToLinear();
+      const baseColor = this.extractDominantColor(texture).convertSRGBToLinear();
 
       this.cubeMesh.material = new THREE.MeshStandardMaterial({
         color: baseColor,
