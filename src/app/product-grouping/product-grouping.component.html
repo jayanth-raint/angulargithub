@@ -556,7 +556,7 @@
                 class="filter-option"
                 *ngFor="let option of categoryView.values; trackBy: trackByFilterOption"
                 [checked]="isFilterSelected(categoryView.category.key, option.value)"
-                (change)="onFilterToggle(categoryView.category.key, option.value, $event.checked)">
+                (click)="onFilterOptionClick(categoryView.category.key, option.value, $event)">
                 <span class="filter-option-content">
                   <img
                     *ngIf="option.image && getFilterOptionImageUrl(option) as imageUrl"

@@ -514,6 +514,12 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     this.loadGroupProducts(this.isLocalFilterKey(filterKey));
   }
 
+  onFilterOptionClick(filterKey: string, value: string, event: Event): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.onFilterToggle(filterKey, value, !this.isFilterSelected(filterKey, value));
+  }
+
   clearAllFilters(): void {
     const shouldReloadFilters = this.hasActiveLocalFilters();
     this.selectedFilters = {};
