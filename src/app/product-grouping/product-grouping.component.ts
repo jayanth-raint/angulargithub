@@ -73,6 +73,13 @@ interface GroupFilterView {
   values: GroupFilterOption[];
 }
 
+interface ActiveFilterChip {
+  filterKey: string;
+  value: string;
+  label: string;
+  categoryName: string;
+}
+
 interface GroupProductOption {
   id: number;
   name: string;
@@ -151,6 +158,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   filterCategories: GroupFilter[] = [];
   selectedFilters: Record<string, Set<string>> = {};
   collapsedFilterGroups: Record<string, boolean> = {};
+  expandedFilterGroups: Record<string, boolean> = {};
   filterSearchTerm = '';
   private localProductFilterDirty = false;
 
@@ -181,6 +189,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   private readonly maxParallelImageCompositions = 4;
   private readonly wishlistRefreshPerPage = 2000;
   private readonly mobileViewportMaxWidth = 860;
+  private readonly filterOptionPreviewLimit = 8;
   private composedImageMap = new Map<string, string>();
   private composingImageKeys = new Set<string>();
   private failedImageKeys = new Set<string>();
@@ -310,6 +319,38 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     return Object.values(this.selectedFilters).reduce((sum, set) => sum + (set?.size || 0), 0);
   }
 
+  get activeFilterChips(): ActiveFilterChip[] {
+    const categoriesByKey = new Map(
+      this.getAllFilterCategories().map((category) => [category.key, category] as const)
+    );
+    const chips: ActiveFilterChip[] = [];
+
+    Object.entries(this.selectedFilters).forEach(([filterKey, selectedValues]) => {
+      if (!selectedValues?.size) {
+        return;
+      }
+
+      const category = categoriesByKey.get(filterKey);
+      const categoryName = this.getActiveFilterCategoryName(category?.name, filterKey);
+
+      selectedValues.forEach((selectedValue) => {
+        const normalizedValue = this.normalizeFilterValue(selectedValue);
+        const matchedOption = category?.values?.find((option) =>
+          this.normalizeFilterValue(option?.value || '') === normalizedValue
+        );
+
+        chips.push({
+          filterKey,
+          value: matchedOption?.value || selectedValue,
+          label: matchedOption?.label || String(selectedValue || '').trim(),
+          categoryName
+        });
+      });
+    });
+
+    return chips;
+  }
+
   get hasSidebar(): boolean {
     return this.getAllFilterCategories().length > 0;
   }
@@ -396,6 +437,10 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
 
   trackByFilterOption(_: number, option: GroupFilterOption): string {
     return String(option.id ?? option.value);
+  }
+
+  trackByActiveFilterChip(_: number, chip: ActiveFilterChip): string {
+    return `${chip.filterKey}::${chip.value}`;
   }
 
   getFilterOptionImageUrl(option: GroupFilterOption | null | undefined): string {
@@ -514,16 +559,20 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     this.loadGroupProducts(this.isLocalFilterKey(filterKey));
   }
 
-  onFilterOptionClick(filterKey: string, value: string, event: Event): void {
-    event.preventDefault();
-    event.stopPropagation();
-    this.onFilterToggle(filterKey, value, !this.isFilterSelected(filterKey, value));
+  removeActiveFilter(filterKey: string, value: string, event?: Event): void {
+    event?.preventDefault();
+    event?.stopPropagation();
+    if (!this.isFilterSelected(filterKey, value)) {
+      return;
+    }
+    this.onFilterToggle(filterKey, value, false);
   }
 
   clearAllFilters(): void {
     const shouldReloadFilters = this.hasActiveLocalFilters();
     this.selectedFilters = {};
     this.localProductFilterDirty = false;
+    this.expandedFilterGroups = {};
     this.currentPage = 1;
     this.loadGroupProducts(shouldReloadFilters);
   }
@@ -609,6 +658,64 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
       return false;
     }
     return !!this.collapsedFilterGroups[key];
+  }
+
+  getSelectedFilterCount(filterKey: string): number {
+    if (this.isLocalFilterKey(filterKey) && !this.localProductFilterDirty) {
+      return 0;
+    }
+    return this.selectedFilters[filterKey]?.size || 0;
+  }
+
+  isFilterGroupExpanded(key: string): boolean {
+    if (this.hasFilterSearch) {
+      return true;
+    }
+    return !!this.expandedFilterGroups[key];
+  }
+
+  toggleFilterGroupExpanded(key: string, event?: Event): void {
+    event?.preventDefault();
+    event?.stopPropagation();
+    this.expandedFilterGroups[key] = !this.expandedFilterGroups[key];
+    this.cd.markForCheck();
+  }
+
+  getVisibleFilterOptions(categoryView: GroupFilterView | null | undefined): GroupFilterOption[] {
+    const values = Array.isArray(categoryView?.values) ? [...categoryView!.values] : [];
+    const key = String(categoryView?.category?.key || '');
+
+    if (
+      this.hasFilterSearch ||
+      values.length <= this.filterOptionPreviewLimit ||
+      this.isFilterGroupExpanded(key)
+    ) {
+      return values;
+    }
+
+    const preview = values.slice(0, this.filterOptionPreviewLimit);
+    // Always surface selected options that fall beyond the preview cut so the
+    // user can see and uncheck them without having to expand the group first.
+    const selectedBeyondPreview = values
+      .slice(this.filterOptionPreviewLimit)
+      .filter(opt => this.isFilterSelected(key, opt.value));
+
+    return selectedBeyondPreview.length > 0
+      ? [...preview, ...selectedBeyondPreview]
+      : preview;
+  }
+
+  hasExpandableFilterOptions(categoryView: GroupFilterView | null | undefined): boolean {
+    if (this.hasFilterSearch) { return false; }
+    const total = Array.isArray(categoryView?.values) ? categoryView!.values.length : 0;
+    const visible = this.getVisibleFilterOptions(categoryView).length;
+    return total > visible;
+  }
+
+  getHiddenFilterOptionCount(categoryView: GroupFilterView | null | undefined): number {
+    const total = Array.isArray(categoryView?.values) ? categoryView!.values.length : 0;
+    const visible = this.getVisibleFilterOptions(categoryView).length;
+    return Math.max(total - visible, 0);
   }
 
   goToPreviousPage(): void {
@@ -1070,6 +1177,7 @@ getProductDescription(product: GroupedProduct): string {
     this.collapsedFilterGroups = {
       [this.localProductFilterKey]: true
     };
+    this.expandedFilterGroups = {};
     this.sortBy = 'defaultsorting';
     this.filterSearchTerm = '';
     this.filterCategories = [];
@@ -1435,6 +1543,13 @@ getProductDescription(product: GroupedProduct): string {
 
   private normalizeFilterValue(value: string): string {
     return String(value || '').trim().toLowerCase();
+  }
+
+  private getActiveFilterCategoryName(categoryName: string | undefined, filterKey: string): string {
+    if (this.isLocalFilterKey(filterKey)) {
+      return 'Product';
+    }
+    return String(categoryName || 'Filter').trim() || 'Filter';
   }
 
   private buildFilterData(): Record<string, string[]> {

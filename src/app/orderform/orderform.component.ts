@@ -1275,8 +1275,7 @@ hasDescriptionContent = false;
   private isTwoDOnlyMaterialDriverField(field: ProductField | null | undefined): boolean {
     const level = Number(field?.level ?? field?.fieldlevel ?? 1);
     const fieldTypeId = Number(field?.fieldtypeid);
-    return (fieldTypeId === 20 && level === 1) ||
-      ((fieldTypeId === 5 || fieldTypeId === 21) && level === 1);
+    return (fieldTypeId === 5 || fieldTypeId === 21) && level === 1;
   }
 
   private resolveOptionImageUrl(option?: ProductOption | null | undefined): string {
@@ -2302,10 +2301,7 @@ hasDescriptionContent = false;
         this.curtainTextureOverrideUrlFor3D = '';
       }
 
-      if (isTwoDOnly && (
-        this.isTwoDOnlyMaterialDriverField(field) ||
-        (field.fieldtypeid === 3 && normalizedFieldName === this.curtainColorKey)
-      )) {
+      if (isTwoDOnly && this.isTwoDOnlyMaterialDriverField(field)) {
         this.syncTwoDOnlyVisualizerImageFromMaterial();
         this.update2DTexturesForSelection();
       }
@@ -2416,12 +2412,7 @@ hasDescriptionContent = false;
       if (canUpdate && field.fieldtypeid === 3 && normalizedFieldName === this.curtainColorKey && selectedOption.optionimage) {
         this.selected_curtain_option = Number(selectedOption.optionid) || 0;
         const curtainImageUrl = this.resolveOptionImageUrl(selectedOption);
-        if (isTwoDOnly) {
-          this.curtainTextureOverrideUrlFor3D = '';
-          this.syncTwoDOnlyVisualizerImageFromMaterial();
-          this.get_freesample();
-          this.update2DTexturesForSelection();
-        } else {
+        if (!isTwoDOnly) {
           this.curtainTextureOverrideUrlFor3D = curtainImageUrl;
           this.threeService.updateTextures(this.getActiveThreeTextureUrl(curtainImageUrl));
         }
@@ -2504,10 +2495,7 @@ hasDescriptionContent = false;
              this.setShutterObject(field,selectedOption);
              this.setShutterImage();
           }
-          if (isTwoDOnly && (
-            this.isTwoDOnlyMaterialDriverField(field) ||
-            (field.fieldtypeid === 3 && normalizedFieldName === this.curtainColorKey)
-          )) {
+          if (isTwoDOnly && this.isTwoDOnlyMaterialDriverField(field)) {
             this.syncTwoDOnlyVisualizerImageFromMaterial();
             this.update2DTexturesForSelection();
           }

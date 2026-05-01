@@ -195,6 +195,18 @@
       <!-- Active filters bar -->
       <section class="active-filters-bar" *ngIf="activeFilterCount > 0">
         <span class="active-filters-label">Active filters</span>
+        <div class="active-filter-chip-list">
+          <button
+            type="button"
+            class="active-filter-chip"
+            *ngFor="let chip of activeFilterChips; trackBy: trackByActiveFilterChip"
+            [attr.aria-label]="'Remove filter ' + chip.categoryName + ': ' + chip.label"
+            (click)="removeActiveFilter(chip.filterKey, chip.value, $event)">
+            <span class="active-filter-chip-category">{{ chip.categoryName }}</span>
+            <span class="active-filter-chip-label">{{ chip.label }}</span>
+            <mat-icon aria-hidden="true">close</mat-icon>
+          </button>
+        </div>
         <button type="button" class="active-filter-clear-btn" (click)="clearAllFilters()">Clear all</button>
       </section>
 
@@ -544,6 +556,11 @@
             <span class="filter-section-title-wrap">
               <span class="filter-section-title">{{ categoryView.category.name }}</span>
               <span class="filter-section-count">({{ categoryView.category.values.length }})</span>
+              <span
+                class="filter-section-selected-count"
+                *ngIf="isFilterGroupCollapsed(categoryView.category.key) && getSelectedFilterCount(categoryView.category.key) > 0">
+                {{ getSelectedFilterCount(categoryView.category.key) }} selected
+              </span>
             </span>
             <mat-icon class="filter-section-caret" [class.collapsed]="isFilterGroupCollapsed(categoryView.category.key)">
               expand_more
@@ -554,9 +571,9 @@
             <div class="filter-group">
               <mat-checkbox
                 class="filter-option"
-                *ngFor="let option of categoryView.values; trackBy: trackByFilterOption"
+                *ngFor="let option of getVisibleFilterOptions(categoryView); trackBy: trackByFilterOption"
                 [checked]="isFilterSelected(categoryView.category.key, option.value)"
-                (click)="onFilterOptionClick(categoryView.category.key, option.value, $event)">
+                (change)="onFilterToggle(categoryView.category.key, option.value, $event.checked)">
                 <span class="filter-option-content">
                   <img
                     *ngIf="option.image && getFilterOptionImageUrl(option) as imageUrl"
@@ -574,6 +591,14 @@
                   </span>
                 </span>
               </mat-checkbox>
+
+              <button
+                type="button"
+                class="filter-group-toggle-btn"
+                *ngIf="hasExpandableFilterOptions(categoryView)"
+                (click)="toggleFilterGroupExpanded(categoryView.category.key, $event)">
+                {{ isFilterGroupExpanded(categoryView.category.key) ? 'Show less' : 'Show ' + getHiddenFilterOptionCount(categoryView) + ' more' }}
+              </button>
             </div>
           </div>
         </div>
