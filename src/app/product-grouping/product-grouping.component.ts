@@ -89,6 +89,8 @@ interface GroupProductMeta {
   id: number;
   name: string;
   frameImageUrl: string;
+  description: string;
+  inlineBannerUrl: string;
 }
 
 interface WishlistRefreshProductData {
@@ -323,6 +325,30 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     return scopedProductName || this.formatRequestedProductLabel(this.requestedProduct) || 'Product';
   }
 
+  get productScopedHeaderDescription(): string {
+    if (!this.isProductScopedLandingMode) {
+      return '';
+    }
+
+    return this.productMetaById.get(this.scopedRouteProductId)?.description || '';
+  }
+
+  get productScopedHeaderInlineBannerUrl(): string {
+    if (!this.isProductScopedLandingMode) {
+      return '';
+    }
+
+    return this.productMetaById.get(this.scopedRouteProductId)?.inlineBannerUrl || '';
+  }
+
+  get shouldUseProductScopedHeaderLayout(): boolean {
+    return this.isProductScopedLandingMode;
+  }
+
+  get shouldShowProductScopedHeaderInlineBanner(): boolean {
+    return !!this.productScopedHeaderInlineBannerUrl;
+  }
+
   get notFoundRequestLabel(): string {
     return this.formatRequestedProductLabel(this.requestedProduct || this.requestedGroup) || 'requested item';
   }
@@ -408,6 +434,15 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
       return;
     }
     if (target.getAttribute('src') === this.filterOptionFallbackImageUrl) { return; }
+    target.src = this.filterOptionFallbackImageUrl;
+  }
+
+  onHeaderInlineBannerError(event: Event): void {
+    const target = event.target as HTMLImageElement | null;
+    if (!target || target.getAttribute('src') === this.filterOptionFallbackImageUrl) {
+      return;
+    }
+
     target.src = this.filterOptionFallbackImageUrl;
   }
 
@@ -1222,7 +1257,9 @@ getProductDescription(product: GroupedProduct): string {
 
         const name = this.cleanText(product?.pei_ecomProductName || product?.label || product?.pi_productname);
         const frameImageUrl = this.resolveFrameImageFromProductDetail(product);
-        this.productMetaById.set(productId, { id: productId, name, frameImageUrl });
+        const description = this.extractProductDescription(product);
+        const inlineBannerUrl = this.resolveInlineBannerFromProductDetail(product, frameImageUrl);
+        this.productMetaById.set(productId, { id: productId, name, frameImageUrl, description, inlineBannerUrl });
         if (name) {
           this.productNameToId.set(this.normalizeForMatch(name), productId);
         }
@@ -1758,6 +1795,15 @@ getProductDescription(product: GroupedProduct): string {
     return parsedFrame ? this.resolveStorageImageUrl(parsedFrame) : '';
   }
 
+  private resolveInlineBannerFromProductDetail(product: any, fallbackFrameImageUrl: string = ''): string {
+    const bannerUrl = this.resolveStorageImageUrl(String(product?.banner_url || '').trim());
+    if (bannerUrl) {
+      return bannerUrl;
+    }
+
+    return fallbackFrameImageUrl || this.resolveFrameImageFromProductDetail(product);
+  }
+
   private extractProductDetail(response: any): any {
     const result = response?.result || response;
     if (Array.isArray(result?.EcomProductlist) && result.EcomProductlist.length) {
@@ -2102,6 +2148,17 @@ getProductDescription(product: GroupedProduct): string {
 
   private slugify(value: string): string {
     return this.normalizeForMatch(value);
+  }
+
+  private extractProductDescription(product: any): string {
+    const rawDescription = String(
+      product?.pi_productdescription ||
+      product?.ecomdescription ||
+      product?.metadescription ||
+      ''
+    );
+
+    return rawDescription.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
   }
 
   private cleanText(value: any): string {

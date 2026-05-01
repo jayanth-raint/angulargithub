@@ -76,18 +76,52 @@
     <div class="listing-main">
 
       <!-- Listing header -->
-      <section class="listing-header">
+      <section class="listing-header" [class.listing-header--product-scoped]="shouldUseProductScopedHeaderLayout">
         <div class="header-copy">
-          <h1>{{ pageTitle }}</h1>
-          <div class="header-breadcrumb">
-            <a [href]="homeUrl">Home</a>
-            <span>/</span>
-            <span>{{ pageTitle }}</span>
+          <div
+            class="header-description-layout"
+            [class.has-inline-banner]="shouldShowProductScopedHeaderInlineBanner"
+            *ngIf="shouldUseProductScopedHeaderLayout; else defaultGroupingHeader">
+            <div class="header-description-content">
+              <div class="header-breadcrumb header-breadcrumb-inline">
+                <a [href]="homeUrl">Home</a>
+                <span>/</span>
+                <span>{{ pageTitle }}</span>
+              </div>
+              <h1 class="header-title-inline">{{ pageTitle }}</h1>
+              <p class="header-description" *ngIf="productScopedHeaderDescription">{{ productScopedHeaderDescription }}</p>
+            </div>
+
+            <div class="header-inline-banner" *ngIf="shouldShowProductScopedHeaderInlineBanner">
+              <img
+                [src]="productScopedHeaderInlineBannerUrl"
+                [alt]="pageTitle || 'Product banner'"
+                (error)="onHeaderInlineBannerError($event)"
+                loading="lazy">
+            </div>
           </div>
-          <p *ngIf="!isListLoading; else loadingCount">
+
+          <ng-template #defaultGroupingHeader>
+            <h1>{{ pageTitle }}</h1>
+            <div class="header-breadcrumb">
+              <a [href]="homeUrl">Home</a>
+              <span>/</span>
+              <span>{{ pageTitle }}</span>
+            </div>
+          </ng-template>
+
+          <ng-template #loadingCount><p>Loading products…</p></ng-template>
+        </div>
+      </section>
+
+      <div class="header-meta-row">
+        <div class="header-summary-wrap">
+          <p class="header-summary" *ngIf="!isListLoading; else listingSummaryLoading">
             Showing {{ groupProducts.length }} of {{ totalProducts }} products
           </p>
-          <ng-template #loadingCount><p>Loading products…</p></ng-template>
+          <ng-template #listingSummaryLoading>
+            <p class="header-summary">Loading products...</p>
+          </ng-template>
         </div>
 
         <div class="header-tools">
@@ -138,7 +172,7 @@
             </div>
           </div>
         </div>
-      </section>
+      </div>
 
       <!-- Group navigation -->
       <nav class="group-nav" *ngIf="allGroups.length && !isProductScopedLandingMode" aria-label="Product group navigation">
