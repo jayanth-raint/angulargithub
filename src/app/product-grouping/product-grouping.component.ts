@@ -717,13 +717,20 @@ getProductDescription(product: GroupedProduct): string {
     if (!productId) { return; }
     const productSlug = this.slugify(this.getProductTitle(product)) || 'product';
     const selectionSlug = this.slugify(this.getProductDisplayName(product)) || 'single-view';
-    this.router.navigate([
-      '/', productId, productSlug, selectionSlug,
-      this.toNumber(product.fd_id),
-      this.toNumber(product.cd_id),
-      this.toNumber(product.groupid),
-      this.toNumber(product.supplierid)
-    ]);
+    this.router.navigate(
+      [
+        '/', productId, productSlug, selectionSlug,
+        this.toNumber(product.fd_id),
+        this.toNumber(product.cd_id),
+        this.toNumber(product.groupid),
+        this.toNumber(product.supplierid)
+      ],
+      {
+        state: {
+          listingReturnUrl: this.router.url
+        }
+      }
+    );
   }
 
   openListing(product: GroupedProduct): void {
@@ -795,7 +802,14 @@ getProductDescription(product: GroupedProduct): string {
       item.selectionSlug || item.displayName || `${item.fabricName || ''}-${item.colorName || ''}` || 'single_view'
     ) || 'single-view';
 
-    this.router.navigate(['/', productId, slug, selectionSlug, ids.fabricId, ids.colorId, ids.pricingGroupId, ids.supplierId]);
+    this.router.navigate(
+      ['/', productId, slug, selectionSlug, ids.fabricId, ids.colorId, ids.pricingGroupId, ids.supplierId],
+      {
+        state: {
+          listingReturnUrl: this.router.url
+        }
+      }
+    );
     this.isWishlistPopupOpen = false;
     this.cd.markForCheck();
   }
