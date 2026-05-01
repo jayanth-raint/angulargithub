@@ -295,6 +295,8 @@ hasDescriptionContent = false;
   siteurl = environment.site;
   readonly frameColorKey = 'framecolour';
   readonly curtainColorKey = 'curtaincolour';
+  private readonly enableHiddenCurtainMaterialTextureFor3D = true;
+  private curtainTextureOverrideUrlFor3D = '';
   private readonly twoDOnlyProductIds = new Set<number>([26, 25, 27, 28, 29, 30, 31, 32, 33]);
   selected_img_option:number = 0;
   selected_frame_option:number = 0;
@@ -686,8 +688,9 @@ hasDescriptionContent = false;
         this.threeService.setPatternRepeatEnabled(this.patternRepeatEnabled);
         this.threeService.setPatternRepeatScale(this.patternRepeatScale);
 
-        if (this.is3DOn && this.background_color_image_url) {
-          this.threeService.updateTextures(this.background_color_image_url);
+        const threeTextureUrl = this.getActiveThreeTextureUrl();
+        if (this.is3DOn && threeTextureUrl) {
+          this.threeService.updateTextures(threeTextureUrl);
         } else if (!this.is3DOn) {
           this.update2DTexturesForSelection();
         }
@@ -999,8 +1002,9 @@ hasDescriptionContent = false;
       if (!this.is3DOn) {
         this.is3DOn = true;
         this.setupVisualizer(this.productname);
-        if (this.background_color_image_url) {
-          this.threeService.updateTextures(this.background_color_image_url);
+        const threeTextureUrl = this.getActiveThreeTextureUrl();
+        if (threeTextureUrl) {
+          this.threeService.updateTextures(threeTextureUrl);
         }
       }
       return;
@@ -1010,8 +1014,9 @@ hasDescriptionContent = false;
       this.dismiss3DViewPopup();
     }
     this.setupVisualizer(this.productname);
-    if (this.is3DOn && this.background_color_image_url) {
-      this.threeService.updateTextures(this.background_color_image_url);
+    const threeTextureUrl = this.getActiveThreeTextureUrl();
+    if (this.is3DOn && threeTextureUrl) {
+      this.threeService.updateTextures(threeTextureUrl);
     }
      this.registerProductIcon();
     if (this.is3DOn) {
@@ -1121,8 +1126,9 @@ hasDescriptionContent = false;
       if (!this.is3DOn) {
         this.is3DOn = true;
         this.setupVisualizer(this.productname);
-        if (this.background_color_image_url) {
-          this.threeService.updateTextures(this.background_color_image_url);
+        const threeTextureUrl = this.getActiveThreeTextureUrl();
+        if (threeTextureUrl) {
+          this.threeService.updateTextures(threeTextureUrl);
         }
       }
       const el: any = wrapper;
@@ -1185,6 +1191,85 @@ hasDescriptionContent = false;
 
   private normalizeFieldName(name?: string): string {
     return (name || '').replace(/\s+/g, '').toLowerCase();
+  }
+
+  private normalizeOptionMatchValue(value: any): string {
+    return String(value || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[\s_-]+/g, '');
+  }
+
+  private isMaterialCurtainColorField(field: ProductField | null | undefined): boolean {
+    const level = Number(field?.level ?? field?.fieldlevel);
+    return this.normalizeFieldName(field?.fieldname) === this.curtainColorKey &&
+      (Number(field?.fieldtypeid) === 20 || (Number(field?.fieldtypeid) === 5 && level === 2));
+  }
+
+  private getHiddenCurtainColorListField(): ProductField | null {
+    return (this.parameters_data || []).find((field) =>
+      Number(field?.fieldtypeid) === 3 &&
+      Number(field?.showfieldecomonjob) === 0 &&
+      this.normalizeFieldName(field?.fieldname) === this.curtainColorKey
+    ) || null;
+  }
+
+  private findHiddenCurtainColorOption(sourceOption: ProductOption | null | undefined): ProductOption | null {
+    if (!sourceOption) {
+      return null;
+    }
+
+    const hiddenCurtainField = this.getHiddenCurtainColorListField();
+    if (!hiddenCurtainField) {
+      return null;
+    }
+
+    const hiddenOptions = this.option_data[hiddenCurtainField.fieldid] || hiddenCurtainField.optionsvalue || [];
+    if (!Array.isArray(hiddenOptions) || hiddenOptions.length === 0) {
+      return null;
+    }
+
+    const sourceOptionId = String(sourceOption.optionid ?? '').trim();
+    const sourceOptionCode = this.normalizeOptionMatchValue(sourceOption.optioncode);
+    const sourceOptionName = this.normalizeOptionMatchValue(sourceOption.optionname);
+    const hasImage = (option: any): boolean => !!String(option?.optionimage || '').trim();
+
+    return hiddenOptions.find((option: any) =>
+      hasImage(option) && sourceOptionId && `${option?.optionid ?? ''}` === sourceOptionId
+    ) || hiddenOptions.find((option: any) =>
+      hasImage(option) &&
+      sourceOptionCode &&
+      this.normalizeOptionMatchValue(option?.optioncode) === sourceOptionCode
+    ) || hiddenOptions.find((option: any) =>
+      hasImage(option) &&
+      sourceOptionName &&
+      this.normalizeOptionMatchValue(option?.optionname) === sourceOptionName
+    ) || null;
+  }
+
+  private resolveHiddenCurtainMaterialTextureUrl(
+    field: ProductField | null | undefined,
+    selectedOption: ProductOption | null | undefined
+  ): string {
+    if (
+      !this.enableHiddenCurtainMaterialTextureFor3D ||
+      !field ||
+      !selectedOption ||
+      !this.has3DModel ||
+      this.isTwoDOnlyProduct(this.product_id) ||
+      !this.isMaterialCurtainColorField(field)
+    ) {
+      return '';
+    }
+
+    const matchedOption = this.findHiddenCurtainColorOption(selectedOption);
+    return matchedOption?.optionimage ? `${this.apiUrl}/api/public${matchedOption.optionimage}` : '';
+  }
+
+  private getActiveThreeTextureUrl(fallbackUrl: string = ''): string {
+    return String(this.curtainTextureOverrideUrlFor3D || '').trim() ||
+      String(fallbackUrl || '').trim() ||
+      String(this.background_color_image_url || '').trim();
   }
 
 
@@ -1266,8 +1351,10 @@ hasDescriptionContent = false;
 
   onFullscreenColorSelect(option: any, field: ProductField): void {
     this.onImageClick(option, field);
-    const url = this.resolveTextureUrl(option);
     const normalizedName = this.normalizeFieldName(field.fieldname);
+    const baseUrl = this.resolveTextureUrl(option);
+    const materialCurtainTextureUrl = this.resolveHiddenCurtainMaterialTextureUrl(field, option);
+    const url = materialCurtainTextureUrl || baseUrl;
 
     if (!url || !this.is3DOn) {
       return;
@@ -1281,19 +1368,25 @@ hasDescriptionContent = false;
 
     if (field.fieldtypeid === 3 && normalizedName === this.curtainColorKey) {
       this.selected_curtain_option = Number(option.optionid) || 0;
+      this.curtainTextureOverrideUrlFor3D = url;
     }
 
     const level = field.level ?? field.fieldlevel;
     if ((field.fieldtypeid === 5 && level === 2) || field.fieldtypeid === 20) {
       this.selected_img_option = option.optionid;
       this.selected_color_option = option;
+      if (this.isMaterialCurtainColorField(field)) {
+        this.curtainTextureOverrideUrlFor3D = url;
+      } else {
+        this.curtainTextureOverrideUrlFor3D = '';
+      }
     }
 
-    this.threeService.updateTextures(url);
+    this.threeService.updateTextures(this.getActiveThreeTextureUrl(url));
   }
 
   private refreshFullscreenTexture(): void {
-    const url = this.resolveTextureUrl(this.selected_color_option);
+    const url = this.getActiveThreeTextureUrl(this.resolveTextureUrl(this.selected_color_option));
     if (url) {
       this.threeService.updateTextures(url);
     }
@@ -1576,6 +1669,7 @@ hasDescriptionContent = false;
     this.isLoading = true;
     this.isCanvasReady = false;
     this.optionsLoaded = false;
+    this.curtainTextureOverrideUrlFor3D = '';
     this.updateSkeletonState();
     this.errorMessage = null;
     const preloadedProductData = this.productPreloadService.consume(params?.product_id);
@@ -2103,6 +2197,7 @@ hasDescriptionContent = false;
       if ((field.fieldtypeid === 5 && field.level == 1) || (field.fieldtypeid === 21 && field.level == 1)) {
         this.fabricid = 0;
         this.colorid = 0;
+        this.curtainTextureOverrideUrlFor3D = '';
         this.updateMinMaxValidators(false);
         if (!isTwoDOnly) {
           this.background_color_image_url = "";
@@ -2113,6 +2208,7 @@ hasDescriptionContent = false;
       }
       if ((field.fieldtypeid === 5 && field.level == 2) || field.fieldtypeid === 20 || (field.fieldtypeid === 21 && field.level == 2)) {
         this.colorid = 0;
+        this.curtainTextureOverrideUrlFor3D = '';
         this.updateMinMaxValidators(false);
         if (!isTwoDOnly) {
           this.background_color_image_url = "";
@@ -2125,6 +2221,10 @@ hasDescriptionContent = false;
         this.get_relatedproduct_data();
       }
       this.updateFieldValues(field, null, 'valueChangedToEmpty');
+
+      if (field.fieldtypeid === 3 && normalizedFieldName === this.curtainColorKey) {
+        this.curtainTextureOverrideUrlFor3D = '';
+      }
 
       if (this.isTwoDOnlyProduct(this.product_id) && field.fieldtypeid === 3 && normalizedFieldName === this.curtainColorKey) {
         this.background_color_image_url = '';
@@ -2185,6 +2285,7 @@ hasDescriptionContent = false;
       if (!isInitial && isMaterialField) {
         this.colorid = 0;
         this.colorname = '';
+        this.curtainTextureOverrideUrlFor3D = '';
         if (!isTwoDOnly) {
           this.background_color_image_url = '';
           this.invalidateFrameThumbnails();
@@ -2208,9 +2309,15 @@ hasDescriptionContent = false;
       if (canUpdate && (field.fieldtypeid === 5 && field.level == 2 || field.fieldtypeid === 20) && selectedOption.optionimage) {
         if (!isTwoDOnly) {
           this.background_color_image_url = this.apiUrl + '/api/public' + selectedOption.optionimage;
+          if (this.isMaterialCurtainColorField(field)) {
+            this.curtainTextureOverrideUrlFor3D =
+              this.resolveHiddenCurtainMaterialTextureUrl(field, selectedOption) || this.background_color_image_url;
+          } else {
+            this.curtainTextureOverrideUrlFor3D = '';
+          }
           this.get_freesample();
           if (this.is3DOn) {
-            this.threeService.updateTextures(this.background_color_image_url);
+            this.threeService.updateTextures(this.getActiveThreeTextureUrl(this.background_color_image_url));
           } else {
             this.update2DTexturesForSelection();
           }
@@ -2224,6 +2331,7 @@ hasDescriptionContent = false;
       if (canUpdate && field.fieldtypeid === 3 && normalizedFieldName === this.curtainColorKey && selectedOption.optionimage) {
         this.selected_curtain_option = Number(selectedOption.optionid) || 0;
         const curtainImageUrl = this.apiUrl + '/api/public' + selectedOption.optionimage;
+        this.curtainTextureOverrideUrlFor3D = curtainImageUrl;
         if (this.isTwoDOnlyProduct(this.product_id)) {
           this.background_color_image_url = curtainImageUrl;
           this.get_freesample();
@@ -2232,7 +2340,7 @@ hasDescriptionContent = false;
           this.prepareFrameThumbnails();
           this.syncBackgroundImageInCarousel();
         } else {
-          this.threeService.updateTextures(curtainImageUrl);
+          this.threeService.updateTextures(this.getActiveThreeTextureUrl(curtainImageUrl));
         }
         this.CurtainLabelName = field.fieldname;
       }

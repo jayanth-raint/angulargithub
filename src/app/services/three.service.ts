@@ -131,6 +131,8 @@ export class ThreeService implements OnDestroy {
 
   // Background texture URL requested before GLTF finished loading
   private pendingTextureUrl?: string;
+  private textureUpdateRequestId = 0;
+  private frameUpdateRequestId = 0;
   // Monotonic token used to ignore stale async GLTF completions.
   private modelLoadRequestId = 0;
 
@@ -583,6 +585,8 @@ public enableDimensions(on: boolean): void {
   // ------------------------------------------------------
   private resetState(): void {
     this.modelLoadRequestId++;
+    this.textureUpdateRequestId++;
+    this.frameUpdateRequestId++;
     if (this.animationFrameId) {
       cancelAnimationFrame(this.animationFrameId);
       this.animationFrameId = undefined;
@@ -1770,6 +1774,7 @@ public enableDimensions(on: boolean): void {
 
   public updateTextures(backgroundUrl: string): void {
     if (!backgroundUrl) return;
+    const requestId = ++this.textureUpdateRequestId;
 
     const targetsReady =
       ((this.cube5Meshes && this.cube5Meshes.length > 0) ||
@@ -1783,6 +1788,10 @@ public enableDimensions(on: boolean): void {
 
     this.loadTextureCached(backgroundUrl)
       .then((texture) => {
+        if (requestId !== this.textureUpdateRequestId) {
+          return;
+        }
+
         texture.wrapS = THREE.RepeatWrapping;
         texture.wrapT = THREE.RepeatWrapping;
         // Favor clarity: reduce blurring on magnification
@@ -1814,6 +1823,9 @@ public enableDimensions(on: boolean): void {
           }
 
           if (this.type === 'generic') {
+            if (requestId !== this.textureUpdateRequestId) {
+              return;
+            }
             const baseColor = this.extractDominantColor(texture).convertSRGBToLinear();
             const profile = this.getBlindMaterialProfile('generic');
             for (const mesh of this.cube5Meshes) {
@@ -1844,15 +1856,22 @@ public enableDimensions(on: boolean): void {
             this.setRollerState(isRoller);
 
             setTimeout(
-              () =>
+              () => {
+                if (requestId !== this.textureUpdateRequestId) {
+                  return;
+                }
                 this.applyPatternToVenetian(
                   texture,
                   this.patternRepeatEnabled ? this.patternRepeatScale : 1,
                   isRoller
-                ),
+                );
+              },
               200
             );
           } else {
+            if (requestId !== this.textureUpdateRequestId) {
+              return;
+            }
             this.applyPatternToVenetian(
               texture,
               this.patternRepeatEnabled ? this.patternRepeatScale : 1,
@@ -1864,6 +1883,9 @@ public enableDimensions(on: boolean): void {
 
         // Generic fallback path
         if (this.cube5Meshes.length > 0) {
+          if (requestId !== this.textureUpdateRequestId) {
+            return;
+          }
           const first = this.cube5Meshes[0];
 
           if (!first.geometry.attributes['uv']) {
@@ -1911,6 +1933,9 @@ public enableDimensions(on: boolean): void {
         }
       })
       .catch((err) => {
+        if (requestId !== this.textureUpdateRequestId) {
+          return;
+        }
         console.error('Texture load failed', err);
       });
   }
@@ -2110,6 +2135,7 @@ public enableDimensions(on: boolean): void {
   public updateFrame(backgroundUrl: string): void {
 
     if (!backgroundUrl) return;
+    const requestId = ++this.frameUpdateRequestId;
 
     const targetsReady = this.cubeMesh && this.currentModelRoot;
 
@@ -2123,6 +2149,9 @@ public enableDimensions(on: boolean): void {
     this.textureLoader.load(
       urlWithCacheBust,
       (texture) => {
+        if (requestId !== this.frameUpdateRequestId) {
+          return;
+        }
         texture.colorSpace = THREE.SRGBColorSpace;
         texture.wrapS = THREE.RepeatWrapping;
         texture.wrapT = THREE.RepeatWrapping;
@@ -2153,6 +2182,9 @@ public enableDimensions(on: boolean): void {
       },
       undefined,
       (err) => {
+        if (requestId !== this.frameUpdateRequestId) {
+          return;
+        }
         console.error('Texture load error:', err);
       }
     );
