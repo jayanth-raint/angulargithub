@@ -891,6 +891,9 @@ getProductDescription(product: GroupedProduct): string {
     this.currentPage = 1;
     this.selectedFilters = {};
     this.localProductFilterDirty = false;
+    this.collapsedFilterGroups = {
+      [this.localProductFilterKey]: true
+    };
     this.sortBy = 'defaultsorting';
     this.filterSearchTerm = '';
     this.filterCategories = [];
