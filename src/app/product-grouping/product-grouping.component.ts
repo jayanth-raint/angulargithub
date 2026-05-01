@@ -154,6 +154,9 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   filterSearchTerm = '';
   private localProductFilterDirty = false;
 
+  // When false, product cards show only the color image without the frame overlay.
+  readonly showFrameInGrid = false;
+
   // Toggle wishlist visibility/behavior for the product-grouping page.
   readonly wishlistEnabledByDefault = false;
   enableWishlist = this.wishlistEnabledByDefault;
@@ -1571,6 +1574,9 @@ getProductDescription(product: GroupedProduct): string {
 
   private getProductCardImage(product: GroupedProduct): string {
     const colorUrl = this.getProductImage(product);
+    if (!this.showFrameInGrid) {
+      return colorUrl;
+    }
     const frameUrl = this.resolveProductFrameImage(product);
     if (!frameUrl || colorUrl === 'assets/no-image.jpg') {
       return colorUrl;
@@ -1594,7 +1600,7 @@ getProductDescription(product: GroupedProduct): string {
   }
 
   private prepareCardImageCompositionForProduct(product: GroupedProduct | null | undefined): void {
-    if (!product) { return; }
+    if (!product || !this.showFrameInGrid) { return; }
     const frameUrl = this.resolveProductFrameImage(product);
     const colorUrl = this.getProductImage(product);
     if (!frameUrl || !colorUrl || colorUrl === 'assets/no-image.jpg') { return; }
