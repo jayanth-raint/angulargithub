@@ -155,9 +155,9 @@
                         [class.active]="isFullscreenOptionActive(field, option)"
                         *ngFor="let option of colorOptionsFor(field); trackBy: trackByOptionId"
                         (click)="onFullscreenColorSelect(option, field)">
-                        <img *ngIf="option.optionimage"
-                             [src]="apiUrl + '/api/public' + option.optionimage"
-                           tabsproduct  (error)="onImageError($event)"
+                        <img *ngIf="getOptionDisplayImageUrl(field, option) as optionImageUrl"
+                             [src]="optionImageUrl"
+                            tabsproduct  (error)="onImageError($event)"
                              [alt]="option.optionname || colorLabelName">
                         <span>{{ option.optionname }}</span>
                       </button>
@@ -379,8 +379,8 @@
                       
                         <mat-option *ngFor="let option of option_data[field.fieldid] || field.optionsvalue; trackBy: trackByOptionId"
                           [value]="option.optionid">
-                          <ng-container *ngIf="option.optionimage && option.optionimage.trim() !== ''">
-                            <img (error)="onImageError($event)" [src]="apiUrl + '/api/public' + option.optionimage"
+                          <ng-container *ngIf="getOptionDisplayImageUrl(field, option) as optionImageUrl">
+                            <img (error)="onImageError($event)" [src]="optionImageUrl"
                               alt="{{ option.optionname }}" width="24" height="24"
                               style="vertical-align: middle; margin-right: 8px; border-radius: 3px;">
                           </ng-container>
@@ -466,9 +466,9 @@
                           *ngFor="let option of (filteredOptions[field.fieldid] || option_data[field.fieldid]); trackBy: trackByOptionId"
                           [value]="option.optionid">
 
-                          <ng-container *ngIf="option.optionimage && option.optionimage.trim() !== ''">
+                          <ng-container *ngIf="getOptionDisplayImageUrl(field, option) as optionImageUrl">
                               <img (error)="onImageError($event)"
-                                  [src]="apiUrl + '/api/public' + option.optionimage"
+                                  [src]="optionImageUrl"
                                   width="24" height="24"
                                   style="vertical-align: middle; margin-right: 8px; border-radius: 3px;">
                           </ng-container>

@@ -1275,12 +1275,32 @@ hasDescriptionContent = false;
   private isTwoDOnlyMaterialDriverField(field: ProductField | null | undefined): boolean {
     const level = Number(field?.level ?? field?.fieldlevel ?? 1);
     const fieldTypeId = Number(field?.fieldtypeid);
-    return (fieldTypeId === 5 || fieldTypeId === 21) && level === 1;
+    return fieldTypeId === 20 ||
+      ((fieldTypeId === 5 || fieldTypeId === 21) && (level === 1 || level === 2));
   }
 
   private resolveOptionImageUrl(option?: ProductOption | null | undefined): string {
     const optionImage = String(option?.optionimage || '').trim();
     return optionImage ? `${this.apiUrl}/api/public${optionImage}` : '';
+  }
+
+  getOptionDisplayImageUrl(field: ProductField | null | undefined, option?: ProductOption | null | undefined): string {
+    if (!field || !option) {
+      return '';
+    }
+
+    if (this.isTwoDOnlyProduct(this.product_id)) {
+      return this.resolveOptionImageUrl(option);
+    }
+
+    if (this.isMaterialCurtainColorField(field)) {
+      const hiddenCurtainOption = this.findHiddenCurtainColorOption(option);
+      if (hiddenCurtainOption?.optionimage) {
+        return `${this.apiUrl}/api/public${hiddenCurtainOption.optionimage}`;
+      }
+    }
+
+    return this.resolveOptionImageUrl(option);
   }
 
   private getSelectedOptionForField(field: ProductField | null | undefined): ProductOption | null {
@@ -2515,24 +2535,18 @@ hasDescriptionContent = false;
     return `${this.siteurl}/visualizer/${this.product_id}/${slug1}/${slug2}/${product.fd_id}/${product.cd_id}/${product.groupid}/${product.supplierid}/${cartProductId}`;
   }
   get canGoBackToListing(): boolean {
-    if (this.listingReturnUrl) {
-      return true;
-    }
-    const productId = this.route.snapshot.params['product_id'] || this.routeParams?.product_id || this.product_id;
-    return !!productId;
+    if (this.listingReturnUrl) return true;
+    return typeof window !== 'undefined' && window.history.length > 1;
   }
 
   goBackToListing(): void {
     if (this.listingReturnUrl) {
-      if (typeof window !== 'undefined' && window.history.length > 1) {
-        window.history.back();
-      } else {
-        this.router.navigateByUrl(this.listingReturnUrl);
-      }
+      this.router.navigateByUrl(this.listingReturnUrl);
       return;
     }
-
-    this.router.navigate(this.getListingRouteCommands());
+    if (typeof window !== 'undefined' && window.history.length > 1) {
+      window.history.back();
+    }
   }
 
   private getListingRouteCommands(): any[] {
