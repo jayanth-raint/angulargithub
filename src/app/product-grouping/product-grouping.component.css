@@ -567,6 +567,7 @@
   font-weight: 500;
   text-align: left;
   cursor: pointer;
+  margin: 5px 0;
   transition: background 0.12s;
 }
 
@@ -1053,18 +1054,16 @@
 
 .card-image {
   position: relative;
-  min-height: 252px;
+  height: 252px;
   background: #fff;
   overflow: hidden;
+  flex-shrink: 0;
 }
 
 .card-image-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: block;
   width: 100%;
   height: 100%;
-  min-height: inherit;
   border: none;
   padding: 0;
   background: transparent;
@@ -1074,7 +1073,7 @@
 .card-image-btn img {
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  display: block;
   transition: transform 0.3s ease;
 }
 
@@ -1208,6 +1207,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  display: none;
 }
 
 .swatch-tile {
@@ -1428,8 +1428,9 @@
 
 .skeleton-card-image {
   width: 100%;
-  min-height: 252px;
+  height: 252px;
   border-radius: 0;
+  flex-shrink: 0;
 }
 
 .skeleton-card-top {
@@ -2098,7 +2099,7 @@
 
   .card-image,
   .skeleton-card-image {
-    min-height: 220px;
+    height: 220px;
   }
 
   .card-content {
