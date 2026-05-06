@@ -230,9 +230,7 @@ textarea {
   height: 28px;
   width: 28px;
 }
-.mat-primary{
-    color:var(--primary-color) !important;
-}
+
 .product-wrapper {
     flex: 1 1 45%;
     min-width: 300px;
