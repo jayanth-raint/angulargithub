@@ -122,6 +122,13 @@ interface GroupProductMetaPayload {
   [key: string]: any;
 }
 
+interface GroupingListingUrlState {
+  sortBy: SortKey;
+  currentPage: number;
+  selectedFilters: Record<string, Set<string>>;
+  localProductFilterDirty: boolean;
+}
+
 interface WishlistRefreshProductData {
   productId: number;
   items: GroupedProduct[];
@@ -138,6 +145,14 @@ interface WishlistRefreshProductData {
 export class ProductGroupingComponent implements OnInit, OnDestroy {
   @ViewChild('sortDropdownRef') sortDropdownRef?: ElementRef<HTMLElement>;
   private readonly localProductFilterKey = '__products';
+  private readonly filterQueryParamPrefix = 'f_';
+  private readonly sortQueryParamKey = 'sort';
+  private readonly sortLegacyQueryParamKey = 'product_sorting';
+  private readonly pageQueryParamKey = 'page';
+  private readonly pageLegacyQueryParamKey = 'page_no';
+  private readonly groupProductQueryParamKey = 'group_product';
+  private readonly groupProductLegacyQueryParamKey = 'group_products';
+  private readonly emptyGroupProductSelectionQueryValue = 'none';
 
   private readonly destroy$ = new Subject<void>();
   private readonly apiContext = {
@@ -258,6 +273,14 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     this.route.paramMap.pipe(takeUntil(this.destroy$)).subscribe(params => {
       this.requestedGroup = this.cleanText(params.get('group'));
       this.requestedProduct = this.cleanText(params.get('product'));
+      this.applyGroupSelection();
+      this.cd.markForCheck();
+    });
+
+    this.route.queryParamMap.pipe(takeUntil(this.destroy$)).subscribe(() => {
+      if (!this.allGroups.length || !this.hasListingStateUrlChange()) {
+        return;
+      }
       this.applyGroupSelection();
       this.cd.markForCheck();
     });
@@ -537,6 +560,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     }
     this.sortBy = value;
     this.currentPage = 1;
+    this.syncListingStateToUrl();
     this.loadGroupProducts();
   }
 
@@ -603,6 +627,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     }
     this.refreshDerivedFilterState();
     this.currentPage = 1;
+    this.syncListingStateToUrl();
     this.loadGroupProducts(this.isLocalFilterKey(filterKey));
   }
 
@@ -631,6 +656,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     this.expandedFilterGroups = {};
     this.refreshDerivedFilterState();
     this.currentPage = 1;
+    this.syncListingStateToUrl();
     this.loadGroupProducts(shouldReloadFilters);
   }
 
@@ -698,6 +724,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     this.isMobileFilterDrawerOpen = false;
     this.currentPage = 1;
     this.refreshDerivedFilterState();
+    this.syncListingStateToUrl();
     this.loadGroupProducts(true);
   }
 
@@ -760,6 +787,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   goToPreviousPage(): void {
     if (this.canGoToPreviousPage) {
       this.currentPage--;
+      this.syncListingStateToUrl();
       this.loadGroupProducts();
     }
   }
@@ -767,6 +795,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   goToNextPage(): void {
     if (this.canGoToNextPage) {
       this.currentPage++;
+      this.syncListingStateToUrl();
       this.loadGroupProducts();
     }
   }
@@ -774,6 +803,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   goToPage(token: number | '...'): void {
     if (token === '...' || token === this.currentPage) { return; }
     this.currentPage = token as number;
+    this.syncListingStateToUrl();
     this.loadGroupProducts();
   }
 
@@ -1204,24 +1234,11 @@ getProductDescription(product: GroupedProduct): string {
       return;
     }
 
-    this.currentPage = 1;
-    this.selectedFilters = {};
-    this.localProductFilterDirty = false;
-    const normalizedPreselectedProductIds = [...new Set(
-      preselectedProductIds
-        .map((productId) => this.toNumber(productId))
-        .filter((productId) => productId > 0)
-        .map((productId) => this.normalizeFilterValue(String(productId)))
-    )];
-    if (normalizedPreselectedProductIds.length) {
-      this.selectedFilters[this.localProductFilterKey] = new Set(normalizedPreselectedProductIds);
-      this.localProductFilterDirty = true;
-    }
+    this.applyListingStateFromQueryParams(preselectedProductIds);
     this.collapsedFilterGroups = {
       [this.localProductFilterKey]: true
     };
     this.expandedFilterGroups = {};
-    this.sortBy = 'defaultsorting';
     this.filterSearchTerm = '';
     this.filterCategories = [];
     this.isMobileFilterDrawerOpen = false;
@@ -1450,6 +1467,7 @@ getProductDescription(product: GroupedProduct): string {
         this.totalPages = this.toNumber(response?.total_pages) ||
           (this.totalProducts > 0 ? Math.ceil(this.totalProducts / this.pageSize) : 0);
         this.currentPage = this.toNumber(response?.page) || this.currentPage;
+        this.syncListingStateToUrl({ replaceUrl: true });
         if (includeFilters) {
           if (Array.isArray(response?.filters)) {
             this.filterCategories = this.parseFilterCategories(response.filters);
@@ -1552,6 +1570,293 @@ getProductDescription(product: GroupedProduct): string {
     }
 
     return null;
+  }
+
+  private applyListingStateFromQueryParams(preselectedProductIds: number[] = []): void {
+    const nextState = this.parseListingStateFromQueryParams(preselectedProductIds);
+    this.currentPage = nextState.currentPage;
+    this.selectedFilters = nextState.selectedFilters;
+    this.localProductFilterDirty = nextState.localProductFilterDirty;
+    this.sortBy = nextState.sortBy;
+  }
+
+  private parseListingStateFromQueryParams(preselectedProductIds: number[] = []): GroupingListingUrlState {
+    const selectedFilters: Record<string, Set<string>> = {};
+    const normalizedPreselectedProductIds = [...new Set(
+      preselectedProductIds
+        .map((productId) => this.toNumber(productId))
+        .filter((productId) => productId > 0)
+        .map((productId) => this.normalizeFilterValue(String(productId)))
+    )];
+
+    if (normalizedPreselectedProductIds.length && !this.isProductScopedLandingMode) {
+      selectedFilters[this.localProductFilterKey] = new Set(normalizedPreselectedProductIds);
+    }
+
+    let localProductFilterDirty = normalizedPreselectedProductIds.length > 0 && !this.isProductScopedLandingMode;
+    const queryParams = this.route.snapshot.queryParams || {};
+    const sortFromQuery = String(
+      queryParams[this.sortQueryParamKey] ?? queryParams[this.sortLegacyQueryParamKey] ?? ''
+    ).trim();
+    const validSortKeys: SortKey[] = ['defaultsorting', 'bestselling', 'priceasc', 'pricedesc'];
+    const sortBy = validSortKeys.includes(sortFromQuery as SortKey)
+      ? sortFromQuery as SortKey
+      : 'defaultsorting';
+
+    const pageFromQuery = this.toNumber(queryParams[this.pageQueryParamKey] ?? queryParams[this.pageLegacyQueryParamKey]);
+    const currentPage = pageFromQuery > 0 ? pageFromQuery : 1;
+
+    Object.entries(queryParams).forEach(([rawKey, rawValue]) => {
+      const queryKey = String(rawKey || '').trim();
+      if (!queryKey || !queryKey.startsWith(this.filterQueryParamPrefix)) {
+        return;
+      }
+
+      const filterKey = this.normalizeFilterQueryParamKey(queryKey.slice(this.filterQueryParamPrefix.length));
+      if (!filterKey || this.isLocalFilterKey(filterKey)) {
+        return;
+      }
+
+      const parsedValues = this.parseDelimitedQueryParamValues(rawValue);
+      if (!parsedValues.length) {
+        return;
+      }
+
+      selectedFilters[filterKey] = new Set(parsedValues.map((value) => this.normalizeFilterValue(value)).filter((value) => !!value));
+    });
+
+    if (!this.isProductScopedLandingMode) {
+      const groupProductSelection = this.parseGroupProductSelectionFromQuery(
+        queryParams[this.groupProductQueryParamKey] ?? queryParams[this.groupProductLegacyQueryParamKey]
+      );
+
+      if (groupProductSelection.mode === 'none') {
+        delete selectedFilters[this.localProductFilterKey];
+        localProductFilterDirty = true;
+      } else if (groupProductSelection.mode === 'selection' && groupProductSelection.productIds.length) {
+        selectedFilters[this.localProductFilterKey] = new Set(
+          groupProductSelection.productIds.map((productId) => this.normalizeFilterValue(String(productId)))
+        );
+        localProductFilterDirty = true;
+      }
+    }
+
+    localProductFilterDirty = this.normalizeLocalProductFilterStateFor(selectedFilters, localProductFilterDirty);
+
+    return {
+      sortBy,
+      currentPage,
+      selectedFilters,
+      localProductFilterDirty
+    };
+  }
+
+  private parseGroupProductSelectionFromQuery(rawValue: any): { mode: 'missing' | 'none' | 'selection'; productIds: number[] } {
+    const tokens = this.parseDelimitedQueryParamValues(rawValue);
+    if (!tokens.length) {
+      return { mode: 'missing', productIds: [] };
+    }
+
+    if (tokens.length === 1 && this.normalizeForMatch(tokens[0]) === this.emptyGroupProductSelectionQueryValue) {
+      return { mode: 'none', productIds: [] };
+    }
+
+    const allowedProductIds = new Set(
+      this.activeGroupProducts
+        .map((product) => this.toNumber(product?.id))
+        .filter((productId) => productId > 0)
+    );
+    const seenIds = new Set<number>();
+    const productIds = tokens
+      .map((token) => this.resolveGroupProductQueryTokenToId(token, allowedProductIds))
+      .filter((productId) => {
+        if (productId <= 0 || seenIds.has(productId)) {
+          return false;
+        }
+        seenIds.add(productId);
+        return true;
+      });
+
+    return productIds.length
+      ? { mode: 'selection', productIds }
+      : { mode: 'missing', productIds: [] };
+  }
+
+  private resolveGroupProductQueryTokenToId(token: string, allowedProductIds: Set<number>): number {
+    const numericId = this.toNumber(token);
+    if (numericId > 0 && allowedProductIds.has(numericId)) {
+      return numericId;
+    }
+
+    const resolvedId = this.resolveRequestedProductId(token);
+    return resolvedId > 0 && allowedProductIds.has(resolvedId) ? resolvedId : 0;
+  }
+
+  private parseDelimitedQueryParamValues(rawValue: any): string[] {
+    return String(rawValue ?? '')
+      .split(',')
+      .map((value) => String(value || '').trim())
+      .filter((value) => !!value);
+  }
+
+  private normalizeFilterQueryParamKey(key: string): string {
+    return String(key || '').trim().toLowerCase().replace(/\s+/g, '');
+  }
+
+  private hasListingStateUrlChange(): boolean {
+    const currentQueryParams = this.getCurrentQueryParamsForSync();
+    const stateQueryParams = this.buildListingStateQueryParams(currentQueryParams);
+    return !this.areQueryParamsEqual(currentQueryParams, stateQueryParams);
+  }
+
+  private syncListingStateToUrl(options: { replaceUrl?: boolean } = {}): void {
+    const currentQueryParams = this.getCurrentQueryParamsForSync();
+    const nextQueryParams = this.buildListingStateQueryParams(currentQueryParams);
+    if (this.areQueryParamsEqual(currentQueryParams, nextQueryParams)) {
+      return;
+    }
+
+    this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: nextQueryParams,
+      replaceUrl: !!options.replaceUrl
+    });
+  }
+
+  private buildListingStateQueryParams(currentQueryParams: Record<string, string>): Record<string, string> {
+    const nextQueryParams = { ...currentQueryParams };
+
+    Object.keys(nextQueryParams).forEach((key) => {
+      if (
+        key === this.sortQueryParamKey ||
+        key === this.sortLegacyQueryParamKey ||
+        key === this.pageQueryParamKey ||
+        key === this.pageLegacyQueryParamKey ||
+        key === this.groupProductQueryParamKey ||
+        key === this.groupProductLegacyQueryParamKey ||
+        key.startsWith(this.filterQueryParamPrefix)
+      ) {
+        delete nextQueryParams[key];
+      }
+    });
+
+    Object.entries(this.selectedFilters).forEach(([filterKey, selectedValues]) => {
+      if (this.isLocalFilterKey(filterKey) || !selectedValues?.size) {
+        return;
+      }
+
+      const serializedValues = Array.from(selectedValues)
+        .map((value) => this.normalizeFilterValue(value))
+        .filter((value) => !!value)
+        .sort()
+        .join(',');
+
+      if (serializedValues) {
+        nextQueryParams[`${this.filterQueryParamPrefix}${filterKey}`] = serializedValues;
+      }
+    });
+
+    const serializedGroupProductSelection = this.serializeGroupProductSelectionForQuery();
+    if (serializedGroupProductSelection) {
+      nextQueryParams[this.groupProductQueryParamKey] = serializedGroupProductSelection;
+    }
+
+    if (this.sortBy !== 'defaultsorting') {
+      nextQueryParams[this.sortQueryParamKey] = this.sortBy;
+    }
+
+    if (this.currentPage > 1) {
+      nextQueryParams[this.pageQueryParamKey] = String(this.currentPage);
+    }
+
+    return nextQueryParams;
+  }
+
+  private serializeGroupProductSelectionForQuery(): string {
+    if (this.isProductScopedLandingMode || !this.localProductFilterDirty) {
+      return '';
+    }
+
+    const explicitSelection = new Set(
+      Array.from(this.selectedFilters[this.localProductFilterKey] || [])
+        .map((value) => this.toNumber(value))
+        .filter((productId) => productId > 0)
+    );
+
+    if (!explicitSelection.size) {
+      return this.emptyGroupProductSelectionQueryValue;
+    }
+
+    return this.activeGroupProducts
+      .map((product) => this.toNumber(product?.id))
+      .filter((productId) => explicitSelection.has(productId))
+      .map((productId) => String(productId))
+      .join(',');
+  }
+
+  private getCurrentQueryParamsForSync(): Record<string, string> {
+    if (typeof window === 'undefined') {
+      return this.normalizeComparableQueryParams(this.route.snapshot.queryParams || {});
+    }
+
+    const params: Record<string, string> = {};
+    const search = new URLSearchParams(window.location.search || '');
+    search.forEach((value, key) => {
+      const normalizedValue = this.normalizeQueryParamValue(value);
+      if (!normalizedValue) {
+        return;
+      }
+      params[key] = normalizedValue;
+    });
+    return params;
+  }
+
+  private normalizeComparableQueryParams(queryParams: Record<string, any>): Record<string, string> {
+    const normalized: Record<string, string> = {};
+    Object.keys(queryParams || {}).forEach((key) => {
+      const value = this.normalizeQueryParamValue(queryParams[key]);
+      if (!value) {
+        return;
+      }
+      normalized[key] = value;
+    });
+    return normalized;
+  }
+
+  private normalizeQueryParamValue(value: any): string {
+    if (value === null || value === undefined) {
+      return '';
+    }
+
+    if (Array.isArray(value)) {
+      return value
+        .map((item) => String(item ?? '').trim())
+        .filter((item) => !!item)
+        .join(',');
+    }
+
+    return String(value).trim();
+  }
+
+  private areQueryParamsEqual(left: Record<string, string>, right: Record<string, string>): boolean {
+    const leftKeys = Object.keys(left).sort();
+    const rightKeys = Object.keys(right).sort();
+    if (leftKeys.length !== rightKeys.length) {
+      return false;
+    }
+
+    for (let index = 0; index < leftKeys.length; index++) {
+      const leftKey = leftKeys[index];
+      const rightKey = rightKeys[index];
+      if (leftKey !== rightKey) {
+        return false;
+      }
+      if (left[leftKey] !== right[rightKey]) {
+        return false;
+      }
+    }
+
+    return true;
   }
 
   private normalizeFilterValue(value: string): string {
