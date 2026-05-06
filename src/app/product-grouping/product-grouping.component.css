@@ -707,7 +707,10 @@
   height: 100%;
   border: 0;
   border-radius: 0;
-  padding: 14px 14px 18px;
+  padding: 14px 14px 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 .mobile-filter-actions {
@@ -735,6 +738,92 @@
   height: 18px;
   font-size: 18px;
   line-height: 18px;
+}
+
+.mobile-filter-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 16px;
+}
+
+.mobile-filter-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin: 0 -14px;
+  padding: 12px 14px calc(12px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid #e3ebf4;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, #ffffff 100%);
+  box-shadow: 0 -8px 20px rgba(8, 25, 48, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.mobile-filter-footer-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mobile-filter-footer-label {
+  color: #5d728b;
+  font-size: 11px;
+  line-height: 1.2;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.mobile-filter-footer-count {
+  color: #18313c;
+  font-size: 13px;
+  line-height: 1.3;
+  font-weight: 700;
+}
+
+.mobile-filter-footer-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.mobile-filter-footer-clear,
+.mobile-filter-footer-apply {
+  min-height: 40px;
+  border-radius: 999px;
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  line-height: 1;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mobile-filter-footer-clear {
+  border: 1px solid #d2ddea;
+  background: #fff;
+  color: #2f4f73;
+}
+
+.mobile-filter-footer-apply {
+  border: 1px solid var(--primary-color);
+  background: var(--primary-color);
+  color: #fff;
+  min-width: 92px;
+  box-shadow: 0 10px 20px rgba(var(--primary-color-rgb), 0.16);
+}
+
+.mobile-filter-footer-apply:disabled {
+  cursor: default;
+  opacity: 0.55;
+  box-shadow: none;
 }
 
 @keyframes listing-mobile-filter-slide-in {
@@ -2091,6 +2180,21 @@
   .sort-toggle-btn {
     min-height: 42px;
     font-size: 13px;
+  }
+
+  .mobile-filter-footer {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .mobile-filter-footer-actions {
+    width: 100%;
+  }
+
+  .mobile-filter-footer-clear,
+  .mobile-filter-footer-apply {
+    flex: 1 1 50%;
+    justify-content: center;
   }
 
   .products-grid.cols-3 {

@@ -216,7 +216,7 @@
         <!-- Filter sidebar -->
         <aside class="sidebar" *ngIf="hasSidebar && !isMobileViewport">
           <div class="sidebar-card">
-            <ng-container *ngTemplateOutlet="filtersContent"></ng-container>
+            <ng-container *ngTemplateOutlet="filtersContent; context: { isMobileDrawer: false }"></ng-container>
           </div>
         </aside>
 
@@ -388,7 +388,6 @@
           <div class="sidebar-head">
             <h3>Filters</h3>
             <div class="mobile-filter-actions">
-              <button type="button" class="sidebar-clear-btn" (click)="clearAllFilters()">Clear all</button>
               <button
                 type="button"
                 class="mobile-filter-close-btn"
@@ -398,7 +397,32 @@
               </button>
             </div>
           </div>
-          <ng-container *ngTemplateOutlet="filtersContent"></ng-container>
+          <div class="mobile-filter-body">
+            <ng-container *ngTemplateOutlet="filtersContent; context: { isMobileDrawer: true }"></ng-container>
+          </div>
+          <div class="mobile-filter-footer">
+            <div class="mobile-filter-footer-copy">
+              <span class="mobile-filter-footer-label">Active filters</span>
+              <span class="mobile-filter-footer-count">
+                {{ mobileDrawerActiveFilterCount }} selected
+              </span>
+            </div>
+            <div class="mobile-filter-footer-actions">
+              <button
+                type="button"
+                class="mobile-filter-footer-clear"
+                (click)="clearAllFilters(true)">
+                Clear all
+              </button>
+              <button
+                type="button"
+                class="mobile-filter-footer-apply"
+                [disabled]="!canApplyMobileFilters"
+                (click)="applyMobileFilters($event)">
+                Apply
+              </button>
+            </div>
+          </div>
         </div>
       </aside>
     </div>
@@ -517,7 +541,7 @@
     </div>
   </div>
 
-  <ng-template #filtersContent>
+  <ng-template #filtersContent let-isMobileDrawer="isMobileDrawer">
     <div class="filter-search">
       <label class="filter-search-label" for="grouping-filter-search">Search filters</label>
       <div class="filter-search-field">
@@ -540,7 +564,7 @@
       </div>
     </div>
 
-    <ng-container *ngIf="visibleFilterCategories as categoryViews">
+    <ng-container *ngIf="(isMobileDrawer ? mobileVisibleFilterCategories : visibleFilterCategories) as categoryViews">
       <div class="filter-empty-state" *ngIf="categoryViews.length === 0">
         No matching filters found.
       </div>
@@ -558,8 +582,8 @@
               <span class="filter-section-count">({{ categoryView.category.values.length }})</span>
               <span
                 class="filter-section-selected-count"
-                *ngIf="isFilterGroupCollapsed(categoryView.category.key) && getSelectedFilterCount(categoryView.category.key) > 0">
-                {{ getSelectedFilterCount(categoryView.category.key) }} selected
+                *ngIf="isFilterGroupCollapsed(categoryView.category.key) && getSelectedFilterCount(categoryView.category.key, isMobileDrawer) > 0">
+                {{ getSelectedFilterCount(categoryView.category.key, isMobileDrawer) }} selected
               </span>
             </span>
             <mat-icon class="filter-section-caret" [class.collapsed]="isFilterGroupCollapsed(categoryView.category.key)">
@@ -572,8 +596,8 @@
               <mat-checkbox
                 class="filter-option"
                 *ngFor="let option of categoryView.visibleValues; trackBy: trackByFilterOption"
-                [checked]="isFilterSelected(categoryView.category.key, option.value)"
-                (change)="onFilterToggle(categoryView.category.key, option.value, $event.checked)">
+                [checked]="isFilterSelected(categoryView.category.key, option.value, isMobileDrawer)"
+                (change)="onFilterToggle(categoryView.category.key, option.value, $event.checked, isMobileDrawer)">
                 <span class="filter-option-content">
                   <img
                     *ngIf="option.image && getFilterOptionImageUrl(option) as imageUrl"

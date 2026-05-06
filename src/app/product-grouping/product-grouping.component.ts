@@ -152,9 +152,16 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   private productMetaById = new Map<number, GroupProductMeta>();
   private allFilterCategoriesCache: GroupFilter[] = [];
   private visibleFilterCategoriesCache: GroupFilterView[] = [];
+  private mobileVisibleFilterCategoriesCache: GroupFilterView[] = [];
   private activeFilterChipsCache: ActiveFilterChip[] = [];
+  private activeFilterCountCache = 0;
+  private mobileDrawerActiveFilterCountCache = 0;
+  private mobileDrawerHasPendingChangesCache = false;
   private defaultLocalProductFilterSelectionCache = new Set<string>();
   private effectiveLocalProductFilterSelectionCache = new Set<string>();
+  private mobileDrawerEffectiveLocalProductFilterSelectionCache = new Set<string>();
+  private mobileDrawerSelectedFilters: Record<string, Set<string>> | null = null;
+  private mobileDrawerLocalProductFilterDirty = false;
 
   isLoading = false;
   errorMessage: string | null = null;
@@ -341,7 +348,15 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   }
 
   get activeFilterCount(): number {
-    return Object.values(this.selectedFilters).reduce((sum, set) => sum + (set?.size || 0), 0);
+    return this.activeFilterCountCache;
+  }
+
+  get mobileDrawerActiveFilterCount(): number {
+    return this.mobileDrawerActiveFilterCountCache;
+  }
+
+  get canApplyMobileFilters(): boolean {
+    return this.mobileDrawerHasPendingChangesCache;
   }
 
   get activeFilterChips(): ActiveFilterChip[] {
@@ -525,11 +540,49 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     this.loadGroupProducts();
   }
 
-  isFilterSelected(filterKey: string, value: string): boolean {
+  isFilterSelected(filterKey: string, value: string, useMobileDraft = false): boolean {
+    if (useMobileDraft && this.mobileDrawerSelectedFilters) {
+      return this.isFilterValueSelected(
+        filterKey,
+        value,
+        this.mobileDrawerEffectiveLocalProductFilterSelectionCache,
+        this.mobileDrawerSelectedFilters
+      );
+    }
     return this.isFilterValueSelected(filterKey, value);
   }
 
-  onFilterToggle(filterKey: string, value: string, checked: boolean): void {
+  onFilterToggle(filterKey: string, value: string, checked: boolean, useMobileDraft = false): void {
+    if (useMobileDraft && this.mobileDrawerSelectedFilters) {
+      const normalized = this.normalizeFilterValue(value);
+      if (this.isLocalFilterKey(filterKey) && !this.mobileDrawerLocalProductFilterDirty) {
+        this.mobileDrawerSelectedFilters[filterKey] = new Set(this.getDefaultLocalProductFilterSelection());
+        this.mobileDrawerLocalProductFilterDirty = true;
+      } else if (!this.mobileDrawerSelectedFilters[filterKey]) {
+        this.mobileDrawerSelectedFilters[filterKey] = new Set();
+      }
+
+      if (checked) {
+        this.mobileDrawerSelectedFilters[filterKey].add(normalized);
+      } else {
+        this.mobileDrawerSelectedFilters[filterKey].delete(normalized);
+      }
+
+      if (this.mobileDrawerSelectedFilters[filterKey]?.size === 0) {
+        delete this.mobileDrawerSelectedFilters[filterKey];
+      }
+
+      if (this.isLocalFilterKey(filterKey)) {
+        this.mobileDrawerLocalProductFilterDirty = this.normalizeLocalProductFilterStateFor(
+          this.mobileDrawerSelectedFilters,
+          this.mobileDrawerLocalProductFilterDirty
+        );
+      }
+
+      this.refreshDerivedFilterState();
+      return;
+    }
+
     const normalized = this.normalizeFilterValue(value);
     if (this.isLocalFilterKey(filterKey) && !this.localProductFilterDirty) {
       this.selectedFilters[filterKey] = new Set(this.getDefaultLocalProductFilterSelection());
@@ -562,7 +615,16 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     this.onFilterToggle(filterKey, value, false);
   }
 
-  clearAllFilters(): void {
+  clearAllFilters(useMobileDraft = false): void {
+    if (useMobileDraft && this.mobileDrawerSelectedFilters) {
+      this.mobileDrawerSelectedFilters = {};
+      this.mobileDrawerLocalProductFilterDirty = false;
+      this.expandedFilterGroups = {};
+      this.refreshDerivedFilterState();
+      this.cd.markForCheck();
+      return;
+    }
+
     const shouldReloadFilters = this.hasActiveLocalFilters();
     this.selectedFilters = {};
     this.localProductFilterDirty = false;
@@ -597,7 +659,10 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     }
     this.isSortMenuOpen = false;
     this.isWishlistPopupOpen = false;
+    this.mobileDrawerSelectedFilters = this.cloneSelectedFilters(this.selectedFilters);
+    this.mobileDrawerLocalProductFilterDirty = this.localProductFilterDirty;
     this.isMobileFilterDrawerOpen = true;
+    this.refreshDerivedFilterState();
     this.cd.markForCheck();
   }
 
@@ -607,8 +672,33 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     if (!this.isMobileFilterDrawerOpen) {
       return;
     }
+    this.mobileDrawerSelectedFilters = null;
+    this.mobileDrawerLocalProductFilterDirty = false;
     this.isMobileFilterDrawerOpen = false;
+    this.refreshDerivedFilterState();
     this.cd.markForCheck();
+  }
+
+  applyMobileFilters(event?: Event): void {
+    event?.preventDefault();
+    event?.stopPropagation();
+    if (!this.isMobileFilterDrawerOpen || !this.mobileDrawerSelectedFilters) {
+      return;
+    }
+
+    if (!this.canApplyMobileFilters) {
+      this.closeMobileFilterDrawer(event);
+      return;
+    }
+
+    this.selectedFilters = this.cloneSelectedFilters(this.mobileDrawerSelectedFilters);
+    this.localProductFilterDirty = this.mobileDrawerLocalProductFilterDirty;
+    this.mobileDrawerSelectedFilters = null;
+    this.mobileDrawerLocalProductFilterDirty = false;
+    this.isMobileFilterDrawerOpen = false;
+    this.currentPage = 1;
+    this.refreshDerivedFilterState();
+    this.loadGroupProducts(true);
   }
 
   get hasFilterSearch(): boolean {
@@ -617,6 +707,10 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
 
   get visibleFilterCategories(): GroupFilterView[] {
     return this.visibleFilterCategoriesCache;
+  }
+
+  get mobileVisibleFilterCategories(): GroupFilterView[] {
+    return this.mobileVisibleFilterCategoriesCache;
   }
 
   toggleFilterGroup(key: string): void {
@@ -634,11 +728,18 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     return !!this.collapsedFilterGroups[key];
   }
 
-  getSelectedFilterCount(filterKey: string): number {
-    if (this.isLocalFilterKey(filterKey) && !this.localProductFilterDirty) {
+  getSelectedFilterCount(filterKey: string, useMobileDraft = false): number {
+    const selectedFilters = useMobileDraft && this.mobileDrawerSelectedFilters
+      ? this.mobileDrawerSelectedFilters
+      : this.selectedFilters;
+    const localProductFilterDirty = useMobileDraft && this.mobileDrawerSelectedFilters
+      ? this.mobileDrawerLocalProductFilterDirty
+      : this.localProductFilterDirty;
+
+    if (this.isLocalFilterKey(filterKey) && !localProductFilterDirty) {
       return 0;
     }
-    return this.selectedFilters[filterKey]?.size || 0;
+    return selectedFilters[filterKey]?.size || 0;
   }
 
   isFilterGroupExpanded(key: string): boolean {
@@ -1503,22 +1604,52 @@ getProductDescription(product: GroupedProduct): string {
 
   private refreshDerivedFilterState(): void {
     this.defaultLocalProductFilterSelectionCache = this.buildDefaultLocalProductFilterSelection();
-    this.effectiveLocalProductFilterSelectionCache = this.localProductFilterDirty
-      ? new Set(this.selectedFilters[this.localProductFilterKey] || [])
-      : new Set(this.defaultLocalProductFilterSelectionCache);
+    this.effectiveLocalProductFilterSelectionCache = this.buildEffectiveLocalProductFilterSelection(
+      this.selectedFilters,
+      this.localProductFilterDirty
+    );
     const allCategories = this.buildAllFilterCategories();
     this.allFilterCategoriesCache = allCategories;
-    this.activeFilterChipsCache = this.buildActiveFilterChips(allCategories);
-    this.visibleFilterCategoriesCache = this.buildVisibleFilterCategoryViews(allCategories);
+    this.activeFilterCountCache = this.countActiveFilters(this.selectedFilters);
+    this.activeFilterChipsCache = this.buildActiveFilterChips(allCategories, this.selectedFilters);
+    this.visibleFilterCategoriesCache = this.buildVisibleFilterCategoryViews(
+      allCategories,
+      this.selectedFilters,
+      this.effectiveLocalProductFilterSelectionCache
+    );
+
+    if (this.mobileDrawerSelectedFilters) {
+      this.mobileDrawerEffectiveLocalProductFilterSelectionCache = this.buildEffectiveLocalProductFilterSelection(
+        this.mobileDrawerSelectedFilters,
+        this.mobileDrawerLocalProductFilterDirty
+      );
+      this.mobileVisibleFilterCategoriesCache = this.buildVisibleFilterCategoryViews(
+        allCategories,
+        this.mobileDrawerSelectedFilters,
+        this.mobileDrawerEffectiveLocalProductFilterSelectionCache
+      );
+      this.mobileDrawerActiveFilterCountCache = this.countActiveFilters(this.mobileDrawerSelectedFilters);
+      this.mobileDrawerHasPendingChangesCache =
+        this.mobileDrawerLocalProductFilterDirty !== this.localProductFilterDirty ||
+        !this.areFilterMapsEqual(this.mobileDrawerSelectedFilters, this.selectedFilters);
+    } else {
+      this.mobileDrawerEffectiveLocalProductFilterSelectionCache = new Set(this.effectiveLocalProductFilterSelectionCache);
+      this.mobileVisibleFilterCategoriesCache = this.visibleFilterCategoriesCache;
+      this.mobileDrawerActiveFilterCountCache = this.activeFilterCountCache;
+      this.mobileDrawerHasPendingChangesCache = false;
+    }
   }
 
-  private buildActiveFilterChips(categories: GroupFilter[]): ActiveFilterChip[] {
+  private buildActiveFilterChips(
+    categories: GroupFilter[],
+    selectedFilters: Record<string, Set<string>>
+  ): ActiveFilterChip[] {
     const categoriesByKey = new Map(
       categories.map((category) => [category.key, category] as const)
     );
     const chips: ActiveFilterChip[] = [];
 
-    Object.entries(this.selectedFilters).forEach(([filterKey, selectedValues]) => {
+    Object.entries(selectedFilters).forEach(([filterKey, selectedValues]) => {
       if (!selectedValues?.size) {
         return;
       }
@@ -1544,10 +1675,13 @@ getProductDescription(product: GroupedProduct): string {
     return chips;
   }
 
-  private buildVisibleFilterCategoryViews(categories: GroupFilter[]): GroupFilterView[] {
+  private buildVisibleFilterCategoryViews(
+    categories: GroupFilter[],
+    selectedFilters: Record<string, Set<string>>,
+    localSelection: Set<string>
+  ): GroupFilterView[] {
     const normalizedSearch = this.normalizeFilterValue(this.filterSearchTerm);
     const hasSearch = normalizedSearch.length > 0;
-    const localSelection = this.getEffectiveLocalProductFilterSelection();
 
     return categories
       .map((category) => {
@@ -1570,7 +1704,7 @@ getProductDescription(product: GroupedProduct): string {
           const preview = values.slice(0, this.filterOptionPreviewLimit);
           const selectedBeyondPreview = values
             .slice(this.filterOptionPreviewLimit)
-            .filter((option) => this.isFilterValueSelected(key, option.value, localSelection));
+            .filter((option) => this.isFilterValueSelected(key, option.value, localSelection, selectedFilters));
 
           visibleValues = selectedBeyondPreview.length > 0
             ? [...preview, ...selectedBeyondPreview]
@@ -1621,21 +1755,42 @@ getProductDescription(product: GroupedProduct): string {
     return this.effectiveLocalProductFilterSelectionCache;
   }
 
+  private buildEffectiveLocalProductFilterSelection(
+    selectedFilters: Record<string, Set<string>>,
+    localProductFilterDirty: boolean
+  ): Set<string> {
+    if (localProductFilterDirty) {
+      return new Set(selectedFilters[this.localProductFilterKey] || []);
+    }
+    return new Set(this.defaultLocalProductFilterSelectionCache);
+  }
+
   private normalizeLocalProductFilterState(): void {
-    if (!this.localProductFilterDirty) {
-      return;
+    this.localProductFilterDirty = this.normalizeLocalProductFilterStateFor(
+      this.selectedFilters,
+      this.localProductFilterDirty
+    );
+  }
+
+  private normalizeLocalProductFilterStateFor(
+    selectedFilters: Record<string, Set<string>>,
+    localProductFilterDirty: boolean
+  ): boolean {
+    if (!localProductFilterDirty) {
+      return false;
     }
 
-    const explicitSelection = this.selectedFilters[this.localProductFilterKey] || new Set<string>();
+    const explicitSelection = selectedFilters[this.localProductFilterKey] || new Set<string>();
     if (this.areSetsEqual(explicitSelection, this.getDefaultLocalProductFilterSelection())) {
-      delete this.selectedFilters[this.localProductFilterKey];
-      this.localProductFilterDirty = false;
-      return;
+      delete selectedFilters[this.localProductFilterKey];
+      return false;
     }
 
     if (explicitSelection.size === 0) {
-      delete this.selectedFilters[this.localProductFilterKey];
+      delete selectedFilters[this.localProductFilterKey];
     }
+
+    return true;
   }
 
   private areSetsEqual(left: Set<string>, right: Set<string>): boolean {
@@ -1650,6 +1805,42 @@ getProductDescription(product: GroupedProduct): string {
     }
 
     return true;
+  }
+
+  private areFilterMapsEqual(
+    left: Record<string, Set<string>>,
+    right: Record<string, Set<string>>
+  ): boolean {
+    const leftKeys = Object.keys(left).sort();
+    const rightKeys = Object.keys(right).sort();
+    if (leftKeys.length !== rightKeys.length) {
+      return false;
+    }
+
+    for (let index = 0; index < leftKeys.length; index++) {
+      const leftKey = leftKeys[index];
+      const rightKey = rightKeys[index];
+      if (leftKey !== rightKey) {
+        return false;
+      }
+      if (!this.areSetsEqual(left[leftKey] || new Set<string>(), right[rightKey] || new Set<string>())) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  private cloneSelectedFilters(source: Record<string, Set<string>>): Record<string, Set<string>> {
+    const clone: Record<string, Set<string>> = {};
+    Object.entries(source || {}).forEach(([key, values]) => {
+      clone[key] = new Set(values || []);
+    });
+    return clone;
+  }
+
+  private countActiveFilters(selectedFilters: Record<string, Set<string>>): number {
+    return Object.values(selectedFilters).reduce((sum, set) => sum + (set?.size || 0), 0);
   }
 
   private getScopedProductIds(): number[] {
@@ -1683,12 +1874,17 @@ getProductDescription(product: GroupedProduct): string {
     });
   }
 
-  private isFilterValueSelected(filterKey: string, value: string, localSelection?: Set<string>): boolean {
+  private isFilterValueSelected(
+    filterKey: string,
+    value: string,
+    localSelection?: Set<string>,
+    selectedFilters: Record<string, Set<string>> = this.selectedFilters
+  ): boolean {
     const normalizedValue = this.normalizeFilterValue(value);
     if (this.isLocalFilterKey(filterKey)) {
       return (localSelection || this.getEffectiveLocalProductFilterSelection()).has(normalizedValue);
     }
-    return this.selectedFilters[filterKey]?.has(normalizedValue) ?? false;
+    return selectedFilters[filterKey]?.has(normalizedValue) ?? false;
   }
 
   private isLocalFilterKey(filterKey: string): boolean {
@@ -1929,7 +2125,7 @@ getProductDescription(product: GroupedProduct): string {
     const direct = this.resolveStorageImageUrl(String(product?.frame_url || product?.frameimage || '').trim());
     if (direct) { return direct; }
 
-    const parsedFrame = this.extractFirstImage(product?.pi_frameimage);
+    const parsedFrame = this.selectDefaultImage(product?.pi_frameimage, product?.['pi_deafultimage'], 'framedefault');
     if (parsedFrame) {
       return this.resolveStorageImageUrl(parsedFrame);
     }
@@ -1991,7 +2187,7 @@ getProductDescription(product: GroupedProduct): string {
     const direct = this.resolveStorageImageUrl(String(product?.frame_url || product?.frameimage || '').trim());
     if (direct) { return direct; }
 
-    const parsedFrame = this.extractFirstImage(product?.pi_frameimage);
+    const parsedFrame = this.selectDefaultImage(product?.pi_frameimage, product?.['pi_deafultimage'], 'framedefault');
     return parsedFrame ? this.resolveStorageImageUrl(parsedFrame) : '';
   }
 
@@ -2001,22 +2197,123 @@ getProductDescription(product: GroupedProduct): string {
       return bannerUrl;
     }
 
-    const parsedBanner = this.extractLastImage(product?.pi_prodbannerimage);
+    const parsedBanner = this.selectDefaultImage(product?.pi_prodbannerimage, product?.pi_deafultimage, 'bannerdefault');
     if (parsedBanner) {
       return this.resolveStorageImageUrl(parsedBanner);
     }
 
-    const parsedBackground = this.extractFirstImage(product?.pi_backgroundimage);
+    const parsedBackground = this.selectDefaultImage(product?.pi_backgroundimage, product?.pi_deafultimage, 'backgrounddefault');
     if (parsedBackground) {
       return this.resolveStorageImageUrl(parsedBackground);
     }
 
-    const parsedProductImage = this.extractFirstImage(product?.pi_productimage || product?.pi_deafultimage);
+    const parsedProductImage = this.selectDefaultImage(product?.pi_productimage, product?.pi_deafultimage, 'productdefault');
     if (parsedProductImage) {
       return this.resolveStorageImageUrl(parsedProductImage);
     }
 
     return fallbackFrameImageUrl || this.resolveFrameImageFromProductDetail(product);
+  }
+
+  private selectDefaultImage(
+    rawImages: any,
+    rawDefaultImageData: any,
+    defaultKey: 'framedefault' | 'productdefault' | 'backgrounddefault' | 'bannerdefault'
+  ): string {
+    const images = this.extractImageList(rawImages);
+    if (!images.length) {
+      return '';
+    }
+
+    const defaultFileName = this.extractDefaultImageFileName(rawDefaultImageData, defaultKey);
+    if (!defaultFileName) {
+      return images[0] || '';
+    }
+
+    const normalizedDefaultFileName = this.normalizeText(defaultFileName);
+    const matchedImage = images.find((image) => {
+      const imageFileName = this.extractImageFileName(image);
+      return imageFileName && this.normalizeText(imageFileName) === normalizedDefaultFileName;
+    });
+
+    return matchedImage || images[0] || '';
+  }
+
+  private extractDefaultImageFileName(
+    rawDefaultImageData: any,
+    defaultKey: 'framedefault' | 'productdefault' | 'backgrounddefault' | 'bannerdefault'
+  ): string {
+    if (!rawDefaultImageData) {
+      return '';
+    }
+
+    let parsedDefaultImageData = rawDefaultImageData;
+    if (typeof rawDefaultImageData === 'string') {
+      const trimmed = rawDefaultImageData.trim();
+      if (!trimmed) {
+        return '';
+      }
+
+      try {
+        parsedDefaultImageData = JSON.parse(trimmed);
+      } catch {
+        return '';
+      }
+    }
+
+    const defaultImageGroup = parsedDefaultImageData?.defaultimage;
+    return this.cleanText(defaultImageGroup?.[defaultKey]);
+  }
+
+  private extractImageList(raw: any): string[] {
+    if (!raw) {
+      return [];
+    }
+
+    if (Array.isArray(raw)) {
+      return raw
+        .map((item) => this.cleanText(item))
+        .filter((item) => !!item);
+    }
+
+    if (typeof raw === 'string') {
+      const trimmed = raw.trim();
+      if (!trimmed) {
+        return [];
+      }
+
+      try {
+        return this.extractImageList(JSON.parse(trimmed));
+      } catch {
+        return [trimmed];
+      }
+    }
+
+    if (typeof raw === 'object') {
+      return Object.values(raw)
+        .flatMap((value) => this.extractImageList(value));
+    }
+
+    return [];
+  }
+
+  private extractImageFileName(path: string): string {
+    const cleaned = this.cleanText(path).replace(/\\/g, '/');
+    if (!cleaned) {
+      return '';
+    }
+
+    const withoutQuery = cleaned.split(/[?#]/)[0] || '';
+    const rawFileName = withoutQuery.substring(withoutQuery.lastIndexOf('/') + 1);
+    if (!rawFileName) {
+      return '';
+    }
+
+    try {
+      return decodeURIComponent(rawFileName);
+    } catch {
+      return rawFileName;
+    }
   }
 
   private extractFirstImage(raw: any): string {
@@ -2038,30 +2335,6 @@ getProductDescription(product: GroupedProduct): string {
     if (typeof raw === 'object') {
       const values = Object.values(raw);
       return values.length ? String(values[0] || '') : '';
-    }
-
-    return '';
-  }
-
-  private extractLastImage(raw: any): string {
-    if (!raw) { return ''; }
-    if (Array.isArray(raw) && raw.length) { return String(raw[raw.length - 1] || ''); }
-
-    if (typeof raw === 'string') {
-      const trimmed = raw.trim();
-      if (!trimmed) { return ''; }
-
-      try {
-        const parsed = JSON.parse(trimmed);
-        return this.extractLastImage(parsed);
-      } catch {
-        return trimmed;
-      }
-    }
-
-    if (typeof raw === 'object') {
-      const values = Object.values(raw);
-      return values.length ? String(values[values.length - 1] || '') : '';
     }
 
     return '';
