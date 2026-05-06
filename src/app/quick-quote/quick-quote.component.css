@@ -49,10 +49,11 @@
 }
 
 .qq-btn-blue {
-  background: var(--primary-color)!important;
-  border-color: var(--primary-color)!important;
+  background: var(--primary-color) !important;
+  border-color: var(--primary-color) !important;
   color: #fff !important;
-  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease, filter 0.2s ease;
+  box-shadow: var(--qq-button-shadow);
   --mdc-protected-button-container-color: var(--primary-color);
   --mdc-protected-button-label-text-color: #ffffff;
   --mat-mdc-button-persistent-ripple-color: rgba(var(--primary-color-rgb), 0.22);
@@ -64,10 +65,9 @@
   background: var(--primary-color) !important;
   border-color: var(--primary-color) !important;
   color: #fff !important;
-  box-shadow: 0 8px 18px rgba(25, 78, 217, 0.24);
-  --mdc-protected-button-container-color: var(--primary-color);
-  --mdc-protected-button-label-text-color: #ffffff;
-  --mat-mdc-button-persistent-ripple-color: rgba(var(--primary-color-rgb), 0.28);
+  transform: translateY(-1px);
+  filter: brightness(0.97);
+
 }
 
 .qq-submit-btn.mat-mdc-raised-button {
@@ -1277,7 +1277,7 @@ mat-form-field {
 }
 
 .quote-card-content {
-  padding: 10px;
+  padding: 15px;
 }
 
 .quote-product-type {
@@ -1430,6 +1430,7 @@ mat-form-field {
 
 .quote-offer-save.is-hidden {
   visibility: hidden;
+  display:none;
 }
 
 .quote-card-utility-row {

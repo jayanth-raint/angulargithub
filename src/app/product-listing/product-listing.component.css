@@ -1063,7 +1063,7 @@
 
 .skeleton-products-grid.cols-1 .skeleton-product-card .card-info-row {
   grid-area: info;
-  gap: 12px;
+  gap: 15px;
   align-items: flex-start;
 }
 
@@ -1281,7 +1281,7 @@
 
 .card-info-row {
   display: flex;
-  gap: 12px;
+  gap: 15px;
   align-items: flex-start;
   justify-content: space-between;
 }
@@ -1435,7 +1435,7 @@
 }
 
 .price-block.no-extra-price {
-  justify-content: end;
+  justify-content: space-evenly;
 }
 
 .price {
