@@ -605,7 +605,8 @@ export class ApiService {
     sort: string = '',
     page: number = 1,
     perpage: number = 24,
-    includeFilters: boolean = false
+    includeFilters: boolean = false,
+    includeProductMeta: boolean = false
   ): Observable<ApiResponse> {
     const { api_url, api_key, api_name } = params;
     return this.callApi('POST', 'productbasedfabricviewmaterialgrid', {
@@ -614,7 +615,8 @@ export class ApiService {
       sort,
       page,
       perpage,
-      include_filters: includeFilters
+      include_filters: includeFilters,
+      include_product_meta: includeProductMeta
     }, false, false, api_url, api_key, api_name);
   }
 }

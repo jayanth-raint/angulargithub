@@ -571,7 +571,7 @@
             <div class="filter-group">
               <mat-checkbox
                 class="filter-option"
-                *ngFor="let option of getVisibleFilterOptions(categoryView); trackBy: trackByFilterOption"
+                *ngFor="let option of categoryView.visibleValues; trackBy: trackByFilterOption"
                 [checked]="isFilterSelected(categoryView.category.key, option.value)"
                 (change)="onFilterToggle(categoryView.category.key, option.value, $event.checked)">
                 <span class="filter-option-content">
@@ -595,9 +595,9 @@
               <button
                 type="button"
                 class="filter-group-toggle-btn"
-                *ngIf="hasExpandableFilterOptions(categoryView)"
+                *ngIf="categoryView.hasExpandableValues"
                 (click)="toggleFilterGroupExpanded(categoryView.category.key, $event)">
-                {{ isFilterGroupExpanded(categoryView.category.key) ? 'Show less' : 'Show ' + getHiddenFilterOptionCount(categoryView) + ' more' }}
+                {{ isFilterGroupExpanded(categoryView.category.key) ? 'Show less' : 'Show ' + categoryView.hiddenValueCount + ' more' }}
               </button>
             </div>
           </div>

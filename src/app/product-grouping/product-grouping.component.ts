@@ -71,6 +71,9 @@ interface GroupFilterOption {
 interface GroupFilterView {
   category: GroupFilter;
   values: GroupFilterOption[];
+  visibleValues: GroupFilterOption[];
+  hasExpandableValues: boolean;
+  hiddenValueCount: number;
 }
 
 interface ActiveFilterChip {
@@ -100,6 +103,25 @@ interface GroupProductMeta {
   inlineBannerUrl: string;
 }
 
+interface GroupProductMetaPayload {
+  productid?: any;
+  pei_ecomProductName?: string;
+  label?: string;
+  pi_productname?: string;
+  pi_productdescription?: string;
+  ecomdescription?: string;
+  metadescription?: string;
+  frame_url?: string;
+  frameimage?: any;
+  pi_frameimage?: any;
+  banner_url?: string;
+  pi_prodbannerimage?: any;
+  pi_backgroundimage?: any;
+  pi_productimage?: any;
+  pi_deafultimage?: any;
+  [key: string]: any;
+}
+
 interface WishlistRefreshProductData {
   productId: number;
   items: GroupedProduct[];
@@ -124,11 +146,15 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     api_name: environment.apiName
   };
   private listRequestSub: Subscription | null = null;
-  private metaRequestSub: Subscription | null = null;
   private wishlistRefreshSub: Subscription | null = null;
   private listRequestVersion = 0;
   private productNameToId = new Map<string, number>();
   private productMetaById = new Map<number, GroupProductMeta>();
+  private allFilterCategoriesCache: GroupFilter[] = [];
+  private visibleFilterCategoriesCache: GroupFilterView[] = [];
+  private activeFilterChipsCache: ActiveFilterChip[] = [];
+  private defaultLocalProductFilterSelectionCache = new Set<string>();
+  private effectiveLocalProductFilterSelectionCache = new Set<string>();
 
   isLoading = false;
   errorMessage: string | null = null;
@@ -234,7 +260,6 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.listRequestSub?.unsubscribe();
-    this.metaRequestSub?.unsubscribe();
     this.wishlistRefreshSub?.unsubscribe();
     this.destroy$.next();
     this.destroy$.complete();
@@ -320,39 +345,11 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   }
 
   get activeFilterChips(): ActiveFilterChip[] {
-    const categoriesByKey = new Map(
-      this.getAllFilterCategories().map((category) => [category.key, category] as const)
-    );
-    const chips: ActiveFilterChip[] = [];
-
-    Object.entries(this.selectedFilters).forEach(([filterKey, selectedValues]) => {
-      if (!selectedValues?.size) {
-        return;
-      }
-
-      const category = categoriesByKey.get(filterKey);
-      const categoryName = this.getActiveFilterCategoryName(category?.name, filterKey);
-
-      selectedValues.forEach((selectedValue) => {
-        const normalizedValue = this.normalizeFilterValue(selectedValue);
-        const matchedOption = category?.values?.find((option) =>
-          this.normalizeFilterValue(option?.value || '') === normalizedValue
-        );
-
-        chips.push({
-          filterKey,
-          value: matchedOption?.value || selectedValue,
-          label: matchedOption?.label || String(selectedValue || '').trim(),
-          categoryName
-        });
-      });
-    });
-
-    return chips;
+    return this.activeFilterChipsCache;
   }
 
   get hasSidebar(): boolean {
-    return this.getAllFilterCategories().length > 0;
+    return this.allFilterCategoriesCache.length > 0;
   }
 
   get isProductScopedLandingMode(): boolean {
@@ -529,11 +526,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   }
 
   isFilterSelected(filterKey: string, value: string): boolean {
-    const normalizedValue = this.normalizeFilterValue(value);
-    if (this.isLocalFilterKey(filterKey)) {
-      return this.getEffectiveLocalProductFilterSelection().has(normalizedValue);
-    }
-    return this.selectedFilters[filterKey]?.has(normalizedValue) ?? false;
+    return this.isFilterValueSelected(filterKey, value);
   }
 
   onFilterToggle(filterKey: string, value: string, checked: boolean): void {
@@ -555,6 +548,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     if (this.isLocalFilterKey(filterKey)) {
       this.normalizeLocalProductFilterState();
     }
+    this.refreshDerivedFilterState();
     this.currentPage = 1;
     this.loadGroupProducts(this.isLocalFilterKey(filterKey));
   }
@@ -573,6 +567,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     this.selectedFilters = {};
     this.localProductFilterDirty = false;
     this.expandedFilterGroups = {};
+    this.refreshDerivedFilterState();
     this.currentPage = 1;
     this.loadGroupProducts(shouldReloadFilters);
   }
@@ -580,12 +575,14 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   onFilterSearchInput(event: Event): void {
     const target = event.target as HTMLInputElement | null;
     this.filterSearchTerm = String(target?.value || '');
+    this.refreshDerivedFilterState();
     this.cd.markForCheck();
   }
 
   clearFilterSearch(): void {
     if (!this.filterSearchTerm) { return; }
     this.filterSearchTerm = '';
+    this.refreshDerivedFilterState();
     this.cd.markForCheck();
   }
 
@@ -619,30 +616,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   }
 
   get visibleFilterCategories(): GroupFilterView[] {
-    const normalizedSearch = this.normalizeFilterValue(this.filterSearchTerm);
-    const hasSearch = normalizedSearch.length > 0;
-
-    return this.getAllFilterCategories()
-      .map((category) => {
-        const allValues = Array.isArray(category?.values) ? category.values : [];
-        if (!allValues.length) { return null; }
-
-        const categoryMatches = hasSearch && this.normalizeFilterValue(category.name).includes(normalizedSearch);
-        const values = !hasSearch || categoryMatches
-          ? allValues
-          : allValues.filter((value) => {
-              const label = String(value?.label || value?.value || '').trim();
-              return this.normalizeFilterValue(label).includes(normalizedSearch);
-            });
-
-        if (!values.length) { return null; }
-
-        return {
-          category,
-          values
-        } as GroupFilterView;
-      })
-      .filter((view): view is GroupFilterView => !!view);
+    return this.visibleFilterCategoriesCache;
   }
 
   toggleFilterGroup(key: string): void {
@@ -678,44 +652,8 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     event?.preventDefault();
     event?.stopPropagation();
     this.expandedFilterGroups[key] = !this.expandedFilterGroups[key];
+    this.refreshDerivedFilterState();
     this.cd.markForCheck();
-  }
-
-  getVisibleFilterOptions(categoryView: GroupFilterView | null | undefined): GroupFilterOption[] {
-    const values = Array.isArray(categoryView?.values) ? [...categoryView!.values] : [];
-    const key = String(categoryView?.category?.key || '');
-
-    if (
-      this.hasFilterSearch ||
-      values.length <= this.filterOptionPreviewLimit ||
-      this.isFilterGroupExpanded(key)
-    ) {
-      return values;
-    }
-
-    const preview = values.slice(0, this.filterOptionPreviewLimit);
-    // Always surface selected options that fall beyond the preview cut so the
-    // user can see and uncheck them without having to expand the group first.
-    const selectedBeyondPreview = values
-      .slice(this.filterOptionPreviewLimit)
-      .filter(opt => this.isFilterSelected(key, opt.value));
-
-    return selectedBeyondPreview.length > 0
-      ? [...preview, ...selectedBeyondPreview]
-      : preview;
-  }
-
-  hasExpandableFilterOptions(categoryView: GroupFilterView | null | undefined): boolean {
-    if (this.hasFilterSearch) { return false; }
-    const total = Array.isArray(categoryView?.values) ? categoryView!.values.length : 0;
-    const visible = this.getVisibleFilterOptions(categoryView).length;
-    return total > visible;
-  }
-
-  getHiddenFilterOptionCount(categoryView: GroupFilterView | null | undefined): number {
-    const total = Array.isArray(categoryView?.values) ? categoryView!.values.length : 0;
-    const visible = this.getVisibleFilterOptions(categoryView).length;
-    return Math.max(total - visible, 0);
   }
 
   goToPreviousPage(): void {
@@ -1073,6 +1011,7 @@ getProductDescription(product: GroupedProduct): string {
       this.activeGroupProducts = [];
       this.selectedGroupProductIds = [];
       this.noGroupMatch = false;
+      this.refreshDerivedFilterState();
       return;
     }
 
@@ -1089,6 +1028,7 @@ getProductDescription(product: GroupedProduct): string {
       this.noGroupMatch = true;
       this.groupProducts = [];
       this.filterCategories = [];
+      this.refreshDerivedFilterState();
       return;
     }
 
@@ -1112,6 +1052,7 @@ getProductDescription(product: GroupedProduct): string {
       this.noGroupMatch = true;
       this.groupProducts = [];
       this.filterCategories = [];
+      this.refreshDerivedFilterState();
       return;
     }
 
@@ -1157,6 +1098,7 @@ getProductDescription(product: GroupedProduct): string {
     if (!productIds.length) {
       this.groupProducts = [];
       this.filterCategories = [];
+      this.refreshDerivedFilterState();
       this.cd.markForCheck();
       return;
     }
@@ -1188,7 +1130,7 @@ getProductDescription(product: GroupedProduct): string {
     this.wishlistRefreshSub?.unsubscribe();
     this.wishlistRefreshSub = null;
     this.resetCardImageCompositionCaches();
-    this.loadGroupProductMeta(productIds);
+    this.refreshDerivedFilterState();
 
     this.loadGroupProducts(true);
   }
@@ -1363,44 +1305,6 @@ getProductDescription(product: GroupedProduct): string {
     };
   }
 
-  private loadGroupProductMeta(productIds: number[]): void {
-    const missingIds = [...new Set(productIds)]
-      .map(id => this.toNumber(id))
-      .filter(id => id > 0 && !this.productMetaById.has(id));
-
-    if (!missingIds.length) {
-      this.prepareCardImageCompositions();
-      return;
-    }
-
-    this.metaRequestSub?.unsubscribe();
-    const requests = missingIds.map(productId =>
-      this.apiService.getProductData({ ...this.apiContext, product_id: productId }).pipe(
-        catchError(() => of(null))
-      )
-    );
-
-    this.metaRequestSub = forkJoin(requests).pipe(takeUntil(this.destroy$)).subscribe((responses) => {
-      responses.forEach((response: any, index) => {
-        const productId = missingIds[index];
-        const product = this.extractProductDetail(response);
-        if (!product) { return; }
-
-        const name = this.cleanText(product?.pei_ecomProductName || product?.label || product?.pi_productname);
-        const frameImageUrl = this.resolveFrameImageFromProductDetail(product);
-        const description = this.extractProductDescription(product);
-        const inlineBannerUrl = this.resolveInlineBannerFromProductDetail(product, frameImageUrl);
-        this.productMetaById.set(productId, { id: productId, name, frameImageUrl, description, inlineBannerUrl });
-        if (name) {
-          this.productNameToId.set(this.normalizeForMatch(name), productId);
-        }
-      });
-
-      this.prepareCardImageCompositions();
-      this.cd.markForCheck();
-    });
-  }
-
   private loadGroupProducts(includeFilters = false): void {
     const productIds = this.getScopedProductIds();
     if (!productIds.length) {
@@ -1409,12 +1313,14 @@ getProductDescription(product: GroupedProduct): string {
       this.totalProducts = 0;
       this.totalPages = 0;
       this.listErrorMessage = null;
+      this.refreshDerivedFilterState();
       this.cd.markForCheck();
       return;
     }
 
     const sort = this.sortBy === 'defaultsorting' ? '' : this.sortBy;
     const filterData = this.buildFilterData();
+    const includeProductMeta = this.hasMissingProductMeta(productIds);
     const requestVersion = ++this.listRequestVersion;
 
     this.listRequestSub?.unsubscribe();
@@ -1423,7 +1329,7 @@ getProductDescription(product: GroupedProduct): string {
     this.cd.markForCheck();
 
     this.listRequestSub = this.apiService.getProductFabricMaterialGrid(
-      this.apiContext, productIds, filterData, sort, this.currentPage, this.pageSize, includeFilters
+      this.apiContext, productIds, filterData, sort, this.currentPage, this.pageSize, includeFilters, includeProductMeta
     ).pipe(
       takeUntil(this.destroy$),
       finalize(() => {
@@ -1436,6 +1342,7 @@ getProductDescription(product: GroupedProduct): string {
       next: (response: any) => {
         if (requestVersion !== this.listRequestVersion) { return; }
         const data = Array.isArray(response?.data) ? response.data : [];
+        this.consumeProductMetaPayload(response?.product_meta);
         this.groupProducts = data;
         this.prepareCardImageCompositions();
         this.totalProducts = this.toNumber(response?.total) || data.length;
@@ -1445,9 +1352,12 @@ getProductDescription(product: GroupedProduct): string {
         if (includeFilters) {
           if (Array.isArray(response?.filters)) {
             this.filterCategories = this.parseFilterCategories(response.filters);
+            this.refreshDerivedFilterState();
           } else {
             this.loadFallbackFilterCategories(productIds, requestVersion);
           }
+        } else {
+          this.refreshDerivedFilterState();
         }
         this.cd.markForCheck();
       },
@@ -1455,6 +1365,7 @@ getProductDescription(product: GroupedProduct): string {
         if (requestVersion !== this.listRequestVersion) { return; }
         this.listErrorMessage = 'Unable to load products right now.';
         this.groupProducts = [];
+        this.refreshDerivedFilterState();
         this.cd.markForCheck();
       }
     });
@@ -1467,6 +1378,7 @@ getProductDescription(product: GroupedProduct): string {
     ).subscribe(response => {
       if (requestVersion !== this.listRequestVersion) { return; }
       this.filterCategories = this.parseFilterCategories(response?.['result']);
+      this.refreshDerivedFilterState();
       this.cd.markForCheck();
     });
   }
@@ -1561,7 +1473,7 @@ getProductDescription(product: GroupedProduct): string {
     return result;
   }
 
-  private getAllFilterCategories(): GroupFilter[] {
+  private buildAllFilterCategories(): GroupFilter[] {
     const categories = [...this.filterCategories];
     const productFilter = this.buildLocalProductFilter();
     if (productFilter) {
@@ -1589,6 +1501,93 @@ getProductDescription(product: GroupedProduct): string {
     };
   }
 
+  private refreshDerivedFilterState(): void {
+    this.defaultLocalProductFilterSelectionCache = this.buildDefaultLocalProductFilterSelection();
+    this.effectiveLocalProductFilterSelectionCache = this.localProductFilterDirty
+      ? new Set(this.selectedFilters[this.localProductFilterKey] || [])
+      : new Set(this.defaultLocalProductFilterSelectionCache);
+    const allCategories = this.buildAllFilterCategories();
+    this.allFilterCategoriesCache = allCategories;
+    this.activeFilterChipsCache = this.buildActiveFilterChips(allCategories);
+    this.visibleFilterCategoriesCache = this.buildVisibleFilterCategoryViews(allCategories);
+  }
+
+  private buildActiveFilterChips(categories: GroupFilter[]): ActiveFilterChip[] {
+    const categoriesByKey = new Map(
+      categories.map((category) => [category.key, category] as const)
+    );
+    const chips: ActiveFilterChip[] = [];
+
+    Object.entries(this.selectedFilters).forEach(([filterKey, selectedValues]) => {
+      if (!selectedValues?.size) {
+        return;
+      }
+
+      const category = categoriesByKey.get(filterKey);
+      const categoryName = this.getActiveFilterCategoryName(category?.name, filterKey);
+
+      selectedValues.forEach((selectedValue) => {
+        const normalizedValue = this.normalizeFilterValue(selectedValue);
+        const matchedOption = category?.values?.find((option) =>
+          this.normalizeFilterValue(option?.value || '') === normalizedValue
+        );
+
+        chips.push({
+          filterKey,
+          value: matchedOption?.value || selectedValue,
+          label: matchedOption?.label || String(selectedValue || '').trim(),
+          categoryName
+        });
+      });
+    });
+
+    return chips;
+  }
+
+  private buildVisibleFilterCategoryViews(categories: GroupFilter[]): GroupFilterView[] {
+    const normalizedSearch = this.normalizeFilterValue(this.filterSearchTerm);
+    const hasSearch = normalizedSearch.length > 0;
+    const localSelection = this.getEffectiveLocalProductFilterSelection();
+
+    return categories
+      .map((category) => {
+        const allValues = Array.isArray(category?.values) ? category.values : [];
+        if (!allValues.length) { return null; }
+
+        const categoryMatches = hasSearch && this.normalizeFilterValue(category.name).includes(normalizedSearch);
+        const values = !hasSearch || categoryMatches
+          ? allValues
+          : allValues.filter((value) => {
+              const label = String(value?.label || value?.value || '').trim();
+              return this.normalizeFilterValue(label).includes(normalizedSearch);
+            });
+
+        if (!values.length) { return null; }
+
+        const key = String(category?.key || '');
+        let visibleValues = values;
+        if (!hasSearch && values.length > this.filterOptionPreviewLimit && !this.expandedFilterGroups[key]) {
+          const preview = values.slice(0, this.filterOptionPreviewLimit);
+          const selectedBeyondPreview = values
+            .slice(this.filterOptionPreviewLimit)
+            .filter((option) => this.isFilterValueSelected(key, option.value, localSelection));
+
+          visibleValues = selectedBeyondPreview.length > 0
+            ? [...preview, ...selectedBeyondPreview]
+            : preview;
+        }
+
+        return {
+          category,
+          values,
+          visibleValues,
+          hasExpandableValues: !hasSearch && values.length > visibleValues.length,
+          hiddenValueCount: Math.max(values.length - visibleValues.length, 0)
+        } as GroupFilterView;
+      })
+      .filter((view): view is GroupFilterView => !!view);
+  }
+
   private buildAllGroupProducts(): GroupProductOption[] {
     const seenIds = new Set<number>();
     return this.allGroups
@@ -1606,7 +1605,7 @@ getProductDescription(product: GroupedProduct): string {
       });
   }
 
-  private getDefaultLocalProductFilterSelection(): Set<string> {
+  private buildDefaultLocalProductFilterSelection(): Set<string> {
     return new Set(
       this.activeGroupProducts
         .map((product) => this.normalizeFilterValue(String(product?.id ?? '')))
@@ -1614,12 +1613,12 @@ getProductDescription(product: GroupedProduct): string {
     );
   }
 
+  private getDefaultLocalProductFilterSelection(): Set<string> {
+    return this.defaultLocalProductFilterSelectionCache;
+  }
+
   private getEffectiveLocalProductFilterSelection(): Set<string> {
-    const explicitSelection = this.selectedFilters[this.localProductFilterKey];
-    if (this.localProductFilterDirty) {
-      return explicitSelection ? new Set(explicitSelection) : new Set<string>();
-    }
-    return this.getDefaultLocalProductFilterSelection();
+    return this.effectiveLocalProductFilterSelectionCache;
   }
 
   private normalizeLocalProductFilterState(): void {
@@ -1675,6 +1674,21 @@ getProductDescription(product: GroupedProduct): string {
     const baseProductIdSet = new Set(baseProductIds);
     const scopedProductIds = selectedProductIds.filter((productId) => baseProductIdSet.has(productId));
     return scopedProductIds;
+  }
+
+  private hasMissingProductMeta(productIds: number[]): boolean {
+    return productIds.some((productId) => {
+      const normalizedProductId = this.toNumber(productId);
+      return normalizedProductId > 0 && !this.productMetaById.has(normalizedProductId);
+    });
+  }
+
+  private isFilterValueSelected(filterKey: string, value: string, localSelection?: Set<string>): boolean {
+    const normalizedValue = this.normalizeFilterValue(value);
+    if (this.isLocalFilterKey(filterKey)) {
+      return (localSelection || this.getEffectiveLocalProductFilterSelection()).has(normalizedValue);
+    }
+    return this.selectedFilters[filterKey]?.has(normalizedValue) ?? false;
   }
 
   private isLocalFilterKey(filterKey: string): boolean {
@@ -1928,6 +1942,51 @@ getProductDescription(product: GroupedProduct): string {
     return '';
   }
 
+  private consumeProductMetaPayload(rawMeta: any): void {
+    if (!rawMeta || typeof rawMeta !== 'object') {
+      return;
+    }
+
+    let didUpdate = false;
+
+    Object.entries(rawMeta).forEach(([metaKey, rawValue]) => {
+      if (!rawValue || typeof rawValue !== 'object') {
+        return;
+      }
+
+      const productId = this.toNumber((rawValue as GroupProductMetaPayload)?.productid ?? metaKey);
+      if (productId <= 0) {
+        return;
+      }
+
+      const nextMeta = this.mapGroupProductMeta(productId, rawValue as GroupProductMetaPayload);
+      this.productMetaById.set(productId, nextMeta);
+      if (nextMeta.name) {
+        this.productNameToId.set(this.normalizeForMatch(nextMeta.name), productId);
+      }
+      didUpdate = true;
+    });
+
+    if (didUpdate) {
+      this.refreshDerivedFilterState();
+    }
+  }
+
+  private mapGroupProductMeta(productId: number, rawMeta: GroupProductMetaPayload): GroupProductMeta {
+    const name = this.cleanText(rawMeta?.pei_ecomProductName || rawMeta?.label || rawMeta?.pi_productname);
+    const frameImageUrl = this.resolveFrameImageFromProductDetail(rawMeta);
+    const description = this.extractProductDescription(rawMeta);
+    const inlineBannerUrl = this.resolveInlineBannerFromProductDetail(rawMeta, frameImageUrl);
+
+    return {
+      id: productId,
+      name,
+      frameImageUrl,
+      description,
+      inlineBannerUrl
+    };
+  }
+
   private resolveFrameImageFromProductDetail(product: any): string {
     const direct = this.resolveStorageImageUrl(String(product?.frame_url || product?.frameimage || '').trim());
     if (direct) { return direct; }
@@ -1958,17 +2017,6 @@ getProductDescription(product: GroupedProduct): string {
     }
 
     return fallbackFrameImageUrl || this.resolveFrameImageFromProductDetail(product);
-  }
-
-  private extractProductDetail(response: any): any {
-    const result = response?.result || response;
-    if (Array.isArray(result?.EcomProductlist) && result.EcomProductlist.length) {
-      return result.EcomProductlist[0];
-    }
-    if (Array.isArray(result) && result.length) {
-      return result[0];
-    }
-    return null;
   }
 
   private extractFirstImage(raw: any): string {
