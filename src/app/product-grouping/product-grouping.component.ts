@@ -86,6 +86,7 @@ interface ActiveFilterChip {
 interface GroupProductOption {
   id: number;
   name: string;
+  categoryId: number | null;
 }
 
 interface ProductGroupSection {
@@ -238,6 +239,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   private readonly wishlistRefreshPerPage = 2000;
   private readonly mobileViewportMaxWidth = 860;
   private readonly filterOptionPreviewLimit = 8;
+  private readonly visibleAllGroupCategoryIds = new Set<number>([3, 4, 5]);
   private composedImageMap = new Map<string, string>();
   private composingImageKeys = new Set<string>();
   private failedImageKeys = new Set<string>();
@@ -1074,6 +1076,7 @@ getProductDescription(product: GroupedProduct): string {
           .map((p): GroupProductOption | null => {
             const id = this.toNumber(p?.id);
             const name = this.cleanText(p?.product_name || p?.productname || p?.label);
+            const categoryId = this.extractGroupProductCategoryId(p);
             if (id > 0 && name) {
               this.registerProductMatchKeys(id, name, rawGroupName);
             }
@@ -1084,7 +1087,8 @@ getProductDescription(product: GroupedProduct): string {
             seenIds.add(id);
             return {
               id,
-              name: name || `Product ${id}`
+              name: name || `Product ${id}`,
+              categoryId
             };
           })
           .filter((item): item is GroupProductOption => item !== null);
@@ -1199,7 +1203,7 @@ getProductDescription(product: GroupedProduct): string {
   }
 
   private selectAllGroups(preselectedProductIds: number[] = []): void {
-    const allProducts = this.buildAllGroupProducts();
+    const allProducts = this.buildAllGroupsSelectableProducts();
     this.selectedGroupName = null;
     this.activeGroupProducts = allProducts;
     this.selectedGroupProductIds = allProducts.map((product) => product.id);
@@ -2033,7 +2037,8 @@ getProductDescription(product: GroupedProduct): string {
       .flatMap((group) => Array.isArray(group?.products) ? group.products : [])
       .map((product) => ({
         id: this.toNumber(product?.id),
-        name: this.cleanText(product?.name) || `Product ${this.toNumber(product?.id)}`
+        name: this.cleanText(product?.name) || `Product ${this.toNumber(product?.id)}`,
+        categoryId: this.extractGroupProductCategoryId(product)
       }))
       .filter((product) => {
         if (product.id <= 0 || seenIds.has(product.id)) {
@@ -2042,6 +2047,27 @@ getProductDescription(product: GroupedProduct): string {
         seenIds.add(product.id);
         return true;
       });
+  }
+
+  private buildAllGroupsSelectableProducts(): GroupProductOption[] {
+    const allProducts = this.buildAllGroupProducts();
+    const filteredProducts = allProducts.filter((product) => this.isVisibleAllGroupProduct(product));
+    return filteredProducts.length > 0 ? filteredProducts : allProducts;
+  }
+
+  private isVisibleAllGroupProduct(product: GroupProductOption | null | undefined): boolean {
+    return this.visibleAllGroupCategoryIds.has(this.toNumber(product?.categoryId));
+  }
+
+  private extractGroupProductCategoryId(product: any): number | null {
+    const rawCategoryId = product?.pi_category
+      ?? product?.categoryid
+      ?? product?.categoryId
+      ?? product?.category
+      ?? product?.product_category
+      ?? product?.productCategory;
+    const categoryId = this.toNumber(rawCategoryId);
+    return categoryId > 0 ? categoryId : null;
   }
 
   private buildDefaultLocalProductFilterSelection(): Set<string> {
