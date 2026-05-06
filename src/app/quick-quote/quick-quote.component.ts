@@ -51,10 +51,9 @@ export class QuickQuoteComponent implements OnInit, OnDestroy {
   readonly quoteProductsPerPage = 12;
   quoteProductsPage = 1;
   quoteColorPopupCardKey: string | null = null;
-  quoteZoomCardKey: string | null = null;
   isWishlistPopupOpen = false;
   quoteRequested = false;
-  readonly currencySymbol = '\u00A3';
+  currencySymbol = '\u00A3';
   widthFractionOptions: Array<{ id: any; name: string; decimalvalue: number }> = [];
   heightFractionOptions: Array<{ id: any; name: string; decimalvalue: number }> = [];
   loading = false;
@@ -112,6 +111,7 @@ export class QuickQuoteComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.previousMeasurementUnit = String(this.form.get('unit')?.value || 'cm').trim() || 'cm';
+    this.loadCurrencySymbol();
     this.loadProducts();
     this.onUnitChange();
     if (this.enableWishlist) {
@@ -151,8 +151,55 @@ export class QuickQuoteComponent implements OnInit, OnDestroy {
     return {
       api_url: environment.apiUrl,
       api_key: environment.apiKey,
-      api_name: environment.apiName
+      api_name: environment.apiName,
+      site: environment.site
     };
+  }
+
+  private loadCurrencySymbol(): void {
+    this.getCurrencySymbol(this.apiContext()).pipe(takeUntil(this.destroy$)).subscribe({
+      next: (symbol: string) => {
+        this.currencySymbol = this.normalizeCurrencySymbol(symbol);
+      },
+      error: (error) => {
+        console.error('Error loading currency symbol', error);
+      }
+    });
+  }
+
+  private normalizeCurrencySymbol(symbol: unknown): string {
+    const raw = String(symbol ?? '').trim();
+    if (!raw) {
+      return this.currencySymbol || '\u00A3';
+    }
+
+    const normalized = raw
+      .replace(/&pound;?/gi, '\u00A3')
+      .replace(/\u00c2\u00a3/g, '\u00A3');
+
+
+    return normalized || this.currencySymbol || '\u00A3';
+  }
+
+  private extractCurrencySymbol(response: any): string {
+    return (
+      response?.currency_symbol ||
+      response?.currencysymbol ||
+      response?.currencySymbol ||
+      response?.online_currency_symbol ||
+      response?.homecurrencysymbol ||
+      ''
+    );
+  }
+
+  private getCurrencySymbol(params: any) {
+    return this.apiService.getCurrencyConversion(params).pipe(
+      map((response: any) => this.extractCurrencySymbol(response) || this.currencySymbol || '\u00A3'),
+      catchError((error) => {
+        console.error('Error getting currency symbol', error);
+        return of(this.currencySymbol || '\u00A3');
+      })
+    );
   }
 
   private normalizeProducts(source: any): any[] {
@@ -699,7 +746,6 @@ export class QuickQuoteComponent implements OnInit, OnDestroy {
     if (!this.canUseFabricView()) {
       this.fabricViewEnabled = false;
       this.quoteColorPopupCardKey = null;
-      this.quoteZoomCardKey = null;
     }
   }
 
@@ -1747,7 +1793,6 @@ export class QuickQuoteComponent implements OnInit, OnDestroy {
     }
     this.quoteProductsPage = nextPage;
     this.quoteColorPopupCardKey = null;
-    this.quoteZoomCardKey = null;
   }
 
   setFabricView(enabled: boolean): void {
@@ -1760,7 +1805,6 @@ export class QuickQuoteComponent implements OnInit, OnDestroy {
     }
     this.fabricViewEnabled = enabled;
     this.quoteColorPopupCardKey = null;
-    this.quoteZoomCardKey = null;
     const productId = Number(this.form.get('product')?.value || 0);
     const productTypeId = Number(this.form.get('productType')?.value || 0);
     const relatedSelectionId = this.getCurrentRelatedSelectionId();
@@ -1906,15 +1950,10 @@ export class QuickQuoteComponent implements OnInit, OnDestroy {
     return this.toNumber(variant?.cd_id || variant?.colorid) > 0;
   }
 
-  canUseQuoteCardZoom(card: any): boolean {
-    return ![2, 4, 5].includes(this.selectedProductCategory) && !!card?.key;
-  }
-
   openQuoteCardColorPopup(card: any, event: Event): void {
     event.preventDefault();
     event.stopPropagation();
     if (!card?.key) return;
-    this.quoteZoomCardKey = null;
     this.quoteColorPopupCardKey = String(card.key);
     const variants = Array.isArray(card?.variants) ? card.variants : [];
     variants.forEach((variant: any) => this.prepareQuoteCardCompositionForVariant(variant));
@@ -1924,26 +1963,6 @@ export class QuickQuoteComponent implements OnInit, OnDestroy {
     event?.preventDefault();
     event?.stopPropagation();
     this.quoteColorPopupCardKey = null;
-  }
-
-  openQuoteCardZoom(card: any, event: Event): void {
-    event.preventDefault();
-    event.stopPropagation();
-    if (!this.canUseQuoteCardZoom(card)) {
-      return;
-    }
-    this.quoteColorPopupCardKey = null;
-    this.quoteZoomCardKey = String(card.key);
-    const variant = card?.selectedVariant;
-    if (variant) {
-      this.prepareQuoteCardCompositionForVariant(variant);
-    }
-  }
-
-  closeQuoteCardZoom(event?: Event): void {
-    event?.preventDefault();
-    event?.stopPropagation();
-    this.quoteZoomCardKey = null;
   }
 
   onQuoteColorPopupPanelClick(event: Event): void {
