@@ -1912,10 +1912,10 @@ getProductDescription(product: GroupedProduct): string {
   }
 
   private resolveProductFrameImage(product: GroupedProduct): string {
-    const direct = this.resolveStorageImageUrl(String(product?.frame_url || '').trim());
+    const direct = this.resolveStorageImageUrl(String(product?.frame_url || product?.frameimage || '').trim());
     if (direct) { return direct; }
 
-    const parsedFrame = this.extractFirstImage(product?.pi_frameimage || product?.frameimage);
+    const parsedFrame = this.extractFirstImage(product?.pi_frameimage);
     if (parsedFrame) {
       return this.resolveStorageImageUrl(parsedFrame);
     }
@@ -1929,10 +1929,10 @@ getProductDescription(product: GroupedProduct): string {
   }
 
   private resolveFrameImageFromProductDetail(product: any): string {
-    const direct = this.resolveStorageImageUrl(String(product?.frame_url || '').trim());
+    const direct = this.resolveStorageImageUrl(String(product?.frame_url || product?.frameimage || '').trim());
     if (direct) { return direct; }
 
-    const parsedFrame = this.extractFirstImage(product?.pi_frameimage || product?.frameimage);
+    const parsedFrame = this.extractFirstImage(product?.pi_frameimage);
     return parsedFrame ? this.resolveStorageImageUrl(parsedFrame) : '';
   }
 
