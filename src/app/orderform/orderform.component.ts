@@ -504,6 +504,7 @@ hasDescriptionContent = false;
     }
   }
   get_relatedproduct_data() {
+    this.hide_frame = !this.shouldShowRelatedProductFrame();
     this.relatedproducts = {
       fabricid: this.fabricid,            
       colorid: this.colorid || 0,         
@@ -511,6 +512,7 @@ hasDescriptionContent = false;
       fabricFieldType: this.fabricFieldType,  
       siteurl: this.siteurl,
       relatedframeimage:this.relatedframeimage,
+      showframe: !this.hide_frame,
       currencySymbol:this.currencySymbol,         
       product_id: this.product_id,
       ecomproductname:this.ecomproductname        
@@ -1368,6 +1370,23 @@ hasDescriptionContent = false;
   private isTwoDOnlyProduct(productId: number | string | null | undefined): boolean {
     const numericProductId = Number(productId);
     return Number.isFinite(numericProductId) && this.twoDOnlyProductIds.has(numericProductId);
+  }
+
+  private shouldShowRelatedProductFrame(): boolean {
+    const categoryId = Number(this.category || 0);
+    if ([2, 5].includes(categoryId) || this.isTwoDOnlyProduct(this.product_id)) {
+      return false;
+    }
+
+    const nameCandidates = [this.productname, this.ecomproductname, this.productslug]
+      .map(value => String(value || '').trim().toLowerCase())
+      .filter(Boolean);
+
+    if (categoryId === 4 && nameCandidates.some(name => name.includes('door'))) {
+      return false;
+    }
+
+    return true;
   }
   private isShutterColorSelectionField(field: any): boolean {
     if (Number(this.category) !== 5 || Number(field?.fieldtypeid) !== 3) {
