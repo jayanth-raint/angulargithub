@@ -1,96 +1,96 @@
 
 .related-products-container {
-  margin-top: 10px;
-  padding: 10px 0;
-  border-top: 1px solid #eee;
+  margin-top: 10px !important;
+  padding: 10px 0 !important;
+  border-top: 1px solid #eee !important;
 
-  background: var(--card-bg);
-  border-radius: var(--border-radius);
-  border: 1px solid var(--border-color);
+  background: var(--card-bg) !important;
+  border-radius: var(--border-radius) !important;
+  border: 1px solid var(--border-color) !important;
 }
 
 .related-products-headcontainer {
-  border-bottom: 1px solid rgba(0, 0, 0, 0.12);
-  padding: 0 15px 5px;
-  display: flex;
-  flex-direction: row;
-  justify-content: space-between;
-  align-items: center;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.12) !important;
+  padding: 0 15px 5px !important;
+  display: flex !important;
+  flex-direction: row !important;
+  justify-content: space-between !important;
+  align-items: center !important;
 }
 
 .rp-title {
-  font-weight: 500;
-  color: var(--text-color-dark);
-  font-size: 17px;
-  margin-bottom: 15px;
-  font-weight: 600;
+  font-weight: 500 !important;
+  color: var(--text-color-dark) !important;
+  font-size: 17px !important;
+  margin-bottom: 15px !important;
+  font-weight: 600 !important;
   font-family: 'Inter', sans-serif!important;
 }
 
 /* Owl Carousel item wrapper */
 .owl-carousel .owl-item {
-  display: flex;
-  justify-content: center;
+  display: flex !important;
+  justify-content: center !important;
 }
 
 .related-product-card {
-  width: 100%;
-  max-width: 160px;
-  background: #fff;
-  border-radius: 10px;
-  margin: 5px 0;
-  transition: 0.3s;
-  text-align: center;
-  margin: auto;
-  border: 1px solid var(--border-color);
+  width: 100% !important;
+  max-width: 160px !important;
+  background: var(--text-color-white) !important;
+  border-radius: 10px !important;
+  margin: 5px 0 !important;
+  transition: 0.3s !important;
+  text-align: center !important;
+  margin: auto !important;
+  border: 1px solid var(--border-color) !important;
 }
 
 .related-product-card:hover {
-  transform: translateY(-4px);
-  box-shadow: 0px 6px 14px rgba(0,0,0,0.12);
+  transform: translateY(-4px) !important;
+  box-shadow: 0px 6px 14px rgba(0,0,0,0.12) !important;
 }
 
 .rp-link {
-  text-decoration: none;
-  color: inherit;
-  display: block;
+  text-decoration: none !important;
+  color: inherit !important;
+  display: block !important;
 }
 
 /* Image box */
 .rp-image-box {
-  width: 100%;
-  height: 160px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  background: #fafafa;
-  border-radius: 8px 8px 0 0;
-  overflow: hidden;
+  width: 100% !important;
+  height: 160px !important;
+  display: flex !important;
+  justify-content: center !important;
+  align-items: center !important;
+  background: #fafafa !important;
+  border-radius: 8px 8px 0 0 !important;
+  overflow: hidden !important;
 }
 mat-button-toggle.mat-button-toggle-checked {
   background-color:var(--primary-color) !important; 
-  color: #fff !important;              
+  color: var(--text-color-white) !important;              
   border-color: var(--primary-color) !important;     
 }
 
 .rp-image-box img {
-  width: auto;
-  height: 100%;
-  background-size: cover;
-  background-position: center;
-  background-size: 56%;
-  background-position: 64% 32%;
-  background-repeat: no-repeat;
+  width: auto !important;
+  height: 100% !important;
+  background-size: cover !important;
+  background-position: center !important;
+  background-size: 56% !important;
+  background-position: 64% 32% !important;
+  background-repeat: no-repeat !important;
 }
 
 .rp-info {
-  margin: 10px;
+  margin: 10px !important;
 }
 
 .rp-name {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text-color-dark);
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  color: var(--text-color-dark) !important;
 }
 
 span.rp-from {
@@ -100,27 +100,27 @@ span.rp-from {
 
 .rp-content {
   
-  margin: 0;
+  margin: 0 !important;
 }
 
 .rp-fabric,
 .rp-color {
-  font-weight: 400;
-  color: var(--text-color-light);
+  font-weight: 400 !important;
+  color: var(--text-color-light) !important;
 }
 
 .rp-price {
-  font-size: 15px;
-  margin-top: 6px;
-  font-weight: 700;
-  color: var(--primary-color);
+  font-size: 15px !important;
+  margin-top: 6px !important;
+  font-weight: 700 !important;
+  color: var(--primary-color) !important;
 }
 
 .rp-price span {
-  font-size: 12px;
-  margin-top: 6px;
-  font-weight: 700;
-  color: var(--text-color);
+  font-size: 12px !important;
+  margin-top: 6px !important;
+  font-weight: 700 !important;
+  color: var(--text-color) !important;
 }
 .related-products-container .owl-prev,
 .related-products-container .owl-next {
@@ -129,38 +129,38 @@ span.rp-from {
 
 .owl-nav button {
   font-size: 22px !important;
-  width: 35px;
-  height: 35px;
-  border-radius: 50%;
-  background: #fff !important;
-  box-shadow: 0px 3px 8px rgba(0,0,0,0.15);
+  width: 35px !important;
+  height: 35px !important;
+  border-radius: 50% !important;
+  background: var(--text-color-white) !important;
+  box-shadow: 0px 3px 8px rgba(0,0,0,0.15) !important;
 }
 
 .slider-container button {
-  border: unset;
+  border: unset !important;
 }
 
 .related-products-grid {
-  display: grid;
-  gap: 0;
-  grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
-  grid-column-gap: 10px;
-  grid-row-gap: 10px;
+  display: grid !important;
+  gap: 0 !important;
+  grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)) !important;
+  grid-column-gap: 10px !important;
+  grid-row-gap: 10px !important;
 }
 ::ng-deep mat-button-toggle-group.viewmode {
-  margin: 0 10px;
+  margin: 0 10px !important;
 }
 .related-products-bodycontainer {
-    padding: 10px;
+    padding: 10px !important;
 }
 @media (max-width: 991px) {
   .related-products-headcontainer {
-    flex-direction: column;
-    padding: 15px;
+    flex-direction: column !important;
+    padding: 15px !important;
   }
   .related-products-grid{
-    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-    justify-items: center;
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)) !important;
+    justify-items: center !important;
   }
 
       .related-products-container {
