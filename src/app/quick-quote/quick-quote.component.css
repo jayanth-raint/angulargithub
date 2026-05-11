@@ -1,8 +1,3 @@
-.quick-quote-container {
-  --listing-font-family: 'Arial', sans-serif !important;
-  font-family: var(--listing-font-family) !important;
-}
-
 :host {
   --qq-text-xs: 12px !important;
   --qq-text-sm: 13px !important;
@@ -37,15 +32,6 @@
   --qq-card-gradient-soft: linear-gradient(180deg, var(--qq-surface-muted) 0%, var(--text-color-white) 100%) !important;
   --qq-button-shadow: 0 10px 20px rgba(var(--primary-color-rgb), 0.22) !important;
   --qq-button-shadow-hover: 0 14px 26px rgba(var(--primary-color-rgb), 0.28) !important;
-}
-
-.quick-quote-container,
-.quick-quote-container div,
-.quick-quote-container *:not(mat-icon):not(.mat-icon):not(.material-icons):not(.material-symbols-outlined),
-.quick-quote-container .mat-h2,
-.quick-quote-container .mat-title,
-.quick-quote-container .mat-typography h2 {
-  font-family: var(--listing-font-family) !important;
 }
 
 .qq-btn-blue {

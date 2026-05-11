@@ -1,5 +1,4 @@
 .listing-page {
-  --listing-font-family: 'Manrope', 'Segoe UI', 'Helvetica Neue', sans-serif !important;
   --listing-surface: #ffffff !important;
   --listing-surface-muted: #f8fbff !important;
   --listing-border: #d8e1ec !important;
@@ -12,7 +11,6 @@
   display: flex !important;
   flex-direction: column !important;
   gap: 16px !important;
-  font-family: var(--listing-font-family) !important;
   color: #0b2242 !important;
 }
 
@@ -27,24 +25,6 @@
   display: flex !important;
   flex-direction: column !important;
   gap: 16px !important;
-}
-
-.listing-page,
-.listing-page *:not(mat-icon):not(.mat-icon):not(.material-icons):not(.material-symbols-outlined) {
-  font-family: var(--listing-font-family) !important;
-}
-
-.listing-page h1,
-.listing-page h2,
-.listing-page h3,
-.listing-page h4,
-.listing-page p,
-.listing-page a,
-.listing-page span,
-.listing-page button,
-.listing-page label,
-.listing-page .mdc-list-item__primary-text {
-  font-family: var(--listing-font-family) !important;
 }
 
 .skeleton {
@@ -589,10 +569,21 @@
   width: 30px !important;
   height: 30px !important;
   padding: 0 !important;
+  margin: 0 !important;
   border-radius: 50% !important;
   color: var(--primary-color) !important;
   background: transparent !important;
   transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease !important;
+}
+
+.view-switch button.view-switch-btn.mat-mdc-icon-button,
+.view-switch button.view-switch-btn.mat-icon-button {
+  width: 30px !important;
+  height: 30px !important;
+  min-width: 30px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  line-height: 30px !important;
 }
 
 .view-switch .view-switch-btn .mat-icon {
@@ -627,6 +618,7 @@
 .catalog-view-btn {
   border: 0 !important;
   height: 34px !important;
+  margin: 0 !important;
   padding: 0 12px !important;
   border-radius: 999px !important;
   font-size: 12px !important;
@@ -635,6 +627,14 @@
   background: transparent !important;
   cursor: pointer !important;
   transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease !important;
+}
+
+.catalog-view-switch button.catalog-view-btn {
+  height: 34px !important;
+  min-height: 34px !important;
+  margin: 0 !important;
+  padding: 0 12px !important;
+  line-height: 34px !important;
 }
 
 .catalog-view-btn:hover {
@@ -783,7 +783,7 @@
 .filter-search-field .mat-icon {
   width: 16px !important;
   height: 16px !important;
-  font-size: 16px !important;
+  font-size: 20px !important;
   line-height: 16px !important;
   color: #7388a1 !important;
   flex-shrink: 0 !important;
@@ -1514,7 +1514,7 @@
 .fabric-color-chip {
   width: 30px !important;
   height: 30px !important;
-  padding: 0 15px !important;
+  padding: 15px !important;
   border-radius: 50% !important;
   border: 2px solid #d5dfeb !important;
   background-color: #f4f7fb !important;
@@ -1552,8 +1552,9 @@ button.sort-menu-option {
   color: var(--primary-color) !important;
   font-weight: 700 !important;
   letter-spacing: 1px !important;
-  line-height: 1 !important;
+  margin-top: -5px;
   transform: translateY(-1px) !important;
+
 }
 
 .fabric-color-name {
@@ -2710,6 +2711,16 @@ button.sort-menu-option {
     padding: 0 12px !important;
     height: 36px !important;
     font-size: 12px !important;
+    flex: 1 1 0 !important;
+  }
+
+  .catalog-view-switch button.catalog-view-btn {
+    min-width: 0 !important;
+    height: 36px !important;
+    min-height: 36px !important;
+    margin: 0 !important;
+    padding: 0 12px !important;
+    line-height: 36px !important;
     flex: 1 1 0 !important;
   }
 

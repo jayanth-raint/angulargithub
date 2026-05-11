@@ -22,7 +22,6 @@
   --shadow-lg: 0 28px 80px rgba(22, 32, 40, 0.16) !important;
   --shadow-md: 0 16px 34px rgba(22, 32, 40, 0.1) !important;
   --shadow-sm: 0 10px 22px rgba(22, 32, 40, 0.08) !important;
-  font-family: "Space Grotesk", "IBM Plex Sans", "Segoe UI", sans-serif !important;
   color: var(--text) !important;
   display: block !important;
   height: 100vh !important;

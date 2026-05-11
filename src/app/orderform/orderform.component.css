@@ -1179,7 +1179,6 @@ mat-button-toggle-group:disabled {
   left: 50% !important;
   transform: translate(-50%, -56%) !important;
   color: var(--text-color-white) !important;
-  font-family: Arial, sans-serif !important;
   font-size: 16px !important;
   line-height: 1 !important;
   font-weight: 800 !important;
@@ -1366,20 +1365,23 @@ mat-button-toggle-group:disabled {
 .color-image-field-wrapper .color-item,
 .list-image-field-wrapper .color-item{
     display: flex !important;
-    flex-direction: row !important;
     flex-wrap: wrap !important;
     cursor: pointer !important;
     box-shadow: 0 0 10px rgb(46 53 71 / 50%) !important;
-    background-color: var(--color-white) !important;
+    background-color: var(--text-color-white) !important;
     border-radius: 2px !important;
     border: 2px solid transparent !important;
     margin: 5px 2px !important;
     vertical-align: top !important;
     text-align: center !important;
-    min-width: 40px !important;
+    width: 96px !important;
+    min-width: 96px !important;
+    padding: 6px !important;
+    box-sizing: border-box !important;
     flex-direction: column !important;
-    justify-content: space-evenly !important;
+    justify-content: flex-start !important;
     align-items: center !important;
+    gap: 6px !important;
 }
 .color-image-field-wrapper .color-grid,
 .list-image-field-wrapper .color-grid{
@@ -1399,20 +1401,29 @@ mat-button-toggle-group:disabled {
 }
 .color-image-field-wrapper .color-item img,
 .list-image-field-wrapper .color-item img {
+  display: block !important;
   width: 80px !important;
   height: 80px !important;
-  object-fit: cover !important;
+  max-width: 100% !important;
+  object-fit: contain !important;
+  object-position: center center !important;
+  background: var(--text-color-white) !important;
   transition: border-color 0.25s ease !important;
   cursor: pointer !important;
   border: 1px solid #d4d3cf !important;
+  box-sizing: border-box !important;
 }
 .list_view_name_section{
-  width: 85px !important;
+  width: 100% !important;
 }
 .color-image-field-wrapper .color-item b, 
 .list-image-field-wrapper .color-item b {
   color:var(--color-secondary) !important;
+  display: block !important;
   font-weight: 500 !important;
+  font-size: 11px !important;
+  line-height: 1.25 !important;
+  overflow-wrap: anywhere !important;
 }
 .color-image-field-wrapper .color-item:hover,
 .list-image-field-wrapper .color-item:hover {
