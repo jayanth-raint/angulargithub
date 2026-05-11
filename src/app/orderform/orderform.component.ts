@@ -4001,11 +4001,13 @@ getClassNameAccessories(field: any,list_field:boolean = false): string {
     };
   }
   onImageClick(option: any, field: any) {
+    let shouldCloseImageOptions = false;
     // Accessories type
     if(this.category == 2){
         // Set list data before image selection.
         this.selected_list_data[field.fieldid] = this.accessoriesImageSelectedData(field,option);
-        this.accessoriesImageSelectedData(field,option,true);
+        const selectedValues = this.accessoriesImageSelectedData(field,option,true);
+        shouldCloseImageOptions = field.selection !== 1 && selectedValues.length > 0;
     }else{
       // Except Accessories type
       if (field.selection === 1) {
@@ -4019,9 +4021,35 @@ getClassNameAccessories(field: any,list_field:boolean = false): string {
               control.setValue(null);
           } else {
               control.setValue(option.optionid);
+              shouldCloseImageOptions = true;
           }
         }
       }
+    }
+
+    if (shouldCloseImageOptions) {
+      this.closeImageOptionView(field);
+    }
+  }
+
+  private closeImageOptionView(field: any): void {
+    if (!field) {
+      return;
+    }
+
+    if (this.isShutterColorSection(field, true)) {
+      const chosen_field_name = field.fieldname.replace(/\s+/g, '').toLowerCase();
+      if (this.color_field_names.includes(chosen_field_name)) {
+        this.shutter_color_list_value = 'list';
+      }
+      if (this.hinge_color_field_names.includes(chosen_field_name)) {
+        this.shutter_hinge_color_list_value = 'list';
+      }
+      return;
+    }
+
+    if (this.isColorSection(field, true) || this.isAccessoriesListSection(field)) {
+      this.list_value = 'list';
     }
   }
   registerProductIcon() {
