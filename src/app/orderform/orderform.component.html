@@ -50,7 +50,7 @@
                 (mouseenter)="onMouseEnter()" (mouseleave)="onMouseLeave()" *ngIf="this.category != 5">
               <div id="main-img"  #mainImg [ngClass]="{ 'view3d': is3DOn }" class="configuratorpreviewimage" (click)="onVisualizerClick($event)">
                 <canvas #visualizerCanvas></canvas>
-                <div *ngIf="!is3DOn && category != 5 && product_img_array.length > 1" class="frame-nav">
+                <div *ngIf="!is3DOn && category != 5 && !shouldHideFrameForCurrentProduct && product_img_array.length > 1" class="frame-nav">
                   <button type="button" class="frame-nav-button left" (click)="onPrevFrameClick($event)" aria-label="Previous frame">
                     <mat-icon>chevron_left</mat-icon>
                   </button>
@@ -193,7 +193,7 @@
                 <span>These are 3D renderings. Actual fabric and aluminum may vary. Please order free samples to ensure accuracy.</span>
               </div>
             </div>
-            <div *ngIf="!is3DOn && category != 5 && product_img_array.length > 1" class="slider-container" [class.has-bg]="background_color_image_url">
+            <div *ngIf="!is3DOn && category != 5 && !shouldHideFrameForCurrentProduct && product_img_array.length > 1" class="slider-container" [class.has-bg]="background_color_image_url">
               <owl-carousel-o [options]="customOptions">
                 <ng-template carouselSlide *ngFor="let product_img of product_img_array; trackBy: trackByProductImage">
                   <div 

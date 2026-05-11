@@ -20,6 +20,7 @@
           </mat-button-toggle-group>
         </span>
           <mat-button-toggle-group
+            *ngIf="!shouldHideFrameForCurrentProduct"
             name="withFrame"
             [value]="showframe ? 'withframe' : 'withoutframe'"
             (change)="showframeView()"

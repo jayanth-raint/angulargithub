@@ -33,6 +33,7 @@ export class RelatedproductComponent implements OnInit, OnChanges, OnDestroy {
   relatedframeimage: string = '';
   showframe: boolean = true;
   isDesktop = false;
+  private readonly frameHiddenProductIds = new Set<number>([4, 5]);
 
   // Composited thumbnails cache: key -> dataURL
   private composedMap: Record<string, string> = {};
@@ -75,6 +76,7 @@ export class RelatedproductComponent implements OnInit, OnChanges, OnDestroy {
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['relatedproducts'] && changes['relatedproducts'].currentValue) {
       this.relatedframeimage = this.relatedproducts.relatedframeimage;
+      this.showframe = !this.shouldHideFrameForCurrentProduct;
       this.currencySymbol = this.relatedproducts?.currencySymbol || this.currencySymbol || '£';
       this.getRelatedProducts();
     }
@@ -118,7 +120,15 @@ export class RelatedproductComponent implements OnInit, OnChanges, OnDestroy {
     this.gridView = !this.gridView;
   }
 
+  get shouldHideFrameForCurrentProduct(): boolean {
+    return this.frameHiddenProductIds.has(Number(this.relatedproducts?.product_id || 0));
+  }
+
   showframeView() {
+    if (this.shouldHideFrameForCurrentProduct) {
+      this.showframe = false;
+      return;
+    }
     this.showframe = !this.showframe;
     if (this.showframe) {
       this.prepareThumbnails();
@@ -158,7 +168,7 @@ export class RelatedproductComponent implements OnInit, OnChanges, OnDestroy {
   // Thumbnail composition helpers
   getRelatedImage(product: any): string {
     const colorUrl = this.imgpath + product.colorimage;
-    if (!this.showframe) return colorUrl;
+    if (this.shouldHideFrameForCurrentProduct || !this.showframe) return colorUrl;
 
     const key = this.composeKey(this.relatedframeimage, colorUrl);
     return this.composedMap[key] || this.relatedframeimage || colorUrl;
@@ -169,7 +179,7 @@ export class RelatedproductComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   private prepareThumbnails(): void {
-    if (!this.showframe || !this.relatedframeimage || !this.related_products?.length) return;
+    if (this.shouldHideFrameForCurrentProduct || !this.showframe || !this.relatedframeimage || !this.related_products?.length) return;
 
     for (const product of this.related_products) {
       const bgUrl = this.imgpath + product.colorimage;

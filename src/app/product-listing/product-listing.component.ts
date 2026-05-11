@@ -251,6 +251,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
   private readonly maxParallelListingCompositions = 4;
   private readonly mobileViewportMaxWidth = 1100;
   private readonly forceListViewportMaxWidth = 640;
+  private readonly frameHiddenProductIds = new Set<number>([4, 5]);
   private forceListByMobileViewport = false;
   private lastDesktopGridColumns = this.gridColumns;
 
@@ -260,6 +261,11 @@ export class ProductListingComponent implements OnInit, OnDestroy {
 
   get isFabricViewMode(): boolean {
     return this.canUseFabricView && this.catalogViewMode === 'fabrics';
+  }
+
+  get shouldHideFrameForCurrentProduct(): boolean {
+    const currentProductId = this.productId || this.toNumber(this.params?.product_id);
+    return this.frameHiddenProductIds.has(currentProductId);
   }
 
   get showListGridViewToggle(): boolean {
@@ -2406,7 +2412,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
 
   getListingCardImage(product: ListingProductItem): string {
     const colorUrl = this.getProductImage(product);
-    if (!this.showFrameInProductListing) {
+    if (!this.showFrameInProductListing || this.shouldHideFrameForCurrentProduct) {
       return colorUrl;
     }
 
@@ -2441,7 +2447,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
   }
 
   private prepareListingCardCompositions(): void {
-    if (!this.showFrameInProductListing || !this.listingFrameImageUrl) {
+    if (!this.showFrameInProductListing || this.shouldHideFrameForCurrentProduct || !this.listingFrameImageUrl) {
       return;
     }
 
@@ -2467,7 +2473,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
   }
 
   private prepareListingCardCompositionForProduct(product: ListingProductItem | null | undefined): void {
-    if (!this.showFrameInProductListing || !product || !this.listingFrameImageUrl) {
+    if (!this.showFrameInProductListing || this.shouldHideFrameForCurrentProduct || !product || !this.listingFrameImageUrl) {
       return;
     }
     const colorUrl = this.getProductImage(product);

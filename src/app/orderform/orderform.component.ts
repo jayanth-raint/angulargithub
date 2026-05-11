@@ -316,6 +316,7 @@ hasDescriptionContent = false;
   public enableFrameThumbnails = true;
   public fullCanvasZoomFactor =1;
   private previousZoomFactor: number | null = null;
+  private readonly frameHiddenProductIds = new Set<number>([4, 5]);
   
   private hasInitializedDefaultVisualizerMode = false;
   private prevIs3DOn: boolean = false;
@@ -924,6 +925,34 @@ hasDescriptionContent = false;
       || productNames.some(name => name.includes('smart curtain') || name.includes('smart curtains'));
   }
 
+  get shouldHideFrameForCurrentProduct(): boolean {
+    const currentProductId = Number(
+      this.route.snapshot.params['product_id']
+      || this.routeParams?.product_id
+      || this.product_id
+      || 0
+    );
+    return this.frameHiddenProductIds.has(currentProductId);
+  }
+
+  private get shouldUseBackgroundOnlyPreview(): boolean {
+    return this.isBackgroundSelectedInCarousel || this.shouldHideFrameForCurrentProduct;
+  }
+
+  private get hasBackgroundOnlyPreviewImage(): boolean {
+    return this.shouldUseBackgroundOnlyPreview && !!this.background_color_image_url;
+  }
+
+  private get current2DPreviewImageUrl(): string {
+    if (this.shouldHideFrameForCurrentProduct) {
+      return this.background_color_image_url || '';
+    }
+    if (this.isBackgroundSelectedInCarousel) {
+      return this.background_color_image_url || '';
+    }
+    return this.mainframe || this.background_color_image_url || '';
+  }
+
   private resolveModelInfoFromAvailableNames(productname: string): { url: string; type: 'rollerblinds' | 'rollershades' | 'venetian' | 'vertical' | 'wood' | 'daynight' | 'zebrashades' | 'trippleshade' | 'roman' | 'generic' } | null {
     const candidates = [productname, this.productname, this.ecomproductname, this.productslug]
       .map(name => String(name || '').trim())
@@ -1250,13 +1279,13 @@ hasDescriptionContent = false;
   // Adjusts the 2D container height on mobile/tablet to match the frame image aspect ratio
   private update2DContainerHeightFromFrame(): void {
     try {
-      if (!this.mainframe || this.is3DOn) return;
+      const previewImageUrl = this.current2DPreviewImageUrl;
+      if (!previewImageUrl || this.is3DOn) return;
       // Only apply on mobile/tablet
     
       const hostEl = this.mainImgRef?.nativeElement;
       if (!hostEl) return;
       const img = new Image();
-      const frameSrc = this.mainframe;
       img.onload = () => {
         const w = img.naturalWidth || img.width;
         const h = img.naturalHeight || img.height;
@@ -1272,7 +1301,7 @@ hasDescriptionContent = false;
         }
         this.cd.markForCheck();
       };
-      img.src = frameSrc;
+      img.src = previewImageUrl;
     } catch { /* ignore */ }
   }
 
@@ -1473,23 +1502,23 @@ hasDescriptionContent = false;
   }
 
   public get showBackgroundZoomPrompt(): boolean {
-    return !this.is3DOn && this.isBackgroundSelectedInCarousel && !this.isBackgroundZoomEnabled;
+    return !this.is3DOn && this.hasBackgroundOnlyPreviewImage && !this.isBackgroundZoomEnabled;
   }
 
   public get isBackgroundSelected(): boolean {
-    return this.isBackgroundSelectedInCarousel;
+    return this.hasBackgroundOnlyPreviewImage;
   }
 
   enableBackgroundZoom(event?: Event): void {
     event?.stopPropagation();
-    if (this.is3DOn || !this.isBackgroundSelectedInCarousel) return;
+    if (this.is3DOn || !this.hasBackgroundOnlyPreviewImage) return;
     this.isBackgroundZoomEnabled = true;
     this.setFullCanvasZoomState(true);
     this.cd.markForCheck();
   }
 
   onVisualizerClick(event: MouseEvent): void {
-    if (this.is3DOn || !this.isBackgroundSelectedInCarousel) return;
+    if (this.is3DOn || !this.hasBackgroundOnlyPreviewImage) return;
     event.stopPropagation();
     if (this.isBackgroundZoomEnabled) {
       this.isBackgroundZoomEnabled = false;
@@ -2366,7 +2395,7 @@ hasDescriptionContent = false;
 
   private getCurrentFrameIndex(frames: any[]): number {
     if (!frames.length) return -1;
-    if (this.isBackgroundSelectedInCarousel) {
+    if (this.hasBackgroundOnlyPreviewImage) {
       const backgroundIndex = frames.findIndex(frame => frame?.is_background);
       if (backgroundIndex >= 0) return backgroundIndex;
     }
@@ -2399,6 +2428,10 @@ hasDescriptionContent = false;
   public getFrameImageUrl(product_img: any): string {
     const frameUrl = product_img?.image_url || '';
     if (!frameUrl) return '';
+
+    if (this.shouldHideFrameForCurrentProduct) {
+      return this.background_color_image_url || frameUrl;
+    }
 
     const bgUrl = this.background_color_image_url;
     if (!bgUrl) return frameUrl;
@@ -2441,7 +2474,7 @@ hasDescriptionContent = false;
   }
 
   private prepareFrameThumbnails(): void {
-    if (!this.enableFrameThumbnails) return;
+    if (!this.enableFrameThumbnails || this.shouldHideFrameForCurrentProduct) return;
     if (!this.background_color_image_url || !this.product_img_array?.length) return;
     const bg = this.background_color_image_url;
     for (const img of this.product_img_array) {
@@ -2511,7 +2544,7 @@ hasDescriptionContent = false;
 
   private update2DTexturesForSelection(): void {
     if (!this.threeService) return;
-    const useBackgroundOnly = this.isBackgroundSelectedInCarousel;
+    const useBackgroundOnly = this.shouldUseBackgroundOnlyPreview;
     const frameUrl = useBackgroundOnly ? this.background_color_image_url : this.mainframe;
     if (!frameUrl) return;
     const backgroundUrl = useBackgroundOnly ? '' : this.background_color_image_url;
@@ -2525,7 +2558,7 @@ hasDescriptionContent = false;
 
   private canUse2DZoom(): boolean {
     if (this.is3DOn) return false;
-    if (this.isBackgroundSelectedInCarousel) {
+    if (this.hasBackgroundOnlyPreviewImage) {
       return this.isBackgroundZoomEnabled;
     }
     return true;
@@ -3940,6 +3973,9 @@ getClassNameAccessories(field: any,list_field:boolean = false): string {
     return '';
   }
   hideFrameImage():boolean{
+    if (this.shouldHideFrameForCurrentProduct) {
+      return true;
+    }
     if('single_view' != this.routeParams?.fabric && 2 == this.category){
       return true;
     }
