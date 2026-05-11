@@ -379,7 +379,8 @@
   border-radius: 999px !important;
   background: var(--text-color-white) !important;
   color: var(--primary-color) !important;
-  padding: 10px 14px !important;
+  min-height: 38px !important;
+  padding: 0 14px !important;
   font-size: 13px !important;
   font-weight: 600 !important;
   line-height: 1 !important;
@@ -906,7 +907,8 @@ mat-form-field {
   border-radius: 999px !important;
   background: var(--text-color-white) !important;
   color: var(--text-color-dark) !important;
-  padding: 11px !important;
+  min-height: 38px !important;
+  padding: 0 var(--app-button-compact-padding-x, 12px) !important;
   font-size: 13px !important;
   font-weight: 700 !important;
   cursor: pointer !important;
@@ -1488,7 +1490,7 @@ mat-form-field {
   flex: 1 1 0 !important;
   height: 40px !important;
   min-height: 40px !important;
-  padding: 0 18px !important;
+  padding: 0 var(--app-button-padding-x, 16px) !important;
   border-radius: 999px !important;
   font-size: var(--qq-text-sm) !important;
   font-weight: 700 !important;
@@ -1540,7 +1542,7 @@ mat-form-field {
   min-width: 0 !important;
   margin: 0 !important;
   border-radius: 999px !important;
-  padding: 14px !important;
+  padding: 0 var(--app-button-padding-x, 16px) !important;
   border: 1px solid var(--primary-color) !important;
   box-shadow: none !important;
   font-size: var(--qq-text-sm) !important;
@@ -1848,7 +1850,8 @@ mat-form-field {
   border-radius: 999px !important;
   background: var(--qq-surface) !important;
   color: var(--primary-color) !important;
-  padding: 9px 14px !important;
+  min-height: 34px !important;
+  padding: 0 var(--app-button-compact-padding-x, 12px) !important;
   font-size: var(--qq-text-xs) !important;
   line-height: 1 !important;
   font-weight: 700 !important;

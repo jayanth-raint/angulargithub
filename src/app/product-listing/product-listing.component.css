@@ -383,7 +383,7 @@
   border-radius: 999px !important;
   background: #fff !important;
   color: var(--primary-color) !important;
-  padding: 0 12px !important;
+  padding: 0 var(--app-button-compact-padding-x, 12px) !important;
   display: inline-flex !important;
   align-items: center !important;
   gap: 6px !important;
@@ -406,7 +406,7 @@
   border-radius: 999px !important;
   background: #fff !important;
   color: var(--text-color-dark) !important;
-  padding: 0 12px !important;
+  padding: 0 var(--app-button-compact-padding-x, 12px) !important;
   display: inline-flex !important;
   align-items: center !important;
   gap: 6px !important;
@@ -583,7 +583,6 @@
   min-width: 30px !important;
   margin: 0 !important;
   padding: 0 !important;
-  line-height: 30px !important;
 }
 
 .view-switch .view-switch-btn .mat-icon {
@@ -619,7 +618,7 @@
   border: 0 !important;
   height: 34px !important;
   margin: 0 !important;
-  padding: 0 12px !important;
+  padding: 0 var(--app-button-compact-padding-x, 12px) !important;
   border-radius: 999px !important;
   font-size: 12px !important;
   font-weight: 700 !important;
@@ -633,7 +632,7 @@
   height: 34px !important;
   min-height: 34px !important;
   margin: 0 !important;
-  padding: 0 12px !important;
+  padding: 0 var(--app-button-compact-padding-x, 12px) !important;
   line-height: 34px !important;
 }
 
@@ -932,7 +931,7 @@
   width: 30px !important;
   height: 30px !important;
   border-radius: 50% !important;
-  padding: 0 15px !important;
+  padding: 0 17px !important;
   border: 2px solid #e4ebf3 !important;
   box-shadow: inset 0 0 0 1px rgba(17, 35, 63, 0.12) !important;
   background-position: center !important;
@@ -1509,12 +1508,12 @@
   margin-top: 12px !important;
   display: flex !important;
   flex-wrap: wrap !important;
-  gap: 9px !important;
+  gap: 4px !important;
 }
 .fabric-color-chip {
   width: 30px !important;
   height: 30px !important;
-  padding: 15px !important;
+  padding: 17px !important;
   border-radius: 50% !important;
   border: 2px solid #d5dfeb !important;
   background-color: #f4f7fb !important;
@@ -1936,7 +1935,7 @@ button.sort-menu-option {
   border-radius: 999px !important;
   background: var(--primary-color) !important;
   color: #fff !important;
-  padding: 0 14px !important;
+  padding: 0 var(--app-button-compact-padding-x, 12px) !important;
   font-size: 12px !important;
   line-height: 1 !important;
   font-weight: 700 !important;
@@ -1976,7 +1975,7 @@ button.sort-menu-option {
   border-radius: 999px !important;
   font-size: 13px !important;
   font-weight: 700 !important;
-  padding: 0 16px !important;
+  padding: 0 var(--app-button-padding-x, 16px) !important;
   white-space: nowrap !important;
   line-height: 1 !important;
   display: inline-flex !important;
@@ -2346,7 +2345,7 @@ button.sort-menu-option {
 .products-grid:not(.cols-1) .customize-btn,
 .products-grid:not(.cols-1) .sample-btn {
   min-height: 36px !important;
-  padding: 0 11px !important;
+  padding: 0 var(--app-button-compact-padding-x, 12px) !important;
   font-size: 13px !important;
 }
 

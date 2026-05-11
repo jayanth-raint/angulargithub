@@ -13,6 +13,68 @@ app-root .mat-mdc-button-base {
   box-sizing: border-box !important;
 }
 
+app-root {
+  --app-button-padding-x: 16px !important;
+  --app-button-padding-y: 0 !important;
+  --app-button-min-height: 38px !important;
+  --app-button-gap: 8px !important;
+  --app-button-compact-padding-x: 12px !important;
+  --app-button-compact-min-height: 34px !important;
+}
+
+app-root button:not(.mat-icon-button):not(.mat-mdc-icon-button):not(.view-switch-btn):not(.card-image-btn):not(.card-title-btn):not(.quote-card-image-btn):not(.wishlist-btn):not(.wishlist-item-image-btn):not(.wishlist-item-remove-btn):not(.filter-search-clear-btn):not(.mobile-filter-close-btn):not(.icon-btn):not(.fullscreen-btn),
+app-root input[type="button"],
+app-root input[type="submit"],
+app-root input[type="reset"],
+app-root .mat-button-base:not(.mat-icon-button):not(.mat-mdc-icon-button),
+app-root .mat-mdc-button-base:not(.mat-icon-button):not(.mat-mdc-icon-button) {
+  min-height: var(--app-button-min-height);
+  padding: var(--app-button-padding-y) var(--app-button-padding-x);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--app-button-gap) !important;
+  line-height: 1.1 !important;
+}
+
+app-root .mat-button-wrapper,
+app-root .mdc-button__label {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: var(--app-button-gap) !important;
+}
+
+app-root .mat-icon-button,
+app-root .mat-mdc-icon-button,
+app-root button[mat-icon-button],
+app-root button.mat-icon-button,
+app-root button.mat-mdc-icon-button {
+  margin: 0 !important;
+  padding: 0 !important;
+  box-sizing: border-box !important;
+}
+
+app-root .mat-button-toggle-button,
+app-root .mat-button-toggle-label-content {
+  margin: 0 !important;
+  box-sizing: border-box !important;
+}
+
+app-root #mat-button-toggle-5-button,
+app-root #mat-button-toggle-6-button {
+  --app-button-min-height: 25px !important;
+  min-height: var(--app-button-min-height) !important;
+}
+
+@media (max-width: 767.98px) {
+  app-root {
+    --app-button-padding-x: 14px !important;
+    --app-button-min-height: 38px !important;
+    --app-button-gap: 6px !important;
+  }
+}
+
 /* 1. Update the global variable (standard components) */
 :root {
   --mat-typography-font-family: inherit;

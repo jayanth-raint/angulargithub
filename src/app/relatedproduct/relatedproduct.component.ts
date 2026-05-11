@@ -55,9 +55,10 @@ export class RelatedproductComponent implements OnInit, OnChanges, OnDestroy {
     navText: ['<', '>'],
     responsive: {
       0: { items: 1, center: true },      
-      400: { items: 2, center: true },   
-      740: { items: 3, center: true },    
-      940: { items: 5 }                   
+      400: { items: 2, center: true },
+      640: { items: 4 },
+      840: { items: 6 },
+      1200: { items: 8 }
     },
     nav: false
   };

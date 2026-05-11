@@ -1,7 +1,7 @@
 
 .related-products-container {
-  margin-top: 10px !important;
-  padding: 10px 0 !important;
+  margin-top: 8px !important;
+  padding: 8px 0 !important;
   border-top: 1px solid #eee !important;
 
   background: var(--card-bg) !important;
@@ -11,7 +11,7 @@
 
 .related-products-headcontainer {
   border-bottom: 1px solid rgba(0, 0, 0, 0.12) !important;
-  padding: 0 15px 5px !important;
+  padding: 0 12px 4px !important;
   display: flex !important;
   flex-direction: row !important;
   justify-content: space-between !important;
@@ -22,26 +22,41 @@
   font-weight: 500 !important;
   color: var(--text-color-dark) !important;
   font-size: 17px !important;
-  margin-bottom: 15px !important;
+  margin: 0 0 8px !important;
   font-weight: 600 !important;
 }
 
 /* Owl Carousel item wrapper */
-.owl-carousel .owl-item {
+:host ::ng-deep .related-products-container .owl-stage-outer {
+  padding: 0 4px !important;
+}
+
+:host ::ng-deep .related-products-container .owl-stage {
+  display: flex !important;
+}
+
+:host ::ng-deep .related-products-container .owl-carousel .owl-item {
   display: flex !important;
   justify-content: center !important;
+  padding: 0 4px !important;
+  box-sizing: border-box !important;
+}
+
+:host ::ng-deep .related-products-container .owl-carousel .owl-item .related-product-card {
+  width: calc(100% - 0px) !important;
+  max-width: 142px !important;
 }
 
 .related-product-card {
   width: 100% !important;
-  max-width: 160px !important;
+  max-width: 142px !important;
   background: var(--text-color-white) !important;
   border-radius: 10px !important;
-  margin: 5px 0 !important;
+  margin: 0 !important;
   transition: 0.3s !important;
   text-align: center !important;
-  margin: auto !important;
   border: 1px solid var(--border-color) !important;
+  overflow: hidden !important;
 }
 
 .related-product-card:hover {
@@ -58,7 +73,7 @@
 /* Image box */
 .rp-image-box {
   width: 100% !important;
-  height: 160px !important;
+  height: 118px !important;
   display: flex !important;
   justify-content: center !important;
   align-items: center !important;
@@ -83,13 +98,19 @@ mat-button-toggle.mat-button-toggle-checked {
 }
 
 .rp-info {
-  margin: 10px !important;
+  margin: 0 !important;
+  padding: 8px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 4px !important;
 }
 
 .rp-name {
   font-size: 14px !important;
   font-weight: 600 !important;
   color: var(--text-color-dark) !important;
+  line-height: 1.2 !important;
+  margin: 0 !important;
 }
 
 span.rp-from {
@@ -98,8 +119,9 @@ span.rp-from {
 }
 
 .rp-content {
-  
   margin: 0 !important;
+  font-size: 12px !important;
+  line-height: 1.25 !important;
 }
 
 .rp-fabric,
@@ -110,14 +132,15 @@ span.rp-from {
 
 .rp-price {
   font-size: 15px !important;
-  margin-top: 6px !important;
+  margin: 2px 0 0 !important;
   font-weight: 700 !important;
   color: var(--primary-color) !important;
+  line-height: 1.2 !important;
 }
 
 .rp-price span {
   font-size: 12px !important;
-  margin-top: 6px !important;
+  margin: 0 !important;
   font-weight: 700 !important;
   color: var(--text-color) !important;
 }
@@ -141,29 +164,29 @@ span.rp-from {
 
 .related-products-grid {
   display: grid !important;
-  gap: 0 !important;
-  grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)) !important;
-  grid-column-gap: 10px !important;
-  grid-row-gap: 10px !important;
+  grid-template-columns: repeat(auto-fill, minmax(142px, 142px)) !important;
+  gap: 8px !important;
+  justify-content: start !important;
 }
 ::ng-deep mat-button-toggle-group.viewmode {
   margin: 0 10px !important;
 }
 .related-products-bodycontainer {
-    padding: 10px !important;
+    padding: 8px !important;
 }
 @media (max-width: 991px) {
   .related-products-headcontainer {
     flex-direction: column !important;
-    padding: 15px !important;
+    padding: 10px !important;
   }
   .related-products-grid{
-    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)) !important;
+    grid-template-columns: repeat(auto-fill, minmax(128px, 128px)) !important;
     justify-items: center !important;
+    justify-content: center !important;
   }
 
       .related-products-container {
-        margin: 10px !important;
+        margin: 8px !important;
     }
 
 }
@@ -171,7 +194,7 @@ span.rp-from {
 @media (min-width: 992px) and (max-width: 1199px) {
 
 .related-products-container {
-    margin: 30px !important;
+    margin: 18px !important;
   }
 
 

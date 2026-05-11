@@ -724,6 +724,7 @@ mat-button-toggle.mat-button-toggle-checked {
 }
 .mat-button-toggle-appearance-standard .mat-button-toggle-label-content {
     line-height: 35px!important;
+    padding: 0 12px !important;
 }
 ::ng-deep .mat-button-toggle-label-content {
   line-height: 35px !important;
@@ -1175,8 +1176,6 @@ mat-button-toggle-group:disabled {
 .visualizer-view-popup__close::before {
   content: "\00d7" !important;
   position: absolute !important;
-  top: 50% !important;
-  left: 50% !important;
   transform: translate(-50%, -56%) !important;
   color: var(--text-color-white) !important;
   font-size: 16px !important;
@@ -1385,9 +1384,8 @@ mat-button-toggle-group:disabled {
 }
 .color-image-field-wrapper .color-grid,
 .list-image-field-wrapper .color-grid{
-  opacity: 0 !important;
-  transform: translateX(-50px) !important;
   animation: slideUp 1s ease-out forwards !important;
+  margin-top: 10px !important;
 }
 @keyframes slideUp {
   0% {
