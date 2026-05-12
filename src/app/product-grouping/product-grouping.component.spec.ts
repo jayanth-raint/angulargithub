@@ -7,7 +7,7 @@ import { ApiService } from '../services/api.service';
 import { WishlistService } from '../services/wishlist.service';
 
 describe('ProductGroupingComponent', () => {
-  function createComponent(): ProductGroupingComponent {
+  function createComponent(apiOverrides: Partial<ApiService> = {}): ProductGroupingComponent {
     const route = {
       paramMap: of({ get: () => null }),
       queryParamMap: of({}),
@@ -17,7 +17,11 @@ describe('ProductGroupingComponent', () => {
       navigate: jasmine.createSpy('navigate'),
       url: '/product-grouping'
     } as any as Router;
-    const apiService = {} as ApiService;
+    const apiService = {
+      getProductFabricMaterialGrid: () => of({ data: [], total: 0, total_pages: 0, page: 1 }),
+      getAllCategoryList: () => of({ result: [] }),
+      ...apiOverrides
+    } as ApiService;
     const wishlistService = {
       items$: of([]),
       getItems: () => []
@@ -91,5 +95,70 @@ describe('ProductGroupingComponent', () => {
     const products = component['buildAllGroupsSelectableProducts']();
 
     expect(products.map((product: any) => product.id)).toEqual([1, 2]);
+  });
+
+  it('preserves HTML in product descriptions for card rendering', () => {
+    const component = createComponent();
+    const htmlDescription = '<p><strong>Premium</strong> finish with <em>quiet</em> operation.</p>';
+
+    const description = component.getProductDescription({
+      ecomdescription: htmlDescription
+    } as any);
+
+    expect(description).toBe(htmlDescription);
+  });
+
+  it('requests refreshed filters when toggling a grouped filter', () => {
+    const getProductFabricMaterialGrid = jasmine.createSpy('getProductFabricMaterialGrid')
+      .and.returnValue(of({ data: [], total: 0, total_pages: 0, page: 1, filters: [] }));
+    const getAllCategoryList = jasmine.createSpy('getAllCategoryList').and.returnValue(of({ result: [] }));
+    const component = createComponent({ getProductFabricMaterialGrid, getAllCategoryList });
+
+    component['selectedGroupProductIds'] = [101];
+    component['activeGroupProducts'] = [{ id: 101, name: 'Roller', categoryId: 3 }] as any;
+
+    component.onFilterToggle('color', 'white', true);
+
+    expect(getProductFabricMaterialGrid).toHaveBeenCalled();
+    expect(getProductFabricMaterialGrid.calls.mostRecent().args[6]).toBeTrue();
+  });
+
+  it('falls back to category-list filters when the grouped-grid API returns an empty filters array', () => {
+    const getProductFabricMaterialGrid = jasmine.createSpy('getProductFabricMaterialGrid')
+      .and.returnValue(of({ data: [], total: 0, total_pages: 0, page: 1, filters: [] }));
+    const getAllCategoryList = jasmine.createSpy('getAllCategoryList').and.returnValue(of({
+      result: [
+        {
+          name: 'Color',
+          values: [
+            { name: 'White', id: 1, categoryid: 11 }
+          ]
+        }
+      ]
+    }));
+    const component = createComponent({ getProductFabricMaterialGrid, getAllCategoryList });
+
+    component['selectedGroupProductIds'] = [101];
+    component['activeGroupProducts'] = [{ id: 101, name: 'Roller', categoryId: 3 }] as any;
+
+    component['loadGroupProducts'](true);
+
+    expect(getAllCategoryList).toHaveBeenCalled();
+    expect(component.filterCategories).toEqual([
+      {
+        name: 'Color',
+        key: 'color',
+        values: [
+          {
+            value: 'White',
+            label: 'White',
+            count: null,
+            image: '',
+            id: 1,
+            categoryId: 11
+          }
+        ]
+      }
+    ]);
   });
 });

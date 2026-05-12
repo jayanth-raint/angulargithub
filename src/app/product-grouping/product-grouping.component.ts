@@ -101,6 +101,7 @@ interface GroupProductMeta {
   name: string;
   frameImageUrl: string;
   description: string;
+  descriptionHtml: string;
   inlineBannerUrl: string;
 }
 
@@ -630,7 +631,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     this.refreshDerivedFilterState();
     this.currentPage = 1;
     this.syncListingStateToUrl();
-    this.loadGroupProducts(this.isLocalFilterKey(filterKey));
+    this.loadGroupProducts(true);
   }
 
   removeActiveFilter(filterKey: string, value: string, event?: Event): void {
@@ -652,14 +653,13 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
       return;
     }
 
-    const shouldReloadFilters = this.hasActiveLocalFilters();
     this.selectedFilters = {};
     this.localProductFilterDirty = false;
     this.expandedFilterGroups = {};
     this.refreshDerivedFilterState();
     this.currentPage = 1;
     this.syncListingStateToUrl();
-    this.loadGroupProducts(shouldReloadFilters);
+    this.loadGroupProducts(true);
   }
 
   onFilterSearchInput(event: Event): void {
@@ -834,10 +834,18 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     return this.getProductDisplayName(product) || 'Swatch';
   }
 
-getProductDescription(product: GroupedProduct): string {
-    const description = String(product?.ecomdescription || '').trim();
-    if (!description) { return 'Stylish and versatile design for any space.'; }
-    return description.length > 95 ? `${description.slice(0, 95)}...` : description;
+  getProductDescription(product: GroupedProduct): string {
+    const descriptionHtml = String(product?.ecomdescription || '').trim();
+    if (descriptionHtml) {
+      return descriptionHtml;
+    }
+
+    const productId = this.getRootProductId(product);
+    const fallbackDescriptionHtml = productId > 0
+      ? String(this.productMetaById.get(productId)?.descriptionHtml || '').trim()
+      : '';
+
+    return fallbackDescriptionHtml || 'Stylish and versatile design for any space.';
   }
 
   onProductSwatchHover(slotKey: string, isHovered: boolean): void {
@@ -1474,8 +1482,13 @@ getProductDescription(product: GroupedProduct): string {
         this.syncListingStateToUrl({ replaceUrl: true });
         if (includeFilters) {
           if (Array.isArray(response?.filters)) {
-            this.filterCategories = this.parseFilterCategories(response.filters);
-            this.refreshDerivedFilterState();
+            const parsedFilters = this.parseFilterCategories(response.filters);
+            if (parsedFilters.length > 0) {
+              this.filterCategories = parsedFilters;
+              this.refreshDerivedFilterState();
+            } else {
+              this.loadFallbackFilterCategories(productIds, requestVersion);
+            }
           } else {
             this.loadFallbackFilterCategories(productIds, requestVersion);
           }
@@ -2222,10 +2235,6 @@ getProductDescription(product: GroupedProduct): string {
     return String(filterKey || '').trim() === this.localProductFilterKey;
   }
 
-  private hasActiveLocalFilters(): boolean {
-    return this.localProductFilterDirty || (this.selectedFilters[this.localProductFilterKey]?.size || 0) > 0;
-  }
-
   private getCardImageForSlot(slotKey: string, product: GroupedProduct): string {
     return this.getCardImageForSlotSource(slotKey, this.getProductCardImage(product));
   }
@@ -2502,6 +2511,7 @@ getProductDescription(product: GroupedProduct): string {
   private mapGroupProductMeta(productId: number, rawMeta: GroupProductMetaPayload): GroupProductMeta {
     const name = this.cleanText(rawMeta?.pei_ecomProductName || rawMeta?.label || rawMeta?.pi_productname);
     const frameImageUrl = this.resolveFrameImageFromProductDetail(rawMeta);
+    const descriptionHtml = this.extractProductDescriptionHtml(rawMeta);
     const description = this.extractProductDescription(rawMeta);
     const inlineBannerUrl = this.resolveInlineBannerFromProductDetail(rawMeta, frameImageUrl);
 
@@ -2510,6 +2520,7 @@ getProductDescription(product: GroupedProduct): string {
       name,
       frameImageUrl,
       description,
+      descriptionHtml,
       inlineBannerUrl
     };
   }
@@ -2982,13 +2993,17 @@ getProductDescription(product: GroupedProduct): string {
     return this.normalizeForMatch(value);
   }
 
-  private extractProductDescription(product: any): string {
-    const rawDescription = String(
+  private extractProductDescriptionHtml(product: any): string {
+    return String(
       product?.pi_productdescription ||
       product?.ecomdescription ||
       product?.metadescription ||
       ''
-    );
+    ).trim();
+  }
+
+  private extractProductDescription(product: any): string {
+    const rawDescription = this.extractProductDescriptionHtml(product);
 
     return rawDescription.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
   }

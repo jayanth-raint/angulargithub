@@ -304,7 +304,7 @@
                         {{ getProductDisplayName(product) }}
                       </button>
                     </h3>
-                    <p class="product-desc">{{ getProductDescription(product) }}</p>
+                    <div class="product-desc" [innerHTML]="getProductDescription(product)"></div>
                   </div>
 
                   <div class="swatch-wrap" *ngIf="getProductSwatchName(product) as swatchName">
