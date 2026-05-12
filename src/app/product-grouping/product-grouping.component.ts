@@ -392,7 +392,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   }
 
   get hasSidebar(): boolean {
-    return this.filtersSupportedByApi && this.filterCategories.length > 0;
+    return this.filtersSupportedByApi;
   }
 
   get isProductScopedLandingMode(): boolean {
@@ -1443,7 +1443,6 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     if (!productIds.length) {
       this.groupProducts = [];
       this.filterCategories = [];
-      this.filtersSupportedByApi = false;
       this.totalProducts = 0;
       this.totalPages = 0;
       this.listErrorMessage = null;

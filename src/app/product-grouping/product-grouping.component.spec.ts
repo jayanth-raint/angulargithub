@@ -149,7 +149,7 @@ describe('ProductGroupingComponent', () => {
     expect(component.hasSidebar).toBeFalse();
   });
 
-  it('does not clear selected filters when dynamic filters are supported but the current response is empty', () => {
+  it('keeps the sidebar visible when dynamic filters are supported but the current response is empty', () => {
     const getProductFabricMaterialGrid = jasmine.createSpy('getProductFabricMaterialGrid')
       .and.returnValue(of({ data: [], total: 0, total_pages: 0, page: 1, filters: [], filters_supported: true }));
     const component = createComponent({ getProductFabricMaterialGrid });
@@ -165,7 +165,23 @@ describe('ProductGroupingComponent', () => {
     expect(component['selectedFilters']).toEqual({
       colorname: new Set(['white'])
     });
-    expect(component.hasSidebar).toBeFalse();
+    expect(component.hasSidebar).toBeTrue();
+  });
+
+  it('keeps the sidebar visible when all local product selections are removed for a filterable group', () => {
+    const component = createComponent();
+
+    component['filtersSupportedByApi'] = true;
+    component['activeGroupProducts'] = [{ id: 101, name: 'Roller', categoryId: 3 }] as any;
+    component['selectedGroupProductIds'] = [101];
+    component['selectedFilters'] = {
+      __products: new Set()
+    } as any;
+    component['localProductFilterDirty'] = true;
+
+    component['loadGroupProducts'](true);
+
+    expect(component.hasSidebar).toBeTrue();
   });
 
   it('clears stale non-local filters when the API reports filters are unsupported', () => {
