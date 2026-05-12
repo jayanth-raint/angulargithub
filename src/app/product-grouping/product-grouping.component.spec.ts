@@ -121,11 +121,12 @@ describe('ProductGroupingComponent', () => {
 
     expect(getProductFabricMaterialGrid).toHaveBeenCalled();
     expect(getProductFabricMaterialGrid.calls.mostRecent().args[6]).toBeTrue();
+    expect(getProductFabricMaterialGrid.calls.mostRecent().args[8]).toBeTrue();
   });
 
-  it('falls back to category-list filters when the grouped-grid API returns an empty filters array', () => {
+  it('treats an empty grouped-grid filters array as authoritative when filters are unsupported', () => {
     const getProductFabricMaterialGrid = jasmine.createSpy('getProductFabricMaterialGrid')
-      .and.returnValue(of({ data: [], total: 0, total_pages: 0, page: 1, filters: [] }));
+      .and.returnValue(of({ data: [], total: 0, total_pages: 0, page: 1, filters: [], filters_supported: false }));
     const getAllCategoryList = jasmine.createSpy('getAllCategoryList').and.returnValue(of({
       result: [
         {
@@ -143,22 +144,70 @@ describe('ProductGroupingComponent', () => {
 
     component['loadGroupProducts'](true);
 
-    expect(getAllCategoryList).toHaveBeenCalled();
-    expect(component.filterCategories).toEqual([
+    expect(getAllCategoryList).not.toHaveBeenCalled();
+    expect(component.filterCategories).toEqual([]);
+    expect(component.hasSidebar).toBeFalse();
+  });
+
+  it('does not clear selected filters when dynamic filters are supported but the current response is empty', () => {
+    const getProductFabricMaterialGrid = jasmine.createSpy('getProductFabricMaterialGrid')
+      .and.returnValue(of({ data: [], total: 0, total_pages: 0, page: 1, filters: [], filters_supported: true }));
+    const component = createComponent({ getProductFabricMaterialGrid });
+
+    component['selectedGroupProductIds'] = [101];
+    component['activeGroupProducts'] = [{ id: 101, name: 'Roller', categoryId: 3 }] as any;
+    component['selectedFilters'] = {
+      colorname: new Set(['white'])
+    } as any;
+
+    component['loadGroupProducts'](true);
+
+    expect(component['selectedFilters']).toEqual({
+      colorname: new Set(['white'])
+    });
+    expect(component.hasSidebar).toBeFalse();
+  });
+
+  it('clears stale non-local filters when the API reports filters are unsupported', () => {
+    const component = createComponent();
+
+    component['selectedFilters'] = {
+      invalidfilter: new Set(['x']),
+      colorname: new Set(['white', 'missing'])
+    } as any;
+
+    component['applyFilterCategories']([], false);
+
+    expect(component['selectedFilters']).toEqual({});
+  });
+
+  it('prunes stale selected filters that are not present in the latest supported filter metadata', () => {
+    const component = createComponent();
+
+    component['selectedFilters'] = {
+      invalidfilter: new Set(['x']),
+      colorname: new Set(['white', 'missing'])
+    } as any;
+
+    component['applyFilterCategories']([
       {
-        name: 'Color',
-        key: 'color',
+        name: 'Colour',
+        key: 'colorname',
         values: [
           {
             value: 'White',
             label: 'White',
-            count: null,
+            count: 1,
             image: '',
             id: 1,
             categoryId: 11
           }
         ]
       }
-    ]);
+    ] as any, true);
+
+    expect(component['selectedFilters']).toEqual({
+      colorname: new Set(['white'])
+    });
   });
 });

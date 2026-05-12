@@ -179,6 +179,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   private mobileDrawerEffectiveLocalProductFilterSelectionCache = new Set<string>();
   private mobileDrawerSelectedFilters: Record<string, Set<string>> | null = null;
   private mobileDrawerLocalProductFilterDirty = false;
+  private filtersSupportedByApi = false;
 
   isLoading = false;
   errorMessage: string | null = null;
@@ -217,6 +218,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
 
   // Toggle wishlist visibility/behavior for the product-grouping page.
   readonly wishlistEnabledByDefault = false;
+  readonly enableFacetedFilters = true;
   enableWishlist = this.wishlistEnabledByDefault;
   isWishlistPopupOpen = false;
   isWishlistRefreshing = false;
@@ -390,7 +392,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   }
 
   get hasSidebar(): boolean {
-    return this.allFilterCategoriesCache.length > 0;
+    return this.filtersSupportedByApi && this.filterCategories.length > 0;
   }
 
   get isProductScopedLandingMode(): boolean {
@@ -1253,6 +1255,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     this.expandedFilterGroups = {};
     this.filterSearchTerm = '';
     this.filterCategories = [];
+    this.filtersSupportedByApi = false;
     this.isMobileFilterDrawerOpen = false;
     this.isWishlistPopupOpen = false;
     this.isWishlistRefreshing = false;
@@ -1440,6 +1443,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     if (!productIds.length) {
       this.groupProducts = [];
       this.filterCategories = [];
+      this.filtersSupportedByApi = false;
       this.totalProducts = 0;
       this.totalPages = 0;
       this.listErrorMessage = null;
@@ -1459,7 +1463,15 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     this.cd.markForCheck();
 
     this.listRequestSub = this.apiService.getProductFabricMaterialGrid(
-      this.apiContext, productIds, filterData, sort, this.currentPage, this.pageSize, includeFilters, includeProductMeta
+      this.apiContext,
+      productIds,
+      filterData,
+      sort,
+      this.currentPage,
+      this.pageSize,
+      includeFilters,
+      includeProductMeta,
+      this.enableFacetedFilters
     ).pipe(
       takeUntil(this.destroy$),
       finalize(() => {
@@ -1481,17 +1493,10 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
         this.currentPage = this.toNumber(response?.page) || this.currentPage;
         this.syncListingStateToUrl({ replaceUrl: true });
         if (includeFilters) {
-          if (Array.isArray(response?.filters)) {
-            const parsedFilters = this.parseFilterCategories(response.filters);
-            if (parsedFilters.length > 0) {
-              this.filterCategories = parsedFilters;
-              this.refreshDerivedFilterState();
-            } else {
-              this.loadFallbackFilterCategories(productIds, requestVersion);
-            }
-          } else {
-            this.loadFallbackFilterCategories(productIds, requestVersion);
-          }
+          this.applyFilterCategories(
+            this.parseFilterCategories(Array.isArray(response?.filters) ? response.filters : []),
+            response?.filters_supported !== false
+          );
         } else {
           this.refreshDerivedFilterState();
         }
@@ -1507,16 +1512,39 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     });
   }
 
-  private loadFallbackFilterCategories(productIds: number[], requestVersion: number): void {
-    this.apiService.getAllCategoryList(this.apiContext, productIds).pipe(
-      takeUntil(this.destroy$),
-      catchError(() => of(null))
-    ).subscribe(response => {
-      if (requestVersion !== this.listRequestVersion) { return; }
-      this.filterCategories = this.parseFilterCategories(response?.['result']);
-      this.refreshDerivedFilterState();
-      this.cd.markForCheck();
-    });
+  private applyFilterCategories(categories: GroupFilter[], filtersSupported: boolean): void {
+    this.filterCategories = categories;
+    this.filtersSupportedByApi = filtersSupported;
+
+    const filtersChanged = !filtersSupported
+      ? this.clearNonLocalSelectedFilters(this.selectedFilters)
+      : (categories.length > 0
+        ? this.normalizeSelectedFiltersAgainstCategories(this.selectedFilters, categories)
+        : false);
+    const mobileFiltersChanged = this.mobileDrawerSelectedFilters
+      ? (!filtersSupported
+        ? this.clearNonLocalSelectedFilters(this.mobileDrawerSelectedFilters)
+        : (categories.length > 0
+          ? this.normalizeSelectedFiltersAgainstCategories(this.mobileDrawerSelectedFilters, categories)
+          : false))
+      : false;
+
+    if (filtersChanged) {
+      this.localProductFilterDirty = this.normalizeLocalProductFilterStateFor(
+        this.selectedFilters,
+        this.localProductFilterDirty
+      );
+      this.syncListingStateToUrl({ replaceUrl: true });
+    }
+
+    if (mobileFiltersChanged && this.mobileDrawerSelectedFilters) {
+      this.mobileDrawerLocalProductFilterDirty = this.normalizeLocalProductFilterStateFor(
+        this.mobileDrawerSelectedFilters,
+        this.mobileDrawerLocalProductFilterDirty
+      );
+    }
+
+    this.refreshDerivedFilterState();
   }
 
   private parseFilterCategories(result: any): GroupFilter[] {
@@ -1587,6 +1615,66 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     }
 
     return null;
+  }
+
+  private normalizeSelectedFiltersAgainstCategories(
+    selectedFilters: Record<string, Set<string>>,
+    categories: GroupFilter[]
+  ): boolean {
+    let didChange = false;
+    const allowedValuesByKey = new Map(
+      categories.map((category) => [
+        category.key,
+        new Set(
+          (Array.isArray(category.values) ? category.values : [])
+            .map((option) => this.normalizeFilterValue(option?.value || ''))
+            .filter((value) => !!value)
+        )
+      ] as const)
+    );
+
+    Object.keys(selectedFilters || {}).forEach((filterKey) => {
+      if (this.isLocalFilterKey(filterKey)) {
+        return;
+      }
+
+      const selectedValues = selectedFilters[filterKey];
+      const allowedValues = allowedValuesByKey.get(filterKey);
+      if (!allowedValues) {
+        delete selectedFilters[filterKey];
+        didChange = true;
+        return;
+      }
+
+      const normalizedValues = Array.from(selectedValues || []).filter((value) => allowedValues.has(value));
+      if (normalizedValues.length !== (selectedValues?.size || 0)) {
+        didChange = true;
+      }
+
+      if (!normalizedValues.length) {
+        delete selectedFilters[filterKey];
+        return;
+      }
+
+      selectedFilters[filterKey] = new Set(normalizedValues);
+    });
+
+    return didChange;
+  }
+
+  private clearNonLocalSelectedFilters(selectedFilters: Record<string, Set<string>>): boolean {
+    let didChange = false;
+
+    Object.keys(selectedFilters || {}).forEach((filterKey) => {
+      if (this.isLocalFilterKey(filterKey)) {
+        return;
+      }
+
+      delete selectedFilters[filterKey];
+      didChange = true;
+    });
+
+    return didChange;
   }
 
   private applyListingStateFromQueryParams(preselectedProductIds: number[] = []): void {
