@@ -34,7 +34,7 @@ app-root .mat-mdc-button-base:not(.mat-icon-button):not(.mat-mdc-icon-button) {
   align-items: center;
   justify-content: center;
   gap: var(--app-button-gap) !important;
-  line-height: 1.1 !important;
+  line-height: 1.5 !important;
 }
 
 app-root .mat-button-wrapper,

@@ -457,7 +457,7 @@
   content: '' !important;
   position: absolute !important;
   right: 12px !important;
-  top: 50% !important;
+  top: 47% !important;
   width: 9px !important;
   height: 9px !important;
   border-right: 2px solid #6f8196 !important;
@@ -478,7 +478,7 @@
   border-radius: 999px !important;
   background: #eef2f6 !important;
   color: var(--text-color-dark) !important;
-  font-size: 14px !important;
+  font-size: 12px !important;
   font-weight: 700 !important;
   line-height: 1.1 !important;
   padding: 0 34px 0 14px !important;
@@ -589,7 +589,6 @@
   width: 18px !important;
   height: 18px !important;
   font-size: 18px !important;
-  line-height: 18px !important;
 }
 
 .view-switch .view-switch-btn:hover {
@@ -1745,7 +1744,7 @@ button.sort-menu-option {
 }
 
 .wishlist-popup-close {
-  width: 32px !important;
+  width: 40px !important;
   height: 32px !important;
   border: 0 !important;
   border-radius: 999px !important;
@@ -2052,8 +2051,8 @@ button.sort-menu-option {
 }
 
 .listing-page-chip {
-  min-width: 31px !important;
-  height: 31px !important;
+  min-width: 40px !important;
+  height: 30px !important;
   padding: 0 8px !important;
   border-radius: 999px !important;
   border: 2px solid var(--primary-color) !important;
@@ -2777,7 +2776,7 @@ button.sort-menu-option {
 
   .sort-toggle-btn {
     min-height: 42px !important;
-    font-size: 13px !important;
+    font-size: 12px !important;
   }
 
   .sort-menu {
