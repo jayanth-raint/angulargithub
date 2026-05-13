@@ -196,3 +196,13 @@ app-root #mat-button-toggle-6-button {
 .header-tools .mat-form-field-infix {
   padding: .5em 0!important;
 }
+
+.mat-body p, .mat-body-1 p, .mat-typography p {
+   font-size: 14px !important;
+}
+
+ul, ol {
+    padding-left: 20px !important;
+    margin: 0 0 1em 0 !important;
+    font-size: 14px !important;
+}

@@ -955,6 +955,8 @@ button.mat-raised-button:hover {
 }
 .tabsproduct{
     padding: 20px !important;
+    color: var(--text-color-light) !important;
+    font-size: 14px !important;
 }
 
 ::ng-deep .mat-tab-label.mat-tab-label-active {
@@ -962,9 +964,7 @@ button.mat-raised-button:hover {
   opacity: 1 !important;
   font-weight: 600 !important;
 }
-.tabsproduct {
-    color: var(--text-color-light) !important;
-}
+
 ::ng-deep .tabsproduct iframe {
   width: 100% !important;
   max-width: 100% !important;
