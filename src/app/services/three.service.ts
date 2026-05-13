@@ -1938,6 +1938,13 @@ public enableDimensions(on: boolean): void {
 
     const profile = this.getBlindMaterialProfile(this.type);
 
+    const useNeutralTextureColor =
+      this.type === 'rollerblinds' ||
+      this.type === 'vertical' ||
+      this.type === 'daynight' ||
+      this.type === 'roman' ||
+      this.type === 'generic';
+
     for (const { mesh, originalMaterial } of slats) {
       const geom = mesh.geometry as THREE.BufferGeometry;
       const pos = geom.attributes['position'] as THREE.BufferAttribute;
@@ -1957,11 +1964,6 @@ public enableDimensions(on: boolean): void {
         if (this.flipV) v = 1 - v;
 
         // Vertical blinds: rotate mapping 90° so stripes go along strip height
-        if (this.type === 'vertical') {
-          const temp = u;
-          u = v;
-          v = temp;
-        }
 
         u = (u - 0.5) * uScale + uCenter;
         v = (v - 0.5) * vScale + vCenter;
@@ -1979,11 +1981,16 @@ public enableDimensions(on: boolean): void {
         (mesh.material as THREE.Material).dispose();
       }
 
+      const materialColor = useNeutralTextureColor
+        ? new THREE.Color(0xffffff)
+        : (originalMaterial?.color?.clone?.() ?? new THREE.Color(0xffffff));
+
       const mat = new THREE.MeshStandardMaterial({
         map: texture,
         roughness: profile.roughness,
         metalness: profile.metalness,
-        color: originalMaterial?.color.convertSRGBToLinear() ?? new THREE.Color(0xffffff),
+        // Keep fabric textures true to the source swatch instead of tinting them with the model base color.
+        color: materialColor,
         emissive: new THREE.Color(0xffffff),
         emissiveIntensity: profile.emissiveIntensity,
         side: THREE.DoubleSide,
