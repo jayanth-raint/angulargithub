@@ -1107,11 +1107,27 @@
 }
 
 .list-loading-overlay {
+  position: relative;
+  width: 100%;
+  display: flex;
+  background: transparent;
+  border-radius: 0;
+  pointer-events: none;
+}
+
+.list-loading-overlay::before {
+  content: '';
   position: absolute;
-  inset: 0;
-  z-index: 2;
-  background: rgba(251, 252, 253, 0.82);
-  border-radius: 20px;
+  inset: -6px;
+  z-index: 0;
+  border-radius: 22px;
+  background: linear-gradient(180deg, rgba(248, 251, 255, 0.88) 0%, rgba(255, 255, 255, 0.5) 100%);
+}
+
+.list-loading-overlay .skeleton-products-grid {
+  position: relative;
+  z-index: 1;
+  width: 100%;
 }
 
 /* ── Products grid ── */
@@ -1287,7 +1303,6 @@
   color: #18313c;
 }
 
-.card-primary-link:hover .card-title,
 .card-primary-link:focus-visible .card-title {
   text-decoration: underline;
   text-decoration-thickness: 1.5px;
@@ -1461,18 +1476,29 @@
 }
 
 .skeleton-card {
-  border: 1px solid rgba(24, 49, 60, 0.06);
-  border-radius: 20px;
+  border: 1px solid rgba(24, 49, 60, 0.08);
+  border-radius: 16px;
   overflow: hidden;
-  background: #fff;
+  background: linear-gradient(180deg, #ffffff 0%, #fbfdff 100%);
+  box-shadow: 0 8px 22px rgba(15, 38, 64, 0.05);
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.skeleton-card-primary {
+  padding: 14px 14px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .skeleton-card-body {
-  padding: 16px;
+  padding: 10px 14px 14px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  min-height: 200px;
+  gap: 14px;
+  flex: 1;
 }
 
 .skeleton {
@@ -1548,6 +1574,7 @@
 
 .skeleton-products-grid {
   pointer-events: none;
+  width: 100%;
 }
 
 .skeleton-card-image {
@@ -1557,16 +1584,19 @@
   flex-shrink: 0;
 }
 
-.skeleton-card-top {
+.skeleton-card-copy {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
-.skeleton-card-copy {
-  flex: 1;
-  min-width: 0;
+.skeleton-card-meta {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .skeleton-card-type {
@@ -1577,42 +1607,30 @@
 .skeleton-card-title {
   width: 78%;
   height: 24px;
-  margin-top: 7px;
 }
 
 .skeleton-card-line {
   width: 100%;
   height: 14px;
-  margin-top: 7px;
 }
 
 .skeleton-card-line.short {
-  width: 84%;
-}
-
-.skeleton-card-swatch {
-  width: 68px;
-  min-width: 68px;
-  height: 68px;
-  border-radius: 8px;
+  width: 76%;
 }
 
 .skeleton-card-price-label {
   width: 34%;
   height: 14px;
-  margin-top: 10px;
 }
 
 .skeleton-card-price {
   width: 46%;
   height: 24px;
-  margin-top: 6px;
 }
 
 .skeleton-card-btn {
   width: 100%;
   height: 36px;
-  margin-top: auto;
   border-radius: 999px;
 }
 
@@ -2243,6 +2261,15 @@
 
   .card-content {
     padding: 12px;
+    gap: 12px;
+  }
+
+  .skeleton-card-primary {
+    padding: 12px 12px 0;
+  }
+
+  .skeleton-card-body {
+    padding: 10px 12px 12px;
     gap: 12px;
   }
 
