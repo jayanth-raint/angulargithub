@@ -264,12 +264,15 @@
               class="product-card-wrap"
               *ngFor="let product of groupProducts; let cardIndex = index; trackBy: trackByProductId">
 
-              <div class="card-image">
-                <button
-                  type="button"
-                  class="card-image-btn"
-                  [attr.aria-label]="'Open ' + getProductDisplayName(product)"
-                  (click)="openCustomize(product)">
+              <a
+                class="card-primary-link"
+                role="button"
+                tabindex="0"
+                [attr.aria-label]="'Open ' + getProductDisplayName(product)"
+                (click)="openCustomize(product)"
+                (keydown.enter)="openCustomize(product)"
+                (keydown.space)="openCustomize(product); $event.preventDefault()">
+                <div class="card-image">
                   <img
                     class="product-frame"
                     [src]="getProductCardImageForSlot(getCardImageSlotKey(product, cardIndex), product)"
@@ -278,32 +281,27 @@
                     (load)="onCardImageLoad(getCardImageSlotKey(product, cardIndex))"
                     (error)="onCardImageLoad(getCardImageSlotKey(product, cardIndex))"
                     loading="lazy">
-                </button>
+                </div>
 
-                <button
-                  type="button"
-                  class="wishlist-btn"
-                  *ngIf="enableWishlist"
-                  [class.active]="isWishlisted(product)"
-                  [attr.aria-label]="getWishlistAriaLabel(product)"
-                  (click)="toggleWishlist(product, $event)">
-                  <mat-icon aria-hidden="true">{{ isWishlisted(product) ? 'favorite' : 'favorite_border' }}</mat-icon>
-                </button>
-              </div>
+                <div class="card-primary-copy">
+                  <div class="product-type">{{ getProductTitle(product) }}</div>
+                  <h3 class="card-title">{{ getProductDisplayName(product) }}</h3>
+                </div>
+              </a>
+
+              <button
+                type="button"
+                class="wishlist-btn"
+                *ngIf="enableWishlist"
+                [class.active]="isWishlisted(product)"
+                [attr.aria-label]="getWishlistAriaLabel(product)"
+                (click)="toggleWishlist(product, $event)">
+                <mat-icon aria-hidden="true">{{ isWishlisted(product) ? 'favorite' : 'favorite_border' }}</mat-icon>
+              </button>
 
               <div class="card-content">
                 <div class="card-info-row">
                   <div class="card-copy">
-                    <div class="product-type">{{ getProductTitle(product) }}</div>
-                    <h3>
-                      <button
-                        type="button"
-                        class="card-title-btn"
-                        [attr.aria-label]="'Open ' + getProductDisplayName(product)"
-                        (click)="openCustomize(product)">
-                        {{ getProductDisplayName(product) }}
-                      </button>
-                    </h3>
                     <div class="product-desc" [innerHTML]="getProductDescription(product)"></div>
                   </div>
 
@@ -323,18 +321,22 @@
                   </div>
                 </div>
 
-                <div class="price-block" *ngIf="getPrice(product) > 0">
-                  <div class="price-label">Starting from</div>
-                  <span class="price">{{ currencySymbol }}{{ getPrice(product) | number:'1.2-2' }}</span>
-                </div>
+                <div class="card-meta">
+                  <div class="price-block" [class.price-block--empty]="getPrice(product) <= 0">
+                    <ng-container *ngIf="getPrice(product) > 0">
+                      <div class="price-label">Starting from</div>
+                      <span class="price">{{ currencySymbol }}{{ getPrice(product) | number:'1.2-2' }}</span>
+                    </ng-container>
+                  </div>
 
-                <div class="card-actions">
-                  <button
-                    type="button"
-                    class="customize-btn"
-                    (click)="openCustomize(product)">
-                    <span class="btn-label">Start Customizing</span>
-                  </button>
+                  <div class="card-actions">
+                    <button
+                      type="button"
+                      class="customize-btn"
+                      (click)="openCustomize(product)">
+                      <span class="btn-label">Start Customizing</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             </article>
