@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { CommonModule, Location } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { forkJoin, of, Subject, Subscription } from 'rxjs';
 import { catchError, finalize, takeUntil } from 'rxjs/operators';
@@ -155,6 +155,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   private readonly groupProductQueryParamKey = 'group_product';
   private readonly groupProductLegacyQueryParamKey = 'group_products';
   private readonly emptyGroupProductSelectionQueryValue = 'none';
+  private readonly filterRequestDebounceMs = 180;
 
   private readonly destroy$ = new Subject<void>();
   private readonly apiContext = {
@@ -164,6 +165,8 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   };
   private listRequestSub: Subscription | null = null;
   private wishlistRefreshSub: Subscription | null = null;
+  private queuedGroupProductsLoadTimer: ReturnType<typeof setTimeout> | null = null;
+  private queuedGroupProductsLoadIncludeFilters = false;
   private listRequestVersion = 0;
   private productNameToId = new Map<string, number>();
   private productMetaById = new Map<number, GroupProductMeta>();
@@ -264,6 +267,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   constructor(
     private route: ActivatedRoute,
     private router: Router,
+    private location: Location,
     private apiService: ApiService,
     private wishlistService: WishlistService,
     private cd: ChangeDetectorRef
@@ -294,6 +298,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.cancelQueuedGroupProductsLoad();
     this.listRequestSub?.unsubscribe();
     this.wishlistRefreshSub?.unsubscribe();
     this.destroy$.next();
@@ -566,7 +571,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     this.sortBy = value;
     this.currentPage = 1;
     this.syncListingStateToUrl();
-    this.loadGroupProducts();
+    this.queueGroupProductsLoad();
   }
 
   isFilterSelected(filterKey: string, value: string, useMobileDraft = false): boolean {
@@ -633,7 +638,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     this.refreshDerivedFilterState();
     this.currentPage = 1;
     this.syncListingStateToUrl();
-    this.loadGroupProducts(true);
+    this.queueGroupProductsLoad(true, this.filterRequestDebounceMs);
   }
 
   removeActiveFilter(filterKey: string, value: string, event?: Event): void {
@@ -661,7 +666,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     this.refreshDerivedFilterState();
     this.currentPage = 1;
     this.syncListingStateToUrl();
-    this.loadGroupProducts(true);
+    this.queueGroupProductsLoad(true);
   }
 
   onFilterSearchInput(event: Event): void {
@@ -729,7 +734,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     this.currentPage = 1;
     this.refreshDerivedFilterState();
     this.syncListingStateToUrl();
-    this.loadGroupProducts(true);
+    this.queueGroupProductsLoad(true);
   }
 
   get hasFilterSearch(): boolean {
@@ -792,7 +797,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     if (this.canGoToPreviousPage) {
       this.currentPage--;
       this.syncListingStateToUrl();
-      this.loadGroupProducts();
+      this.queueGroupProductsLoad();
     }
   }
 
@@ -800,7 +805,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     if (this.canGoToNextPage) {
       this.currentPage++;
       this.syncListingStateToUrl();
-      this.loadGroupProducts();
+      this.queueGroupProductsLoad();
     }
   }
 
@@ -808,7 +813,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     if (token === '...' || token === this.currentPage) { return; }
     this.currentPage = token as number;
     this.syncListingStateToUrl();
-    this.loadGroupProducts();
+    this.queueGroupProductsLoad();
   }
 
   getProductImage(product: GroupedProduct): string {
@@ -867,6 +872,10 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   }
 
   isCardImageLoading(slotKey: string): boolean {
+    if (!this.showFrameInGrid) {
+      return false;
+    }
+
     const normalizedSlotKey = String(slotKey || '').trim();
     if (!normalizedSlotKey) { return false; }
     return this.cardImageLoadedBySlot.get(normalizedSlotKey) !== true;
@@ -1265,7 +1274,38 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     this.resetCardImageCompositionCaches();
     this.refreshDerivedFilterState();
 
-    this.loadGroupProducts(true);
+    this.queueGroupProductsLoad(true);
+  }
+
+  private queueGroupProductsLoad(includeFilters = false, debounceMs = 0): void {
+    this.queuedGroupProductsLoadIncludeFilters = this.queuedGroupProductsLoadIncludeFilters || includeFilters;
+
+    if (this.queuedGroupProductsLoadTimer) {
+      clearTimeout(this.queuedGroupProductsLoadTimer);
+      this.queuedGroupProductsLoadTimer = null;
+    }
+
+    if (debounceMs <= 0) {
+      const nextIncludeFilters = includeFilters || this.queuedGroupProductsLoadIncludeFilters;
+      this.queuedGroupProductsLoadIncludeFilters = false;
+      this.loadGroupProducts(nextIncludeFilters);
+      return;
+    }
+
+    this.queuedGroupProductsLoadTimer = setTimeout(() => {
+      const nextIncludeFilters = this.queuedGroupProductsLoadIncludeFilters;
+      this.queuedGroupProductsLoadTimer = null;
+      this.queuedGroupProductsLoadIncludeFilters = false;
+      this.loadGroupProducts(nextIncludeFilters);
+    }, debounceMs);
+  }
+
+  private cancelQueuedGroupProductsLoad(): void {
+    if (this.queuedGroupProductsLoadTimer) {
+      clearTimeout(this.queuedGroupProductsLoadTimer);
+      this.queuedGroupProductsLoadTimer = null;
+    }
+    this.queuedGroupProductsLoadIncludeFilters = false;
   }
 
   private refreshWishlistItemsFromApi(): void {
@@ -1820,11 +1860,11 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
       return;
     }
 
-    this.router.navigate([], {
+    const urlTree = this.router.createUrlTree([], {
       relativeTo: this.route,
-      queryParams: nextQueryParams,
-      replaceUrl: !!options.replaceUrl
+      queryParams: nextQueryParams
     });
+    this.location.replaceState(this.router.serializeUrl(urlTree));
   }
 
   private buildListingStateQueryParams(currentQueryParams: Record<string, string>): Record<string, string> {

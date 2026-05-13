@@ -1,4 +1,5 @@
 import { ChangeDetectorRef } from '@angular/core';
+import { Location } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { of } from 'rxjs';
 
@@ -7,16 +8,32 @@ import { ApiService } from '../services/api.service';
 import { WishlistService } from '../services/wishlist.service';
 
 describe('ProductGroupingComponent', () => {
-  function createComponent(apiOverrides: Partial<ApiService> = {}): ProductGroupingComponent {
+  function createComponent(
+    apiOverrides: Partial<ApiService> = {},
+    dependencyOverrides: {
+      route?: Partial<ActivatedRoute>;
+      router?: Partial<Router>;
+      location?: Partial<Location>;
+      wishlistService?: Partial<WishlistService>;
+    } = {}
+  ): ProductGroupingComponent {
     const route = {
       paramMap: of({ get: () => null }),
       queryParamMap: of({}),
-      snapshot: { queryParams: {} }
+      snapshot: { queryParams: {} },
+      ...dependencyOverrides.route
     } as any as ActivatedRoute;
     const router = {
       navigate: jasmine.createSpy('navigate'),
-      url: '/product-grouping'
+      createUrlTree: jasmine.createSpy('createUrlTree').and.returnValue('/product-grouping?f_colorname=white'),
+      serializeUrl: jasmine.createSpy('serializeUrl').and.callFake((url) => String(url)),
+      url: '/product-grouping',
+      ...dependencyOverrides.router
     } as any as Router;
+    const location = {
+      replaceState: jasmine.createSpy('replaceState'),
+      ...dependencyOverrides.location
+    } as any as Location;
     const apiService = {
       getProductFabricMaterialGrid: () => of({ data: [], total: 0, total_pages: 0, page: 1 }),
       getAllCategoryList: () => of({ result: [] }),
@@ -24,13 +41,14 @@ describe('ProductGroupingComponent', () => {
     } as ApiService;
     const wishlistService = {
       items$: of([]),
-      getItems: () => []
+      getItems: () => [],
+      ...dependencyOverrides.wishlistService
     } as any as WishlistService;
     const cd = {
       markForCheck: () => {}
     } as ChangeDetectorRef;
 
-    return new ProductGroupingComponent(route, router, apiService, wishlistService, cd);
+    return new ProductGroupingComponent(route, router, location, apiService, wishlistService, cd);
   }
 
   it('captures category ids when mapping group products', () => {
@@ -108,6 +126,13 @@ describe('ProductGroupingComponent', () => {
     expect(description).toBe(htmlDescription);
   });
 
+  it('does not hide card images when frame composition is disabled', () => {
+    const component = createComponent();
+
+    expect(component.showFrameInGrid).toBeFalse();
+    expect(component.isCardImageLoading('grouping::123')).toBeFalse();
+  });
+
   it('requests refreshed filters when toggling a grouped filter', () => {
     const getProductFabricMaterialGrid = jasmine.createSpy('getProductFabricMaterialGrid')
       .and.returnValue(of({ data: [], total: 0, total_pages: 0, page: 1, filters: [] }));
@@ -117,11 +142,49 @@ describe('ProductGroupingComponent', () => {
     component['selectedGroupProductIds'] = [101];
     component['activeGroupProducts'] = [{ id: 101, name: 'Roller', categoryId: 3 }] as any;
 
-    component.onFilterToggle('color', 'white', true);
+    jasmine.clock().install();
+    try {
+      component.onFilterToggle('color', 'white', true);
 
-    expect(getProductFabricMaterialGrid).toHaveBeenCalled();
-    expect(getProductFabricMaterialGrid.calls.mostRecent().args[6]).toBeTrue();
-    expect(getProductFabricMaterialGrid.calls.mostRecent().args[8]).toBeTrue();
+      expect(getProductFabricMaterialGrid).not.toHaveBeenCalled();
+
+      jasmine.clock().tick(component['filterRequestDebounceMs']);
+
+      expect(getProductFabricMaterialGrid).toHaveBeenCalledTimes(1);
+      expect(getProductFabricMaterialGrid.calls.mostRecent().args[6]).toBeTrue();
+      expect(getProductFabricMaterialGrid.calls.mostRecent().args[8]).toBeTrue();
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
+
+  it('folds a pending filter refresh into an immediate pagination request', () => {
+    const getProductFabricMaterialGrid = jasmine.createSpy('getProductFabricMaterialGrid')
+      .and.returnValue(of({ data: [], total: 24, total_pages: 3, page: 2, filters: [] }));
+    const component = createComponent({ getProductFabricMaterialGrid });
+
+    component['selectedGroupProductIds'] = [101];
+    component['activeGroupProducts'] = [{ id: 101, name: 'Roller', categoryId: 3 }] as any;
+    component.totalPages = 3;
+    component.currentPage = 1;
+
+    jasmine.clock().install();
+    try {
+      component.onFilterToggle('color', 'white', true);
+
+      expect(getProductFabricMaterialGrid).not.toHaveBeenCalled();
+
+      component.goToNextPage();
+
+      expect(getProductFabricMaterialGrid).toHaveBeenCalledTimes(1);
+      expect(getProductFabricMaterialGrid.calls.mostRecent().args[6]).toBeTrue();
+
+      jasmine.clock().tick(component['filterRequestDebounceMs']);
+
+      expect(getProductFabricMaterialGrid).toHaveBeenCalledTimes(1);
+    } finally {
+      jasmine.clock().uninstall();
+    }
   });
 
   it('treats an empty grouped-grid filters array as authoritative when filters are unsupported', () => {
@@ -225,5 +288,35 @@ describe('ProductGroupingComponent', () => {
     expect(component['selectedFilters']).toEqual({
       colorname: new Set(['white'])
     });
+  });
+
+  it('updates listing query params without triggering router navigation', () => {
+    const createUrlTree = jasmine.createSpy('createUrlTree').and.returnValue('/product-grouping?sort=priceasc');
+    const serializeUrl = jasmine.createSpy('serializeUrl').and.callFake((url) => String(url));
+    const navigate = jasmine.createSpy('navigate');
+    const replaceState = jasmine.createSpy('replaceState');
+    const component = createComponent(
+      {},
+      {
+        router: {
+          createUrlTree,
+          serializeUrl,
+          navigate,
+          url: '/product-grouping'
+        },
+        location: {
+          replaceState
+        }
+      }
+    );
+
+    component.sortBy = 'priceasc';
+
+    component['syncListingStateToUrl']();
+
+    expect(createUrlTree).toHaveBeenCalled();
+    expect(serializeUrl).toHaveBeenCalledWith('/product-grouping?sort=priceasc');
+    expect(replaceState).toHaveBeenCalledWith('/product-grouping?sort=priceasc');
+    expect(navigate).not.toHaveBeenCalled();
   });
 });
