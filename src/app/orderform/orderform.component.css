@@ -1159,10 +1159,10 @@ mat-button-toggle-group:disabled {
 
 .visualizer-view-popup__close {
   position: absolute !important;
-  top: 0 !important;
-  right: 0 !important;
+  top: 15px !important;
+  right: 5px !important;
   width: 10px !important;
-  height: 20px !important;
+  height: 10px !important;
   border: 0 !important;
   border-radius: 50% !important;
   background: linear-gradient(180deg, var(--color-secondary), var(--color-secondary-dark)) !important;
