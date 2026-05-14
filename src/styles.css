@@ -185,8 +185,9 @@ app-root #mat-button-toggle-6-button {
 }
 
 .mat-tab-label, .mat-tab-link {
-    font-size: 14px !important;
+    font-size: 17px !important;
     font-weight: 600 !important;
+    padding:0 20px !important;
 }
 
 .header-tools .mat-form-field-wrapper {

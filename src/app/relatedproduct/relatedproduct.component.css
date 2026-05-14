@@ -11,7 +11,7 @@
 
 .related-products-headcontainer {
   border-bottom: 1px solid rgba(0, 0, 0, 0.12) !important;
-  padding: 0 12px 4px !important;
+  padding: 0 20px 4px !important;
   display: flex !important;
   flex-direction: row !important;
   justify-content: space-between !important;
@@ -22,7 +22,7 @@
   font-weight: 500 !important;
   color: var(--text-color-dark) !important;
   font-size: 17px !important;
-  margin: 0 0 8px !important;
+  margin: 0 !important;
   font-weight: 600 !important;
 }
 
