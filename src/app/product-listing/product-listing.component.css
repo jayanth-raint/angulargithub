@@ -927,7 +927,7 @@
 
 .color-chip {
   width: 30px !important;
-  height: 30px !important;
+  height: 35px !important;
   border-radius: 50% !important;
   padding: 0 17px !important;
   border: 2px solid #e4ebf3 !important;
@@ -1743,7 +1743,7 @@ button.sort-menu-option {
 }
 
 .wishlist-popup-close {
-  width: 40px !important;
+  width: 32px !important;
   height: 32px !important;
   border: 0 !important;
   border-radius: 999px !important;
@@ -2051,7 +2051,7 @@ button.sort-menu-option {
 
 .listing-page-chip {
   min-width: 40px !important;
-  height: 30px !important;
+  height: 40px !important;
   padding: 0 8px !important;
   border-radius: 999px !important;
   border: 2px solid var(--primary-color) !important;

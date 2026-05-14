@@ -172,7 +172,7 @@ span.rp-from {
   margin: 0 10px !important;
 }
 .related-products-bodycontainer {
-    padding: 8px !important;
+    padding: 20px 8px !important;
 }
 @media (max-width: 991px) {
   .related-products-headcontainer {

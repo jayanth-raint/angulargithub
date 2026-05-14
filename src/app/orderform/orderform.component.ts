@@ -2262,11 +2262,7 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
     const productId = this.route.snapshot.params['product_id'] || this.routeParams?.product_id || this.product_id;
     const routeProductSlug = this.route.snapshot.params['product'] || this.routeParams?.product;
     const productSlug = this.toRouteSlug(routeProductSlug || this.productslug || this.productname || this.ecomproductname);
-    const cartProductId = this.resolveCartProductId();
 
-    if (productId && cartProductId) {
-      return ['/product-listing', productId, productSlug, cartProductId];
-    }
     if (productId) {
       return ['/product-listing', productId, productSlug];
     }

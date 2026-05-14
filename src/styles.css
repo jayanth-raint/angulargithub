@@ -28,13 +28,13 @@ app-root input[type="submit"],
 app-root input[type="reset"],
 app-root .mat-button-base:not(.mat-icon-button):not(.mat-mdc-icon-button),
 app-root .mat-mdc-button-base:not(.mat-icon-button):not(.mat-mdc-icon-button) {
-  min-height: var(--app-button-min-height);
-  padding: var(--app-button-padding-y) var(--app-button-padding-x);
+  /* min-height: var(--app-button-min-height); */
+  /* padding: var(--app-button-padding-y) var(--app-button-padding-x); */
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--app-button-gap) !important;
-  line-height: 1.5 !important;
+  /* line-height: 1.5 !important; */
 }
 
 app-root .mat-button-wrapper,
@@ -61,11 +61,11 @@ app-root .mat-button-toggle-label-content {
   box-sizing: border-box !important;
 }
 
-app-root #mat-button-toggle-5-button,
+/* app-root #mat-button-toggle-5-button,
 app-root #mat-button-toggle-6-button {
   --app-button-min-height: 25px !important;
   min-height: var(--app-button-min-height) !important;
-}
+} */
 
 @media (max-width: 767.98px) {
   app-root {
