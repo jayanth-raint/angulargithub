@@ -55,7 +55,7 @@ describe('ProductGroupingComponent', () => {
     const component = createComponent();
 
     const groups = component['mapGroupSections']({
-      blinds: [
+      'Single Roller Garage Doors': [
         { id: 1, product_name: 'Roller', pi_category: 3 },
         { id: 2, product_name: 'Accessory', categoryid: 2 }
       ]
@@ -64,6 +64,31 @@ describe('ProductGroupingComponent', () => {
     expect(groups[0].products).toEqual([
       { id: 1, name: 'Roller', categoryId: 3 },
       { id: 2, name: 'Accessory', categoryId: 2 }
+    ]);
+  });
+
+  it('shows only the configured garage door groups in the configured order', () => {
+    const component = createComponent();
+
+    const groups = component['mapGroupSections']({
+      'Electric Roller Garage Doors': [
+        { id: 6, product_name: 'Electric Roller', pi_category: 3 }
+      ],
+      Accessories: [
+        { id: 99, product_name: 'Accessory Pack', pi_category: 3 }
+      ],
+      'DIY roller garage door kits': [
+        { id: 1, product_name: 'DIY Roller', pi_category: 3 }
+      ],
+      'RD55 Fixed Size Roller Garage Doors': [
+        { id: 7, product_name: 'RD55 Roller', pi_category: 3 }
+      ]
+    });
+
+    expect(groups.map((group) => group.name)).toEqual([
+      'DIY Roller Garage Door Kits',
+      'Electric Roller Garage Doors',
+      'RD55 Fixed Size Roller Garage Doors'
     ]);
   });
 

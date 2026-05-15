@@ -159,6 +159,7 @@
       <!-- Group navigation -->
       <nav class="group-nav" *ngIf="allGroups.length && !isProductScopedLandingMode" aria-label="Product group navigation">
         <a
+          *ngIf="showAllGroupsLink"
           class="group-nav__link"
           [class.group-nav__link--active]="!selectedGroupName"
           [routerLink]="['/product-grouping']">
