@@ -190,6 +190,28 @@ describe('ProductGroupingComponent', () => {
     expect(description).toBe(htmlDescription);
   });
 
+  it('prefers ecommerce product name for grouped grid titles', () => {
+    const component = createComponent();
+
+    component['productMetaById'].set(101, {
+      id: 101,
+      name: 'Ecommerce Roller Door',
+      frameImageUrl: '',
+      description: '',
+      descriptionHtml: '',
+      inlineBannerUrl: ''
+    });
+
+    const product = {
+      productid: 101,
+      pei_ecomProductName: 'Inline Ecommerce Name',
+      productname: 'Legacy Product Name'
+    } as any;
+
+    expect(component.getProductTitle(product)).toBe('Ecommerce Roller Door');
+    expect(component.getProductDisplayName(product)).toBe('Ecommerce Roller Door');
+  });
+
   it('does not hide card images when frame composition is disabled', () => {
     const component = createComponent();
 

@@ -20,6 +20,7 @@ interface GroupedProduct {
   productid?: any;
   product_id?: any;
   pei_productid?: any;
+  pei_ecomProductName?: string;
   productname?: string;
   ecomdescription?: string;
   frame_url?: string;
@@ -910,11 +911,15 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     const color = String(product?.colorname || product?.color_name || '').trim();
     const fabric = String(product?.fabricname || product?.fabric_name || '').trim();
     if (fabric && color) { return `${fabric} ${color}`; }
-    return fabric || color || String(product?.productname || '').trim() || 'Product';
+    return fabric || color || this.getProductTitle(product);
   }
 
   getProductTitle(product: GroupedProduct): string {
-    return String(product?.productname || '').trim() || 'Product';
+    const productId = this.getRootProductId(product);
+    const metaName = productId > 0 ? this.cleanText(this.productMetaById.get(productId)?.name) : '';
+    const inlineEcomName = this.cleanText(product?.pei_ecomProductName);
+    const productName = this.cleanText(product?.productname);
+    return metaName || inlineEcomName || productName || 'Product';
   }
 
   getGroupProductLabel(product: GroupProductOption): string {
