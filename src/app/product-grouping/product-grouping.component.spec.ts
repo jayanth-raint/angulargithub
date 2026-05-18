@@ -190,8 +190,31 @@ describe('ProductGroupingComponent', () => {
     expect(description).toBe(htmlDescription);
   });
 
+  it('prefers ecommerce product names over legacy productname values', () => {
+    const component = createComponent();
+
+    component['productMetaById'].set(101, {
+      id: 101,
+      name: 'Batch Ecommerce Name',
+      frameImageUrl: '',
+      description: '',
+      descriptionHtml: '',
+      inlineBannerUrl: ''
+    });
+
+    const product = {
+      productid: 101,
+      pei_ecomProductName: 'Grid Ecommerce Name',
+      productname: 'Legacy Product Name'
+    } as any;
+
+    expect(component.getProductTitle(product)).toBe('Batch Ecommerce Name');
+    expect(component.getProductDisplayName(product)).toBe('Batch Ecommerce Name');
+  });
+
   it('does not hide card images when frame composition is disabled', () => {
     const component = createComponent();
+    (component as any).showFrameInGrid = false;
 
     expect(component.showFrameInGrid).toBeFalse();
     expect(component.isCardImageLoading('grouping::123')).toBeFalse();
