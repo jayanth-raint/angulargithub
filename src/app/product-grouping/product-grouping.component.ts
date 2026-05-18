@@ -222,10 +222,10 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   private localProductFilterDirty = false;
 
   // When false, product cards show only the color image without the frame overlay.
-  readonly showFrameInGrid = false;
+  readonly showFrameInGrid = true;
 
   // Toggle wishlist visibility/behavior for the product-grouping page.
-  readonly wishlistEnabledByDefault = false;
+  readonly wishlistEnabledByDefault = true;
   readonly enableFacetedFilters = true;
   enableWishlist = this.wishlistEnabledByDefault;
   isWishlistPopupOpen = false;
@@ -251,15 +251,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   private readonly mobileViewportMaxWidth = 860;
   private readonly filterOptionPreviewLimit = 8;
   private readonly visibleAllGroupCategoryIds = new Set<number>([3, 4, 5]);
-  private readonly visibleProductGroupConfig: VisibleProductGroupConfigItem[] = [
-    { slug: 'diy-roller-garage-door-kits', label: 'DIY Roller Garage Door Kits' },
-    { slug: 'single-roller-garage-doors', label: 'Single Roller Garage Doors' },
-    { slug: 'double-roller-garage-doors', label: 'Double Roller Garage Doors' },
-    { slug: 'insulated-roller-garage-doors', label: 'Insulated Roller Garage Doors' },
-    { slug: 'aluminium-roller-garage-doors', label: 'Aluminium Roller Garage Doors' },
-    { slug: 'electric-roller-garage-doors', label: 'Electric Roller Garage Doors' },
-    { slug: 'rd55-fixed-size-roller-garage-doors', label: 'RD55 Fixed Size Roller Garage Doors' }
-  ];
+  private readonly visibleProductGroupConfig: VisibleProductGroupConfigItem[] = [];
   private readonly visibleProductGroupSlugs = new Set(this.visibleProductGroupConfig.map((group) => group.slug));
   private readonly visibleProductGroupOrder = new Map(this.visibleProductGroupConfig.map((group, index) => [group.slug, index]));
   private readonly visibleProductGroupLabels = new Map(this.visibleProductGroupConfig.map((group) => [group.slug, group.label]));

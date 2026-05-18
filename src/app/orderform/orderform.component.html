@@ -57,7 +57,7 @@
                   [alt]="productTitle || 'Accessory preview'"
                   (error)="onImageError($event)">
                 <canvas #visualizerCanvas></canvas>
-                  <div *ngIf="!is3DOn && category != 5 && product_img_array.length > 1 && !isCurrentProductTwoDOnly" class="frame-nav">
+                  <div *ngIf="!is3DOn && category != 5 && product_img_array.length > 1" class="frame-nav">
 
                   <button type="button" class="frame-nav-button left" (click)="onPrevFrameClick($event)" aria-label="Previous frame">
                     <mat-icon>chevron_left</mat-icon>
@@ -207,7 +207,7 @@
                -->
               </div>
             </div>
-            <div *ngIf="!is3DOn && category != 5 && category != 2 && product_img_array.length > 1 && !isCurrentProductTwoDOnly" class="slider-container" [class.has-bg]="background_color_image_url">
+            <div *ngIf="!is3DOn && category != 5 && category != 2 && product_img_array.length > 1" class="slider-container" [class.has-bg]="background_color_image_url">
               <owl-carousel-o [options]="customOptions">
                 <ng-template carouselSlide *ngFor="let product_img of product_img_array; trackBy: trackByProductImage">
                   <div 
