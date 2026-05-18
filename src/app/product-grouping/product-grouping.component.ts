@@ -96,6 +96,11 @@ interface ProductGroupSection {
   products: GroupProductOption[];
 }
 
+interface VisibleProductGroupConfigItem {
+  slug: string;
+  label: string;
+}
+
 interface GroupProductMeta {
   id: number;
   name: string;
@@ -246,7 +251,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   private readonly mobileViewportMaxWidth = 860;
   private readonly filterOptionPreviewLimit = 8;
   private readonly visibleAllGroupCategoryIds = new Set<number>([3, 4, 5]);
-  private readonly visibleProductGroupConfig = [
+  private readonly visibleProductGroupConfig: VisibleProductGroupConfigItem[] = [
     { slug: 'diy-roller-garage-door-kits', label: 'DIY Roller Garage Door Kits' },
     { slug: 'single-roller-garage-doors', label: 'Single Roller Garage Doors' },
     { slug: 'double-roller-garage-doors', label: 'Double Roller Garage Doors' },
@@ -258,7 +263,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   private readonly visibleProductGroupSlugs = new Set(this.visibleProductGroupConfig.map((group) => group.slug));
   private readonly visibleProductGroupOrder = new Map(this.visibleProductGroupConfig.map((group, index) => [group.slug, index]));
   private readonly visibleProductGroupLabels = new Map(this.visibleProductGroupConfig.map((group) => [group.slug, group.label]));
-  readonly showAllGroupsLink = false;
+  readonly showAllGroupsLink = true;
   private composedImageMap = new Map<string, string>();
   private composingImageKeys = new Set<string>();
   private failedImageKeys = new Set<string>();
@@ -1099,11 +1104,12 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
 
   private mapGroupSections(result: any): ProductGroupSection[] {
     if (!result || typeof result !== 'object') { return []; }
-    return Object.entries(result)
+    const restrictVisibleGroups = this.visibleProductGroupConfig.length > 0;
+    const mappedGroups = Object.entries(result)
       .map(([groupName, products]) => {
         const rawGroupName = this.cleanText(groupName);
         const normalizedGroupSlug = this.normalizeForMatch(rawGroupName);
-        if (!normalizedGroupSlug || !this.visibleProductGroupSlugs.has(normalizedGroupSlug)) {
+        if (restrictVisibleGroups && (!normalizedGroupSlug || !this.visibleProductGroupSlugs.has(normalizedGroupSlug))) {
           return null;
         }
 
@@ -1130,18 +1136,25 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
           })
           .filter((item): item is GroupProductOption => item !== null);
         return {
-          name: this.visibleProductGroupLabels.get(normalizedGroupSlug) || displayGroupName || rawGroupName,
+          name: restrictVisibleGroups
+            ? (this.visibleProductGroupLabels.get(normalizedGroupSlug) || displayGroupName || rawGroupName)
+            : (displayGroupName || rawGroupName),
           routeSegment: rawGroupName,
           productIds: items.map((item) => item.id),
           products: items
         };
       })
-      .filter((group): group is ProductGroupSection => !!group?.name && group.productIds.length > 0)
-      .sort((left, right) => {
-        const leftOrder = this.visibleProductGroupOrder.get(this.normalizeForMatch(left.name)) ?? Number.MAX_SAFE_INTEGER;
-        const rightOrder = this.visibleProductGroupOrder.get(this.normalizeForMatch(right.name)) ?? Number.MAX_SAFE_INTEGER;
-        return leftOrder - rightOrder;
-      });
+      .filter((group): group is ProductGroupSection => !!group?.name && group.productIds.length > 0);
+
+    if (!restrictVisibleGroups) {
+      return mappedGroups;
+    }
+
+    return mappedGroups.sort((left, right) => {
+      const leftOrder = this.visibleProductGroupOrder.get(this.normalizeForMatch(left.name)) ?? Number.MAX_SAFE_INTEGER;
+      const rightOrder = this.visibleProductGroupOrder.get(this.normalizeForMatch(right.name)) ?? Number.MAX_SAFE_INTEGER;
+      return leftOrder - rightOrder;
+    });
   }
 
   private registerProductMatchKeys(productId: number, productName: string, groupName: string = ''): void {

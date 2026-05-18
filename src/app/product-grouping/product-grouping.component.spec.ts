@@ -69,6 +69,22 @@ describe('ProductGroupingComponent', () => {
 
   it('shows only the configured garage door groups in the configured order', () => {
     const component = createComponent();
+    const configuredGroups = [
+      { slug: 'diy-roller-garage-door-kits', label: 'DIY Roller Garage Door Kits' },
+      { slug: 'electric-roller-garage-doors', label: 'Electric Roller Garage Doors' },
+      { slug: 'rd55-fixed-size-roller-garage-doors', label: 'RD55 Fixed Size Roller Garage Doors' }
+    ];
+
+    component['visibleProductGroupConfig'].splice(0, component['visibleProductGroupConfig'].length, ...configuredGroups);
+    component['visibleProductGroupSlugs'].clear();
+    component['visibleProductGroupOrder'].clear();
+    component['visibleProductGroupLabels'].clear();
+
+    configuredGroups.forEach((group, index) => {
+      component['visibleProductGroupSlugs'].add(group.slug);
+      component['visibleProductGroupOrder'].set(group.slug, index);
+      component['visibleProductGroupLabels'].set(group.slug, group.label);
+    });
 
     const groups = component['mapGroupSections']({
       'Electric Roller Garage Doors': [
@@ -89,6 +105,29 @@ describe('ProductGroupingComponent', () => {
       'DIY Roller Garage Door Kits',
       'Electric Roller Garage Doors',
       'RD55 Fixed Size Roller Garage Doors'
+    ]);
+  });
+
+  it('falls back to showing all groups when the visible product group config is empty', () => {
+    const component = createComponent();
+    component['visibleProductGroupConfig'].length = 0;
+
+    const groups = component['mapGroupSections']({
+      Accessories: [
+        { id: 99, product_name: 'Accessory Pack', pi_category: 3 }
+      ],
+      'DIY roller garage door kits': [
+        { id: 1, product_name: 'DIY Roller', pi_category: 3 }
+      ],
+      'Custom Group': [
+        { id: 7, product_name: 'Custom Product', pi_category: 4 }
+      ]
+    });
+
+    expect(groups.map((group) => group.name)).toEqual([
+      'Accessories',
+      'DIY roller garage door kits',
+      'Custom Group'
     ]);
   });
 
