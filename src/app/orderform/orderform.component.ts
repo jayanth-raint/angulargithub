@@ -236,6 +236,7 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
   private unitField?: ProductField;
   // Form / UI state
   public productTitle: string = '';
+  public accessoriesPreviewImageUrl = 'assets/no-image.jpg';
   public related_products: any[] = [];
   isLoading = false;
   public showSkeleton = false;
@@ -263,6 +264,7 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
   priceGroupOption: any;
   unitOption: any;
   productdescription: string = "";
+  accessoriesMetaDescription = '';
   pei_prospec: string = "";
   safeProductDescription: SafeHtml | '' = '';
   safePeiProspec: SafeHtml | '' = '';
@@ -293,6 +295,9 @@ hasDescriptionContent = false;
   siteurl = environment.site;
   readonly frameColorKey = 'framecolour';
   readonly curtainColorKey = 'curtaincolour';
+  private readonly enableHiddenCurtainMaterialTextureFor3D = true;
+  private curtainTextureOverrideUrlFor3D = '';
+  private readonly twoDOnlyProductIds = new Set<number>([26, 25, 27, 28, 29, 30, 31, 32, 33]);
   selected_img_option:number = 0;
   selected_frame_option:number = 0;
   selected_curtain_option:number = 0;
@@ -313,6 +318,7 @@ hasDescriptionContent = false;
   isFullscreenMobile: boolean = false;
   private isBackgroundSelectedInCarousel = false;
   private isBackgroundZoomEnabled = false;
+  public isCurrentProductTwoDOnly = false;
   public enableFrameThumbnails = true;
   public fullCanvasZoomFactor =1;
   private previousZoomFactor: number | null = null;
@@ -320,6 +326,7 @@ hasDescriptionContent = false;
   private prevIs3DOn: boolean = false;
   private viewInitialized = false;
   private pendingVisualizerProductName: string | null = null;
+  private pendingAccessoriesPreviewUpdate = false;
   private pendingQuickQuoteMeasurements:
     | { unit: string; width: number; drop: number }
     | null = null;
@@ -497,6 +504,7 @@ hasDescriptionContent = false;
     }
   }
   get_relatedproduct_data() {
+    this.hide_frame = !this.shouldShowRelatedProductFrame();
     this.relatedproducts = {
       fabricid: this.fabricid,            
       colorid: this.colorid || 0,         
@@ -504,6 +512,7 @@ hasDescriptionContent = false;
       fabricFieldType: this.fabricFieldType,  
       siteurl: this.siteurl,
       relatedframeimage:this.relatedframeimage,
+      showframe: !this.hide_frame,
       currencySymbol:this.currencySymbol,         
       product_id: this.product_id,
       ecomproductname:this.ecomproductname        
@@ -681,8 +690,9 @@ hasDescriptionContent = false;
         this.threeService.setPatternRepeatEnabled(this.patternRepeatEnabled);
         this.threeService.setPatternRepeatScale(this.patternRepeatScale);
 
-        if (this.is3DOn && this.background_color_image_url) {
-          this.threeService.updateTextures(this.background_color_image_url);
+        const threeTextureUrl = this.getActiveThreeTextureUrl();
+        if (this.is3DOn && threeTextureUrl) {
+          this.threeService.updateTextures(threeTextureUrl);
         } else if (!this.is3DOn) {
           this.update2DTexturesForSelection();
         }
@@ -835,21 +845,47 @@ hasDescriptionContent = false;
     const productname = this.pendingVisualizerProductName;
     this.pendingVisualizerProductName = null;
     this.setupVisualizer(productname);
+    if (this.pendingAccessoriesPreviewUpdate) {
+      this.pendingAccessoriesPreviewUpdate = false;
+      setTimeout(() => this.updateAccessoriesPreviewImage(), 0);
+    }
   }
 
   private setupVisualizer(productname: string): void {
+
     if (!this.canvasRef || !this.containerRef) {
-      const fallbackName = (productname || this.productname || this.ecomproductname || '').trim();
-      if (fallbackName) {
-        this.pendingVisualizerProductName = fallbackName;
-      }
+      this.pendingVisualizerProductName = productname;
       return;
     }
-    this.pendingVisualizerProductName = null;
+    const finalizeSetup = () => {
+      this.ngZone.runOutsideAngular(() => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            this.ngZone.run(() => this.markCanvasReady());
+          });
+        });
+      });
+      setTimeout(() => this.onWindowResize(), 0);
+    };
+
+    if (this.isTwoDOnlyProduct(this.product_id)) {
+      this.is3DOn = false;
+      this.has3DModel = false;
+      this.show_image_icons = false;
+      this.setup2DVisualizer();
+      this.cd.markForCheck();
+      finalizeSetup();
+      return;
+    }
 
     const modelInfo = this.resolveModelInfoFromAvailableNames(productname);
     this.has3DModel = !!modelInfo;
     this.show_image_icons = this.has3DModel && this.category !== 2;
+    if (this.shouldUseDefault3DOnlyView()) {
+      this.is3DOn = true;
+      this.show_image_icons = false;
+      this.dismiss3DViewPopup();
+    }
     this.maybeShow3DViewPopup();
 
     if (this.is3DOn && this.has3DModel && modelInfo) {
@@ -872,20 +908,17 @@ hasDescriptionContent = false;
     } else {
       this.disable3DForMissingModel();
     }
-    this.ngZone.runOutsideAngular(() => {
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          this.ngZone.run(() => this.markCanvasReady());
-        });
-      });
-    });
-    setTimeout(() => this.onWindowResize(), 0);
+    finalizeSetup();
   }
 
   private setup2DVisualizer(): void {
     this.threeService.initialize2d(this.canvasRef, this.containerRef.nativeElement);
     this.applyPatternRepeatSettings();
     this.update2DTexturesForSelection();
+    if (this.pendingAccessoriesPreviewUpdate) {
+      this.pendingAccessoriesPreviewUpdate = false;
+      setTimeout(() => this.updateAccessoriesPreviewImage(), 0);
+    }
     this.ngZone.runOutsideAngular(() => {
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
@@ -951,6 +984,17 @@ hasDescriptionContent = false;
   }
 
   toggle3D() {
+    if (this.shouldUseDefault3DOnlyView()) {
+      this.is3DOn = true;
+      this.show_image_icons = false;
+      this.setupVisualizer(this.productname);
+      return;
+    }
+    if (this.isTwoDOnlyProduct(this.product_id)) {
+      this.is3DOn = false;
+      this.show_image_icons = false;
+      return;
+    }
     if (!this.has3DModel) {
       this.is3DOn = false;
       return;
@@ -960,8 +1004,9 @@ hasDescriptionContent = false;
       if (!this.is3DOn) {
         this.is3DOn = true;
         this.setupVisualizer(this.productname);
-        if (this.background_color_image_url) {
-          this.threeService.updateTextures(this.background_color_image_url);
+        const threeTextureUrl = this.getActiveThreeTextureUrl();
+        if (threeTextureUrl) {
+          this.threeService.updateTextures(threeTextureUrl);
         }
       }
       return;
@@ -971,8 +1016,9 @@ hasDescriptionContent = false;
       this.dismiss3DViewPopup();
     }
     this.setupVisualizer(this.productname);
-    if (this.is3DOn && this.background_color_image_url) {
-      this.threeService.updateTextures(this.background_color_image_url);
+    const threeTextureUrl = this.getActiveThreeTextureUrl();
+    if (this.is3DOn && threeTextureUrl) {
+      this.threeService.updateTextures(threeTextureUrl);
     }
      this.registerProductIcon();
     if (this.is3DOn) {
@@ -983,6 +1029,14 @@ hasDescriptionContent = false;
       this.update2DContainerHeightFromFrame();
     }
     setTimeout(() => this.onWindowResize(), 0);
+  }
+
+  get canShowVisualizerViewToggle(): boolean {
+    return this.show_image_icons && !this.shouldUseDefault3DOnlyView();
+  }
+
+  private shouldUseDefault3DOnlyView(): boolean {
+    return this.has3DModel && this.category !== 2 && this.category !== 5 && !this.isTwoDOnlyProduct(this.product_id);
   }
 
   dismiss3DViewPopup(): void {
@@ -1064,14 +1118,19 @@ hasDescriptionContent = false;
 
   toggleFullscreen(): void {
     const entering = !this.isNativeFullscreen();
+    if (entering && this.isTwoDOnlyProduct(this.product_id)) {
+      this.is3DOn = false;
+      return;
+    }
     const wrapper = this.containerRef?.nativeElement || document.getElementById('configurator-root');
     if (entering) {
       this.prevIs3DOn = this.is3DOn;
       if (!this.is3DOn) {
         this.is3DOn = true;
         this.setupVisualizer(this.productname);
-        if (this.background_color_image_url) {
-          this.threeService.updateTextures(this.background_color_image_url);
+        const threeTextureUrl = this.getActiveThreeTextureUrl();
+        if (threeTextureUrl) {
+          this.threeService.updateTextures(threeTextureUrl);
         }
       }
       const el: any = wrapper;
@@ -1136,12 +1195,206 @@ hasDescriptionContent = false;
     return (name || '').replace(/\s+/g, '').toLowerCase();
   }
 
+  private normalizeOptionMatchValue(value: any): string {
+    return String(value || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[\s_-]+/g, '');
+  }
+
+  private isMaterialCurtainColorField(field: ProductField | null | undefined): boolean {
+    const level = Number(field?.level ?? field?.fieldlevel);
+    return this.normalizeFieldName(field?.fieldname) === this.curtainColorKey &&
+      (Number(field?.fieldtypeid) === 20 || (Number(field?.fieldtypeid) === 5 && level === 2));
+  }
+
+  private getHiddenCurtainColorListField(): ProductField | null {
+    return (this.parameters_data || []).find((field) =>
+      Number(field?.fieldtypeid) === 3 &&
+      Number(field?.showfieldecomonjob) === 0 &&
+      this.normalizeFieldName(field?.fieldname) === this.curtainColorKey
+    ) || null;
+  }
+
+  private findHiddenCurtainColorOption(sourceOption: ProductOption | null | undefined): ProductOption | null {
+    if (!sourceOption) {
+      return null;
+    }
+
+    const hiddenCurtainField = this.getHiddenCurtainColorListField();
+    if (!hiddenCurtainField) {
+      return null;
+    }
+
+    const hiddenOptions = this.option_data[hiddenCurtainField.fieldid] || hiddenCurtainField.optionsvalue || [];
+    if (!Array.isArray(hiddenOptions) || hiddenOptions.length === 0) {
+      return null;
+    }
+
+    const sourceOptionId = String(sourceOption.optionid ?? '').trim();
+    const sourceOptionCode = this.normalizeOptionMatchValue(sourceOption.optioncode);
+    const sourceOptionName = this.normalizeOptionMatchValue(sourceOption.optionname);
+    const hasImage = (option: any): boolean => !!String(option?.optionimage || '').trim();
+
+    return hiddenOptions.find((option: any) =>
+      hasImage(option) && sourceOptionId && `${option?.optionid ?? ''}` === sourceOptionId
+    ) || hiddenOptions.find((option: any) =>
+      hasImage(option) &&
+      sourceOptionCode &&
+      this.normalizeOptionMatchValue(option?.optioncode) === sourceOptionCode
+    ) || hiddenOptions.find((option: any) =>
+      hasImage(option) &&
+      sourceOptionName &&
+      this.normalizeOptionMatchValue(option?.optionname) === sourceOptionName
+    ) || null;
+  }
+
+  private resolveHiddenCurtainMaterialTextureUrl(
+    field: ProductField | null | undefined,
+    selectedOption: ProductOption | null | undefined
+  ): string {
+    if (
+      !this.enableHiddenCurtainMaterialTextureFor3D ||
+      !field ||
+      !selectedOption ||
+      !this.has3DModel ||
+      this.isTwoDOnlyProduct(this.product_id) ||
+      !this.isMaterialCurtainColorField(field)
+    ) {
+      return '';
+    }
+
+    const matchedOption = this.findHiddenCurtainColorOption(selectedOption);
+    return matchedOption?.optionimage ? `${this.apiUrl}/api/public${matchedOption.optionimage}` : '';
+  }
+
+  private getActiveThreeTextureUrl(fallbackUrl: string = ''): string {
+    return String(this.curtainTextureOverrideUrlFor3D || '').trim() ||
+      String(fallbackUrl || '').trim() ||
+      String(this.background_color_image_url || '').trim();
+  }
+
+  private isTwoDOnlyMaterialDriverField(field: ProductField | null | undefined): boolean {
+    const level = Number(field?.level ?? field?.fieldlevel ?? 1);
+    const fieldTypeId = Number(field?.fieldtypeid);
+    return fieldTypeId === 20 ||
+      ((fieldTypeId === 5 || fieldTypeId === 21) && (level === 1 || level === 2));
+  }
+
+  private resolveOptionImageUrl(option?: ProductOption | null | undefined): string {
+    const optionImage = String(option?.optionimage || '').trim();
+    return optionImage ? `${this.apiUrl}/api/public${optionImage}` : '';
+  }
+
+  getOptionDisplayImageUrl(field: ProductField | null | undefined, option?: ProductOption | null | undefined): string {
+    if (!field || !option) {
+      return '';
+    }
+
+    if (this.isTwoDOnlyProduct(this.product_id)) {
+      return this.resolveOptionImageUrl(option);
+    }
+
+    if (this.isMaterialCurtainColorField(field)) {
+      const hiddenCurtainOption = this.findHiddenCurtainColorOption(option);
+      if (hiddenCurtainOption?.optionimage) {
+        return `${this.apiUrl}/api/public${hiddenCurtainOption.optionimage}`;
+      }
+    }
+
+    return this.resolveOptionImageUrl(option);
+  }
+
+  private getSelectedOptionForField(field: ProductField | null | undefined): ProductOption | null {
+    if (!field) {
+      return null;
+    }
+
+    const options = this.option_data[field.fieldid] || field.optionsvalue || [];
+    if (!Array.isArray(options) || options.length === 0) {
+      return null;
+    }
+
+    const controlValue = this.orderForm?.get(`field_${field.fieldid}`)?.value;
+    const selectedValue = Array.isArray(controlValue)
+      ? controlValue[controlValue.length - 1]
+      : controlValue;
+    const normalizedSelectedValue = String(selectedValue ?? field.optionid ?? field.optiondefault ?? '').trim();
+    if (!normalizedSelectedValue) {
+      return null;
+    }
+
+    return options.find((option: any) => `${option?.optionid ?? ''}` === normalizedSelectedValue) || null;
+  }
+
+  private getActiveTwoDOnlyMaterialOption(): ProductOption | null {
+    if (!this.isTwoDOnlyProduct(this.product_id)) {
+      return null;
+    }
+
+    const materialFields = (this.parameters_data || []).filter((field) =>
+      Number(field?.showfieldecomonjob) === 1 && this.isTwoDOnlyMaterialDriverField(field)
+    );
+
+    for (const field of materialFields) {
+      const selectedOption = this.getSelectedOptionForField(field);
+      if (selectedOption?.optionimage) {
+        return selectedOption;
+      }
+    }
+
+    for (const field of materialFields) {
+      const selectedOption = this.getSelectedOptionForField(field);
+      if (selectedOption) {
+        return selectedOption;
+      }
+    }
+
+    return null;
+  }
+
+  private syncTwoDOnlyVisualizerImageFromMaterial(): void {
+    if (!this.isTwoDOnlyProduct(this.product_id)) {
+      return;
+    }
+    this.background_color_image_url = this.resolveOptionImageUrl(this.getActiveTwoDOnlyMaterialOption()) || '';
+  }
+
+  private getTwoDOnlyVisualizerImageUrl(): string {
+    return this.resolveOptionImageUrl(this.getActiveTwoDOnlyMaterialOption()) ||
+      String(this.background_color_image_url || '').trim() ||
+      String(this.mainframe || '').trim();
+  }
+
+
+  private isTwoDOnlyProduct(productId: number | string | null | undefined): boolean {
+    const numericProductId = Number(productId);
+    return Number.isFinite(numericProductId) && this.twoDOnlyProductIds.has(numericProductId);
+  }
+
+  private shouldShowRelatedProductFrame(): boolean {
+    const categoryId = Number(this.category || 0);
+    if ([2, 5].includes(categoryId) || this.isTwoDOnlyProduct(this.product_id)) {
+      return false;
+    }
+
+    const nameCandidates = [this.productname, this.ecomproductname, this.productslug]
+      .map(value => String(value || '').trim().toLowerCase())
+      .filter(Boolean);
+
+    if (categoryId === 4 && nameCandidates.some(name => name.includes('door'))) {
+      return false;
+    }
+
+    return true;
+  }
   private isShutterColorSelectionField(field: any): boolean {
     if (Number(this.category) !== 5 || Number(field?.fieldtypeid) !== 3) {
       return false;
     }
     const normalizedName = this.normalizeFieldName(field?.fieldname);
     return this.color_field_names.includes(normalizedName) || this.hinge_color_field_names.includes(normalizedName);
+
   }
 
   private markDerivedDirty(): void {
@@ -1209,8 +1462,10 @@ hasDescriptionContent = false;
 
   onFullscreenColorSelect(option: any, field: ProductField): void {
     this.onImageClick(option, field);
-    const url = this.resolveTextureUrl(option);
     const normalizedName = this.normalizeFieldName(field.fieldname);
+    const baseUrl = this.resolveTextureUrl(option);
+    const materialCurtainTextureUrl = this.resolveHiddenCurtainMaterialTextureUrl(field, option);
+    const url = materialCurtainTextureUrl || baseUrl;
 
     if (!url || !this.is3DOn) {
       return;
@@ -1224,27 +1479,34 @@ hasDescriptionContent = false;
 
     if (field.fieldtypeid === 3 && normalizedName === this.curtainColorKey) {
       this.selected_curtain_option = Number(option.optionid) || 0;
+      this.curtainTextureOverrideUrlFor3D = url;
     }
 
     const level = field.level ?? field.fieldlevel;
     if ((field.fieldtypeid === 5 && level === 2) || field.fieldtypeid === 20) {
       this.selected_img_option = option.optionid;
       this.selected_color_option = option;
+      if (this.isMaterialCurtainColorField(field)) {
+        this.curtainTextureOverrideUrlFor3D = url;
+      } else {
+        this.curtainTextureOverrideUrlFor3D = '';
+      }
     }
 
-    this.threeService.updateTextures(url);
+    this.threeService.updateTextures(this.getActiveThreeTextureUrl(url));
   }
 
   private refreshFullscreenTexture(): void {
-    const url = this.resolveTextureUrl(this.selected_color_option);
+    const url = this.getActiveThreeTextureUrl(this.resolveTextureUrl(this.selected_color_option));
     if (url) {
       this.threeService.updateTextures(url);
     }
   }
 
   private resolveTextureUrl(option?: any): string {
-    if (option?.optionimage) {
-      return this.apiUrl + '/api/public' + option.optionimage;
+    const optionImageUrl = this.resolveOptionImageUrl(option);
+    if (optionImageUrl) {
+      return optionImageUrl;
     }
     if (this.background_color_image_url) {
       return this.background_color_image_url;
@@ -1255,13 +1517,23 @@ hasDescriptionContent = false;
   // Adjusts the 2D container height on mobile/tablet to match the frame image aspect ratio
   private update2DContainerHeightFromFrame(): void {
     try {
-      if (!this.mainframe || this.is3DOn) return;
-      // Only apply on mobile/tablet
-    
+      const frameSrc = this.isTwoDOnlyProduct(this.product_id)
+        ? this.getTwoDOnlyVisualizerImageUrl()
+        : this.mainframe;
+      if (!frameSrc || this.is3DOn) return;
       const hostEl = this.mainImgRef?.nativeElement;
       if (!hostEl) return;
+
+      // Accessories use a fixed preview card height; don't override it from image aspect ratio.
+      if (this.category === 2) {
+        hostEl.style.removeProperty('height');
+        if (this.containerRef) {
+          this.threeService.onResize(this.containerRef.nativeElement);
+        }
+        return;
+      }
+
       const img = new Image();
-      const frameSrc = this.mainframe;
       img.onload = () => {
         const w = img.naturalWidth || img.width;
         const h = img.naturalHeight || img.height;
@@ -1511,6 +1783,7 @@ hasDescriptionContent = false;
     this.isLoading = true;
     this.isCanvasReady = false;
     this.optionsLoaded = false;
+    this.curtainTextureOverrideUrlFor3D = '';
     this.updateSkeletonState();
     this.errorMessage = null;
     const preloadedProductData = this.productPreloadService.consume(params?.product_id);
@@ -1541,6 +1814,7 @@ hasDescriptionContent = false;
           this.registerProductIcon();
             
           this.productdescription = data.pi_productdescription || '';
+          this.accessoriesMetaDescription = '';
           this.pei_prospec = data.pei_prospec || '';
           this.safeProductDescription = this.toSafeHtml(this.productdescription);
           this.safePeiProspec = this.toSafeHtml(this.pei_prospec);
@@ -1557,9 +1831,11 @@ hasDescriptionContent = false;
           this.recipeid = data.recipeid;
           this.freesameple_status = data?.pei_ecomFreeSample ?? 0;
           this.product_id = params?.product_id ?? this.route.snapshot.params['product_id'],
+          this.isCurrentProductTwoDOnly = this.isTwoDOnlyProduct(this.product_id);
           this.freesample_price = data?.pei_ecomsampleprice ?? 0;
           this.get_freesample();
           this.relatedframeimage =  data?.pi_frameimage ?? "";
+          const isTwoDOnly = this.isTwoDOnlyProduct(this.product_id);
          
           let productBgImages: string[] = [];
           try {
@@ -1567,6 +1843,13 @@ hasDescriptionContent = false;
           } catch (e) {
             console.error('Error parsing pi_backgroundimage:', e);
             productBgImages = [];
+          }
+          let productVisualizerImages: string[] = [];
+          try {
+            productVisualizerImages = JSON.parse(data.pi_productimage || '[]');
+          } catch (e) {
+            console.error('Error parsing pi_productimage:', e);
+            productVisualizerImages = [];
           }
 
           let productDefaultImage: any = {};
@@ -1588,8 +1871,13 @@ hasDescriptionContent = false;
           }
 
           const defaultImageSettings = productDefaultImage?.defaultimage || {};
-          const defaultFrameFilename = defaultImageSettings?.backgrounddefault || '';
+          const defaultFrameFilename = isTwoDOnly
+            ? (defaultImageSettings?.productdefault || '')
+            : (defaultImageSettings?.backgrounddefault || '');
           const frameDefaultFilename = defaultImageSettings?.framedefault || '';
+          const visualizerImages = isTwoDOnly ? productVisualizerImages : productBgImages;
+          this.mainframe = '';
+          this.frame_default_url = '';
           let frameFullUrl = '';
           frameImages.forEach(imgPath => {
             const isDefault = frameDefaultFilename && imgPath.includes(frameDefaultFilename);
@@ -1606,7 +1894,7 @@ hasDescriptionContent = false;
             }
           });
 
-          this.product_img_array = productBgImages.map(imgFilename => {
+          this.product_img_array = visualizerImages.map(imgFilename => {
             const isDefault = defaultFrameFilename && imgFilename.includes(defaultFrameFilename);
             const pathParts = imgFilename.split('/');
             const filename = pathParts.pop() || '';
@@ -1626,6 +1914,10 @@ hasDescriptionContent = false;
             this.frame_default_url = firstImage.image_url;
             this.mainframe = firstImage.image_url;
             firstImage.is_default = true;
+          }
+
+          if (this.category === 2 && this.mainframe) {
+            this.accessoriesPreviewImageUrl = this.mainframe;
           }
 
           // Precompute composed thumbnails
@@ -1653,7 +1945,7 @@ hasDescriptionContent = false;
           this.dropField = this.parameters_data.find(f => [9, 10, 12, 32].includes(f.fieldtypeid));
           this.unitField = this.parameters_data.find(f => f.fieldtypeid === 34);
           this.get_freesample();
-		      this.show_image_icons = true;
+		      this.show_image_icons = !this.isTwoDOnlyProduct(this.product_id);
           if(2 == this.category){
                 this.show_image_icons = false;
           }
@@ -1994,6 +2286,7 @@ hasDescriptionContent = false;
           return true;
         });
         this.markDerivedDirty();
+        this.updateAccessoriesPreviewImage();
 
         return true;
       }),
@@ -2011,29 +2304,49 @@ hasDescriptionContent = false;
   private handleOptionSelectionChange(params: any, field: ProductField, value: any, isInitial: boolean = false): void {
 
     if (!field) return;
+    const normalizedFieldName = this.normalizeFieldName(field.fieldname);
+    const isTwoDOnly = this.isTwoDOnlyProduct(this.product_id);
     this.removeSelectedOptionData([field]);
     if (value === null || value === undefined || value === '') {
       if ((field.fieldtypeid === 5 && field.level == 1) || (field.fieldtypeid === 21 && field.level == 1)) {
         this.fabricid = 0;
         this.colorid = 0;
+        this.curtainTextureOverrideUrlFor3D = '';
         this.updateMinMaxValidators(false);
-        this.background_color_image_url = "";
-        this.invalidateFrameThumbnails();
-        this.setupVisualizer(this.productname);
-        this.syncBackgroundImageInCarousel();
+        if (!isTwoDOnly) {
+          this.background_color_image_url = "";
+          this.invalidateFrameThumbnails();
+          this.setupVisualizer(this.productname);
+          this.syncBackgroundImageInCarousel();
+        }
       }
       if ((field.fieldtypeid === 5 && field.level == 2) || field.fieldtypeid === 20 || (field.fieldtypeid === 21 && field.level == 2)) {
         this.colorid = 0;
+        this.curtainTextureOverrideUrlFor3D = '';
         this.updateMinMaxValidators(false);
-        this.background_color_image_url = "";
-        this.invalidateFrameThumbnails();
-        this.setupVisualizer(this.productname);
-        this.syncBackgroundImageInCarousel();
+        if (!isTwoDOnly) {
+          this.background_color_image_url = "";
+          this.invalidateFrameThumbnails();
+          this.setupVisualizer(this.productname);
+          this.syncBackgroundImageInCarousel();
+        }
       }
       if(field.fieldtypeid === 5 ||  field.fieldtypeid === 20){
         this.get_relatedproduct_data();
       }
       this.updateFieldValues(field, null, 'valueChangedToEmpty');
+
+      if (field.fieldtypeid === 3 && normalizedFieldName === this.curtainColorKey) {
+        this.curtainTextureOverrideUrlFor3D = '';
+      }
+
+      if (isTwoDOnly && this.isTwoDOnlyMaterialDriverField(field)) {
+        this.syncTwoDOnlyVisualizerImageFromMaterial();
+        this.update2DTexturesForSelection();
+      }
+      this.updateProductTitle();
+
+
       this.clearExistingSubfields(field.fieldid, field.allparentFieldId);
       this.get_freesample();
       this.setShutterObject(field,null);
@@ -2055,21 +2368,7 @@ hasDescriptionContent = false;
         toArray(),
         takeUntil(this.destroy$)
       ).subscribe(() => {
-        // Accessories Type.
-        if('single_view' != this.routeParams?.fabric && 2 == this.category){
-            const selected_accessories_data = this.option_data[this.chosenAccessoriesFieldId];
-            if(selected_accessories_data.length > 0){
-                var chosen_accessories_list:any = [];
-                if(selected_accessories_data){
-                  chosen_accessories_list = selected_accessories_data.filter(opt => opt.optionid == this.chosenAccessoriesOptionId);
-                }
-                if(chosen_accessories_list[0].optionimage){
-                  this.threeService.updateTextures2d(this.apiUrl + '/api/public' + chosen_accessories_list[0].optionimage, ""); 
-                }else{
-                  this.threeService.updateTextures2d("assets/no-image.jpg", "");
-                }
-          }
-      }
+        this.updateAccessoriesPreviewImage();
         if(this.category == 5){
           const chosenOptions = selectedOptions.length ? selectedOptions[selectedOptions.length - 1] : null;
           this.setShutterObject(field,chosenOptions);
@@ -2082,18 +2381,31 @@ hasDescriptionContent = false;
       const selectedOption = options.find(opt => `${opt.optionid}` === `${value}`);
       if (!selectedOption) return;
       
+
       const canUpdate = !isInitial || ((field.optiondefault && params.color_id) || (this.isShutterColorSelectionField(field) && params.color_id));
       const normalizedFieldName = this.normalizeFieldName(field.fieldname);
+
+      if (
+        this.category === 2 &&
+        'single_view' !== this.routeParams?.fabric &&
+        this.chosenAccessoriesFieldId == field.fieldid
+      ) {
+        this.chosenAccessoriesOptionId = String(selectedOption.optionid || '');
+      }
+
       const isMaterialField = (field.fieldtypeid === 5 || field.fieldtypeid === 21) && field.level == 1;
 
       if (!isInitial && isMaterialField) {
         this.colorid = 0;
         this.colorname = '';
-        this.background_color_image_url = '';
-        this.invalidateFrameThumbnails();
-        this.resetFrameToDefault();
-        this.setupVisualizer(this.productname);
-        this.syncBackgroundImageInCarousel();
+        this.curtainTextureOverrideUrlFor3D = '';
+        if (!isTwoDOnly) {
+          this.background_color_image_url = '';
+          this.invalidateFrameThumbnails();
+          this.resetFrameToDefault();
+          this.setupVisualizer(this.productname);
+          this.syncBackgroundImageInCarousel();
+        }
       }
 
       if ((field.fieldtypeid === 5 && field.level == 1) || (field.fieldtypeid === 21 && field.level == 1)) {
@@ -2106,22 +2418,43 @@ hasDescriptionContent = false;
         this.colorname = selectedOption.optionname;
         this.updateProductTitle();
       }
-      if (canUpdate && ((field.fieldtypeid === 5 && field.level == 2) || field.fieldtypeid === 20) && selectedOption.optionimage) {
-        this.background_color_image_url = this.apiUrl + '/api/public' + selectedOption.optionimage;
-        this.get_freesample();
-        if (this.is3DOn) {
-          this.threeService.updateTextures(this.background_color_image_url);
-        } else {
+
+      const canUseMaterialImageForVisualizer = isTwoDOnly
+        ? this.isTwoDOnlyMaterialDriverField(field)
+        : ((field.fieldtypeid === 5 && field.level == 2) || field.fieldtypeid === 20);
+
+      if (canUpdate && canUseMaterialImageForVisualizer && selectedOption.optionimage) {
+        this.background_color_image_url = this.resolveOptionImageUrl(selectedOption);
+        if (isTwoDOnly) {
+          this.curtainTextureOverrideUrlFor3D = '';
+          this.get_freesample();
           this.update2DTexturesForSelection();
+        } else {
+          if (this.isMaterialCurtainColorField(field)) {
+            this.curtainTextureOverrideUrlFor3D =
+              this.resolveHiddenCurtainMaterialTextureUrl(field, selectedOption) || this.background_color_image_url;
+          } else {
+            this.curtainTextureOverrideUrlFor3D = '';
+          }
+          this.get_freesample();
+          if (this.is3DOn) {
+            this.threeService.updateTextures(this.getActiveThreeTextureUrl(this.background_color_image_url));
+          } else {
+            this.update2DTexturesForSelection();
+          }
+          this.invalidateFrameThumbnails();
+          this.prepareFrameThumbnails();
+          this.syncBackgroundImageInCarousel();
         }
-        this.invalidateFrameThumbnails();
-        this.prepareFrameThumbnails();
-        this.syncBackgroundImageInCarousel();
       }
 
       if (canUpdate && field.fieldtypeid === 3 && normalizedFieldName === this.curtainColorKey && selectedOption.optionimage) {
         this.selected_curtain_option = Number(selectedOption.optionid) || 0;
-        this.threeService.updateTextures(this.apiUrl + '/api/public' + selectedOption.optionimage);
+        const curtainImageUrl = this.resolveOptionImageUrl(selectedOption);
+        if (!isTwoDOnly) {
+          this.curtainTextureOverrideUrlFor3D = curtainImageUrl;
+          this.threeService.updateTextures(this.getActiveThreeTextureUrl(curtainImageUrl));
+        }
         this.CurtainLabelName = field.fieldname;
       }
       if (canUpdate && field.fieldtypeid === 3 && normalizedFieldName === this.frameColorKey && selectedOption.optionimage) {
@@ -2129,21 +2462,7 @@ hasDescriptionContent = false;
         this.threeService.updateFrame(this.apiUrl + '/api/public' + selectedOption.optionimage);
         this.FrameLabelName = field.fieldname;
       }
-      // Accessories Type.
-      if('single_view' != this.routeParams?.fabric && 2 == this.category){
-            const selected_accessories_data = this.option_data[this.chosenAccessoriesFieldId];
-            if(selected_accessories_data.length > 0){
-                var chosen_accessories_list:any = [];
-                if(selected_accessories_data){
-                  chosen_accessories_list = selected_accessories_data.filter(opt => opt.optionid == this.chosenAccessoriesOptionId);
-                }
-                if(chosen_accessories_list[0].optionimage){
-                  this.threeService.updateTextures2d(this.apiUrl + '/api/public' + chosen_accessories_list[0].optionimage, ""); 
-                }else{
-                  this.threeService.updateTextures2d("assets/no-image.jpg", "");
-                }
-          }
-      }
+      this.updateAccessoriesPreviewImage();
       const shouldUpdatePriceGroup = (field.fieldtypeid === 5 && field.level == 1 && selectedOption.pricegroupid) || field.fieldtypeid === 20 || (field.fieldtypeid === 21 && field.level == 1);
       let preSublist$ = of(null);
 
@@ -2215,6 +2534,10 @@ hasDescriptionContent = false;
              this.setShutterObject(field,selectedOption);
              this.setShutterImage();
           }
+          if (isTwoDOnly && this.isTwoDOnlyMaterialDriverField(field)) {
+            this.syncTwoDOnlyVisualizerImageFromMaterial();
+            this.update2DTexturesForSelection();
+          }
           this.cd.markForCheck();
         });
     }
@@ -2231,29 +2554,18 @@ hasDescriptionContent = false;
     return `${this.siteurl}/visualizer/${this.product_id}/${slug1}/${slug2}/${product.fd_id}/${product.cd_id}/${product.groupid}/${product.supplierid}/${cartProductId}`;
   }
   get canGoBackToListing(): boolean {
-    const isListingCategory = this.category === 3 || this.category === 4;
-    if (!isListingCategory) {
-      return false;
-    }
-
-    if (this.listingReturnUrl) {
-      return true;
-    }
-    const productId = this.route.snapshot.params['product_id'] || this.routeParams?.product_id || this.product_id;
-    return !!productId;
+    if (this.listingReturnUrl) return true;
+    return typeof window !== 'undefined' && window.history.length > 1;
   }
 
   goBackToListing(): void {
     if (this.listingReturnUrl) {
-      if (typeof window !== 'undefined' && window.history.length > 1) {
-        window.history.back();
-      } else {
-        this.router.navigateByUrl(this.listingReturnUrl);
-      }
+      this.router.navigateByUrl(this.listingReturnUrl);
       return;
     }
-
-    this.router.navigate(this.getListingRouteCommands());
+    if (typeof window !== 'undefined' && window.history.length > 1) {
+      window.history.back();
+    }
   }
 
   private getListingRouteCommands(): any[] {
@@ -2516,11 +2828,26 @@ hasDescriptionContent = false;
 
   private update2DTexturesForSelection(): void {
     if (!this.threeService) return;
+    const isTwoDOnly = this.isTwoDOnlyProduct(this.product_id);
     const useBackgroundOnly = this.isBackgroundSelectedInCarousel;
-    const frameUrl = useBackgroundOnly ? this.background_color_image_url : this.mainframe;
+    const hasFrame = !!this.mainframe;
+
+    if (isTwoDOnly) {
+      const visualizerImageUrl = this.getTwoDOnlyVisualizerImageUrl();
+      if (!visualizerImageUrl) return;
+      this.threeService.setZoomHoleEnabled(false);
+      this.threeService.setFullCanvasZoom(false);
+      this.threeService.updateTextures2d(visualizerImageUrl, '');
+      this.update2DContainerHeightFromFrame();
+      setTimeout(() => this.threeService.refit2d(), 0);
+      return;
+    }
+
+    const renderBackgroundOnly = useBackgroundOnly || !hasFrame;
+    const frameUrl = renderBackgroundOnly ? this.background_color_image_url : this.mainframe;
     if (!frameUrl) return;
-    const backgroundUrl = useBackgroundOnly ? '' : this.background_color_image_url;
-    this.threeService.setZoomHoleEnabled(!useBackgroundOnly);
+    const backgroundUrl = renderBackgroundOnly ? '' : this.background_color_image_url;
+    this.threeService.setZoomHoleEnabled(!renderBackgroundOnly);
     this.threeService.setFullCanvasZoom(false);
     this.threeService.updateTextures2d(frameUrl, backgroundUrl || '');
     this.update2DContainerHeightFromFrame();
@@ -3256,6 +3583,34 @@ hasDescriptionContent = false;
 
     // Also treat embed-only HTML (for example iframe-only content) as valid.
     return div.querySelector('iframe, img, video, audio, object, embed') !== null;
+  }
+
+  private extractPlainTextDescription(htmlOrText: string | undefined): string {
+    if (!htmlOrText) {
+      return '';
+    }
+
+    const div = document.createElement('div');
+    div.innerHTML = htmlOrText;
+
+    return (div.textContent ?? '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  private updateAccessoriesMetaDescriptionFromOption(option: any): void {
+    if (this.category !== 2) {
+      this.accessoriesMetaDescription = '';
+      return;
+    }
+
+    const description = String(
+      option?.metadescription ||
+      option?.meta_description ||
+      ''
+    );
+
+    this.accessoriesMetaDescription = this.extractPlainTextDescription(description);
   }
 
   private toSafeHtml(html: string | undefined): SafeHtml | '' {
@@ -4073,6 +4428,36 @@ getClassNameAccessories(field: any,list_field:boolean = false): string {
         }
         return changed_val;
   }
+
+  private updateAccessoriesPreviewImage(): void {
+    if ('single_view' === this.routeParams?.fabric || this.category !== 2 || !this.chosenAccessoriesFieldId) {
+      return;
+    }
+
+    if (!this.viewInitialized || !this.canvasRef || !this.containerRef) {
+      this.pendingAccessoriesPreviewUpdate = true;
+      return;
+    }
+
+    const selectedAccessoriesData = this.option_data[this.chosenAccessoriesFieldId];
+    if (!Array.isArray(selectedAccessoriesData) || selectedAccessoriesData.length === 0) {
+      return;
+    }
+
+    const selectedAccessory = selectedAccessoriesData.find(
+      (option: any) => `${option?.optionid}` === `${this.chosenAccessoriesOptionId}`
+    );
+    this.updateAccessoriesMetaDescriptionFromOption(selectedAccessory);
+    const imageUrl = selectedAccessory?.optionimage
+      ? this.apiUrl + '/api/public' + selectedAccessory.optionimage
+      : 'assets/no-image.jpg';
+
+    this.accessoriesPreviewImageUrl = imageUrl;
+    this.threeService.updateTextures2d(imageUrl, '');
+    this.update2DContainerHeightFromFrame();
+    setTimeout(() => this.threeService.refit2d(), 0);
+  }
+
   isColorSection(field:any,is_color_list_toggle = false):boolean{
     if('list' == this.list_value && !is_color_list_toggle){
         return false;        
@@ -4165,6 +4550,10 @@ getClassNameAccessories(field: any,list_field:boolean = false): string {
       return true;
     }
     return false;
+  }
+
+  showGuideButtons(): boolean {
+    return this.category !== 2;
   }
   setShutterImage() {
     const element = document.getElementById('shutterspreview');

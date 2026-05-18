@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { CommonModule, Location } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
-import { Subject, Subscription, forkJoin, from, of } from 'rxjs';
+import { Subject, Subscription, forkJoin, from, of, Observable } from 'rxjs';
 import { catchError, finalize, map, mergeMap, reduce, switchMap, takeUntil } from 'rxjs/operators';
 import { ApiService } from '../services/api.service';
 import { environment } from '../../environments/environment';
@@ -12,6 +12,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { FreesampleComponent } from '../freesample/freesample.component';
 import { WishlistItem, WishlistService } from '../services/wishlist.service';
+import Swal from 'sweetalert2';
 
 interface ListingCategoryValue {
   name: string;
@@ -32,6 +33,7 @@ interface ListingCategory {
 interface ListingProductItem {
   pei_productid?: string | number;
   productname?: string;
+  metadescription?: string;
   ecomdescription?: string;
   description?: string;
   fd_id?: string | number;
@@ -57,6 +59,8 @@ interface ListingProductItem {
   minprice?: string | number;
   minimum_price?: string | number;
   price?: string | number;
+  ecom_unitcost?: string | number;
+  unitcost?: string | number;
   extraoffer?: string | number;
   extra_offer?: string | number;
   colorimage?: string;
@@ -147,6 +151,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
   private listRequestSub: Subscription | null = null;
   private listRequestVersion = 0;
   private productDataPayload: any = null;
+  private parameters_data: any[] = [];
   private shouldRestoreListingScroll = false;
   private readonly listingScrollStoragePrefix = 'listing_scroll::';
   private readonly listingScrollPendingStorageKey = 'listing_scroll_pending';
@@ -155,9 +160,22 @@ export class ProductListingComponent implements OnInit, OnDestroy {
   private resizeDebounceTimerId: ReturnType<typeof setTimeout> | null = null;
   private listFetchDebounceTimerId: ReturnType<typeof setTimeout> | null = null;
   private wishlistRefreshSub: Subscription | null = null;
+  private listingRecipeId = 0;
+  private listingParametersData: any[] = [];
+  private accessoriesCatalogProducts: any[] = [];
+  private accessoryOptionsByProductCache = new Map<number, ListingProductItem[]>();
+  private isLoadingMoreAllAccessories = false;
+  private loadedAllAccessoriesChunkPages = 0;
+  private selectedAccessorySupplierId = 0;
+  private accessoryRulesCount = 0;
+  private accessoryFormulaCount = 0;
+  private accessoryNetPriceComesFrom = '';
+  private accessoryCostPriceComesFrom = '';
 
   isLoading = false;
   isListLoading = false;
+  isAddingAccessoryToCart = false;
+  addingAccessoryCartKey: string | null = null;
   errorMessage: string | null = null;
   listErrorMessage: string | null = null;
 
@@ -168,6 +186,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
   productDescription = '';
   productSlug = '';
   bannerImageUrl = '';
+  inlineBannerUrl = '';
   listingFrameImageUrl = '';
   productCategory = 0;
   ecomFreeSample = false;
@@ -183,12 +202,18 @@ export class ProductListingComponent implements OnInit, OnDestroy {
   isSortMenuOpen = false;
   sortBy: SortKey = 'defaultsorting';
   currencySymbol = '\u00A3';
+  // VAT properties for add to cart
+  vatpercentage = 0;
+  vatname = '';
+  pricedata: any = [];
   // Component-level toggle: set true to show Supplier/Brands filter category.
   showSupplierBrandsCategory = false;
   // Component-level toggle: set true to enable grouped Fabric view switch.
   enableFabricGroupedView = true;
   // Only listing category 3 supports grouped fabric view.
   private readonly fabricViewCategoryId = 3;
+  private readonly accessoriesProductCategoryId = 2;
+  private readonly blindsVisualFilterCategoryIds = new Set<number>([3, 4]);
   // Component-level toggle: set false to hide frame in listing cards.
   showFrameInProductListing = true;
   // Component-level toggle: set false to hide top banner.
@@ -204,6 +229,8 @@ export class ProductListingComponent implements OnInit, OnDestroy {
   fabricGroups: ListingFabricGroup[] = [];
   paginatedFabricGroups: ListingFabricGroup[] = [];
   private selectedFabricVariantByGroup: Record<string, string> = {};
+  private hoveredFabricVariantByGroup: Record<string, string> = {};
+  private hoveredProductSwatchSlots = new Set<string>();
   fabricColorPopupGroupKey: string | null = null;
   selectedCategoryValues: Record<string, Set<string>> = {};
   collapsedFilterGroups: Record<string, boolean> = {};
@@ -221,7 +248,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
   readonly skeletonFilterBlocks = Array.from({ length: 3 });
   readonly skeletonFilterLines = Array.from({ length: 4 });
   readonly sortOptions: Array<{ value: SortKey; label: string }> = [
-    { value: 'defaultsorting', label: 'Featured' },
+    { value: 'defaultsorting', label: 'Default sorting' },
     { value: 'bestselling', label: 'Bestselling' },
     { value: 'priceasc', label: 'Price: Low to High' },
     { value: 'pricedesc', label: 'Price: High to Low' }
@@ -245,7 +272,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
   private listingCompositionQueue: Array<{ key: string; frameUrl: string; colorUrl: string }> = [];
   private activeListingCompositions = 0;
   private readonly maxParallelListingCompositions = 4;
-  private readonly mobileViewportMaxWidth = 1100;
+  private readonly mobileViewportMaxWidth = 860;
   private readonly forceListViewportMaxWidth = 640;
   private forceListByMobileViewport = false;
   private lastDesktopGridColumns = this.gridColumns;
@@ -258,7 +285,14 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     return this.canUseFabricView && this.catalogViewMode === 'fabrics';
   }
 
+  private get isAccessoriesListing(): boolean {
+    return this.productCategory === this.accessoriesProductCategoryId;
+  }
+
   get showListGridViewToggle(): boolean {
+    if(2 == this.productCategory){
+      return false;
+    }
     return !this.forceListByMobileViewport;
   }
 
@@ -377,6 +411,21 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     this.cd.markForCheck();
   }
 
+  @HostListener('window:scroll')
+  onWindowScroll(): void {
+    if (!this.shouldAutoLoadMoreAllAccessories()) {
+      return;
+    }
+
+    const scrollPosition = (window.scrollY || window.pageYOffset || 0) + window.innerHeight;
+    const threshold = Math.max(document.documentElement.scrollHeight - 320, 0);
+    if (scrollPosition < threshold) {
+      return;
+    }
+
+    this.loadNextAllAccessoriesChunk();
+  }
+
   private applyViewportMode(): void {
     const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 1280;
     const nextIsMobile = viewportWidth <= this.mobileViewportMaxWidth;
@@ -405,7 +454,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
         shouldMarkForCheck = true;
       }
     } else if (this.forceListByMobileViewport) {
-      const restoreColumns = [1, 2, 3, 4].includes(this.lastDesktopGridColumns) ? this.lastDesktopGridColumns : 3;
+      const restoreColumns = [1, 2, 3, 4].includes(this.lastDesktopGridColumns) ? this.lastDesktopGridColumns : 4;
       this.gridColumns = restoreColumns;
       this.forceListByMobileViewport = false;
       shouldMarkForCheck = true;
@@ -463,6 +512,8 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     this.paginatedFabricGroups = [];
     this.hasSidebarFilters = false;
     this.selectedFabricVariantByGroup = {};
+    this.hoveredFabricVariantByGroup = {};
+    this.hoveredProductSwatchSlots.clear();
     this.fabricColorPopupGroupKey = null;
     this.lastRenderedFabricGroupImageMap.clear();
     this.listingCardImageSrcBySlot.clear();
@@ -477,6 +528,13 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     this.pageIndex = 0;
     this.totalProducts = 0;
     this.totalPages = 0;
+    this.listingRecipeId = 0;
+    this.listingParametersData = [];
+    this.accessoriesCatalogProducts = [];
+    this.accessoryOptionsByProductCache.clear();
+    this.isLoadingMoreAllAccessories = false;
+    this.loadedAllAccessoriesChunkPages = 0;
+    this.selectedAccessorySupplierId = 0;
 
     this.apiService.getProductData(this.params).pipe(
       takeUntil(this.destroy$),
@@ -502,23 +560,52 @@ export class ProductListingComponent implements OnInit, OnDestroy {
         this.productSlug = this.slugify(product.label || this.productTitle);
         this.productDescription = String(product.pi_productdescription || '');
         this.bannerImageUrl = this.resolveBannerImage(product);
+        this.inlineBannerUrl = this.resolveStorageImageUrl(product?.banner_url) || this.bannerImageUrl || 'assets/no-image.jpg';
         const nextFrameUrl = this.resolveListingFrameImage(product);
         if (this.listingFrameImageUrl !== nextFrameUrl) {
           this.resetListingImageCompositionCaches();
         }
         this.listingFrameImageUrl = nextFrameUrl;
         this.productCategory = this.toNumber(product.pi_category);
+        this.showSupplierBrandsCategory = !this.isAccessoriesListing;
         this.catalogViewMode = this.canUseFabricView ? 'fabrics' : 'products';
         this.ecomFreeSample = this.toBoolean(product.pei_ecomFreeSample);
         this.ecomSamplePrice = this.toNumber(product.pei_ecomsampleprice);
         this.fieldscategoryid = this.resolveFieldsCategoryId(product.pi_category);
+        this.listingRecipeId = this.toNumber(product.recipeid || product.recipe_id || this.productId);
 
         this.productPreloadService.set(this.productId || this.params.product_id, productData);
-
         return forkJoin({
-          categoryData: this.apiService.getCategoryList(this.params).pipe(catchError(() => of(null))),
-          brandsData: this.apiService.getBrands(this.params).pipe(catchError(() => of(null))),
-          currencySymbol: this.getCurrencySymbol(this.params)
+          accessoriesProducts: this.isAccessoriesListing
+            ? this.apiService.getAllProductData(this.params).pipe(
+                map((res: any) =>
+                  (res?.result?.EcomProductlist || []).filter(
+                    (item: any) => this.toNumber(item?.pi_category) === this.accessoriesProductCategoryId
+                  )
+                ),
+                catchError(() => of([]))
+              )
+            : of([]),
+          categoryData: this.apiService.getCategoryList(this.params).pipe(
+            catchError(() => of(null))
+          ),
+          brandsData: this.apiService.getBrands(this.params).pipe(
+            catchError(() => of(null))
+          ),
+          vatData: this.getVat().pipe(
+            catchError(() => of(null))
+          ),
+          currencySymbol: this.getCurrencySymbol(this.params),
+          recipeList: this.listingRecipeId
+            ? this.apiService.getRecipeList(this.params).pipe(
+                catchError(() => of(null))
+              )
+            : of(null),
+          parametersData: this.listingRecipeId
+            ? this.apiService.getProductParameters(this.params, this.listingRecipeId).pipe(
+                catchError(() => of(null))
+              )
+            : of(null)
         });
       }),
       catchError((err) => {
@@ -531,21 +618,37 @@ export class ProductListingComponent implements OnInit, OnDestroy {
         this.cd.markForCheck();
       })
     ).subscribe((result: any) => {
+      console.log('API result:', result);
+      console.log('parametersData:', result?.parametersData);
       if (!result) {
         return;
       }
 
       this.currencySymbol = result?.currencySymbol || this.currencySymbol || '£';
-      this.categories = this.prepareCategories(result?.categoryData?.result, result?.brandsData?.result);
+      this.vatpercentage = Number(result?.vatData?.data || 0);
+      this.vatname =
+        result?.vatData?.taxlist?.find((tax: any) => tax.id === result?.vatData?.vatselected)?.name ||
+        result?.vatData?.defaultsalestaxlabel ||
+        '';
+      this.listingParametersData = this.extractParametersData(result?.parametersData);
+      this.parameters_data = this.listingParametersData;
+      this.accessoryNetPriceComesFrom = String(result?.parametersData?.netpricecomesfrom || '');
+      this.accessoryCostPriceComesFrom = String(result?.parametersData?.costpricecomesfrom || '');
+      this.accessoryRulesCount = this.toNumber(result?.recipeList?.[0]?.data?.[0]?.rulescount);
+      this.accessoryFormulaCount = this.toNumber(result?.recipeList?.[0]?.data?.[0]?.formulacount);
+      this.accessoriesCatalogProducts = this.toArray(result?.accessoriesProducts);
+      console.log('parameters_data set to:', this.parameters_data);
+      this.categories = this.prepareCategories(result?.categoryData?.result, result?.brandsData?.result,result?.accessoriesProducts);
       this.hasSidebarFilters = this.categories.some((category) => Array.isArray(category.values) && category.values.length > 0);
       this.initializeSelectedFilters();
       this.applyQueryParamSelections();
+      this.applyCurrentAccessorySelection();
       this.fetchListingProducts(false);
       this.cd.markForCheck();
     });
   }
 
-  private prepareCategories(rawCategories: any, rawBrands: any): ListingCategory[] {
+  private prepareCategories(rawCategories: any, rawBrands: any, accessoriesProducts: any): ListingCategory[] {
     const categories: ListingCategory[] = [];
     const categoryArray = this.toArray(rawCategories);
 
@@ -603,6 +706,43 @@ export class ProductListingComponent implements OnInit, OnDestroy {
         name: 'Supplier',
         id: '0',
         values: supplierValues
+      });
+    }
+
+    // Add accessories category
+    const accessories = this.toArray(accessoriesProducts);
+    const accessoriesValues: ListingCategoryValue[] = [];
+    if (this.isAccessoriesListing) {
+      accessoriesValues.push({
+        name: 'All Products',
+        id: 'all_accessories',
+        categoryid: 'accessories',
+        img: '',
+        optionCount: null,
+        normalizedName: this.normalize('All Products'),
+        resolvedImg: ''
+      });
+    }
+    accessories.forEach((product: any) => {
+      const name = product?.pei_ecomProductName || product?.label || '';
+      if (!name) {
+        return;
+      }
+      accessoriesValues.push({
+        name: String(name),
+        id: product.pei_productid || product.id || accessoriesValues.length + 1,
+        categoryid: 'accessories',
+        img: '',
+        optionCount: null,
+        normalizedName: this.normalize(name),
+        resolvedImg: ''
+      });
+    });
+    if (accessoriesValues.length) {
+      categories.push({
+        name: 'Accessories Products',
+        id: 'accessories',
+        values: accessoriesValues
       });
     }
 
@@ -671,6 +811,8 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     const validValues: SortKey[] = ['defaultsorting', 'bestselling', 'priceasc', 'pricedesc'];
     if (validValues.includes(sortBy as SortKey)) {
       this.sortBy = sortBy as SortKey;
+    } else {
+      this.sortBy = 'defaultsorting';
     }
 
     const pageFromQuery = this.toNumber(queryParams['page'] ?? queryParams['page_no']);
@@ -692,6 +834,47 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     }
 
     this.applyGridColumnsFromQueryParams(queryParams);
+  }
+
+  private applyCurrentAccessorySelection(): void {
+    if (!this.isAccessoriesListing) {
+      return;
+    }
+
+    const accessoriesCategory = this.categories.find((category) => this.isAccessoriesCategory(category));
+    if (!accessoriesCategory) {
+      return;
+    }
+
+    const selectedSet = this.selectedCategoryValues[this.categoryKey(accessoriesCategory)];
+    if (!selectedSet) {
+      return;
+    }
+
+    if (this.isAllAccessoriesRoute()) {
+      const allProductsValue = accessoriesCategory.values.find((value) => String(value.id) === 'all_accessories');
+      if (!allProductsValue) {
+        return;
+      }
+      selectedSet.clear();
+      selectedSet.add(this.getNormalizedCategoryValue(allProductsValue));
+      return;
+    }
+
+    const currentProductId = this.productId || this.toNumber(this.params?.product_id);
+    if (!currentProductId) {
+      return;
+    }
+
+    const currentAccessory = accessoriesCategory.values.find(
+      (value) => this.toNumber(value.id) === currentProductId
+    );
+    if (!currentAccessory) {
+      return;
+    }
+
+    selectedSet.clear();
+    selectedSet.add(this.getNormalizedCategoryValue(currentAccessory));
   }
 
   private applyGridColumnsFromQueryParams(queryParams: Record<string, any>): void {
@@ -758,7 +941,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     delete nextQueryParams['cols'];
     delete nextQueryParams['columns'];
     const gridForQuery = this.forceListByMobileViewport ? this.lastDesktopGridColumns : this.gridColumns;
-    if ([1, 2, 3, 4].includes(gridForQuery) && gridForQuery !== 3) {
+    if ([1, 2, 3, 4].includes(gridForQuery) && gridForQuery !== 4) {
       nextQueryParams['grid'] = String(gridForQuery);
     } else {
       delete nextQueryParams['grid'];
@@ -900,7 +1083,11 @@ export class ProductListingComponent implements OnInit, OnDestroy {
 
     return this.categories
       .map((category) => {
-        const allValues = Array.isArray(category?.values) ? category.values : [];
+        if (this.isSupplierCategory(category)) {
+          return null;
+        }
+
+        const allValues = this.getOrderedCategoryValues(category);
         if (!allValues.length) {
           return null;
         }
@@ -910,18 +1097,35 @@ export class ProductListingComponent implements OnInit, OnDestroy {
           ? allValues
           : allValues.filter((value) => this.getNormalizedCategoryValue(value).includes(normalizedSearch));
 
-        if (!values.length) {
+        const visibleValues = values.filter((value) => this.shouldDisplayCategoryValue(value));
+
+        if (!visibleValues.length) {
           return null;
         }
 
         return {
           category,
-          values,
-          totalOptionCount: values.length,
+          values: visibleValues,
+          totalOptionCount: visibleValues.length,
           selectedOptionCount: this.selectedCategoryValues[this.categoryKey(category)]?.size || 0
         } as ListingFilterCategoryView;
       })
       .filter((view): view is ListingFilterCategoryView => !!view);
+  }
+
+  private getOrderedCategoryValues(category: ListingCategory): ListingCategoryValue[] {
+    const values = Array.isArray(category?.values) ? [...category.values] : [];
+    if (!this.isAccessoriesCategory(category)) {
+      return values;
+    }
+
+    const allProductsIndex = values.findIndex((value) => String(value?.id) === 'all_accessories');
+    if (allProductsIndex > 0) {
+      const [allProductsValue] = values.splice(allProductsIndex, 1);
+      values.unshift(allProductsValue);
+    }
+
+    return values;
   }
 
   toggleFilterGroup(category: ListingCategory): void {
@@ -971,7 +1175,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
 
   getSortLabel(sortBy: SortKey): string {
     const option = this.sortOptions.find((sortOption) => sortOption.value === sortBy);
-    return option?.label || 'Featured';
+    return option?.label || 'Default sorting';
   }
 
   private scheduleListingFetch(resetPage: boolean, delayMs = 0): void {
@@ -1006,6 +1210,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
       this.fabricGroups = [];
       this.paginatedFabricGroups = [];
       this.selectedFabricVariantByGroup = {};
+      this.hoveredFabricVariantByGroup = {};
       this.fabricColorPopupGroupKey = null;
       this.lastRenderedFabricGroupImageMap.clear();
       this.listingCardImageSrcBySlot.clear();
@@ -1015,30 +1220,34 @@ export class ProductListingComponent implements OnInit, OnDestroy {
       return;
     }
 
-    const isFabricMode = this.isFabricViewMode;
+    const isAccessoryListing = this.isAccessoriesListing;
+    const isFabricMode = !isAccessoryListing && this.isFabricViewMode;
     const page = isFabricMode ? 1 : this.pageIndex + 1;
     const perPage = isFabricMode ? this.fabricFetchPerPage : this.pageSize;
     const sort = this.sortBy === 'defaultsorting' ? '' : this.sortBy;
     const filterData = this.buildFilterPayload();
     const requestVersion = ++this.listRequestVersion;
+    const listRequest$: any = isAccessoryListing
+      ? this.fetchAccessoryListingProducts(page, perPage)
+      : this.apiService.getFabricListView(
+        this.params,
+        this.fieldscategoryid,
+        {
+          page,
+          filter_data: filterData,
+          sort
+        },
+        page,
+        perPage
+      );
 
     this.listRequestSub?.unsubscribe();
     this.listErrorMessage = null;
     this.isListLoading = true;
-    this.listRequestSub = this.apiService.getFabricListView(
-      this.params,
-      this.fieldscategoryid,
-      {
-        page,
-        filter_data: filterData,
-        sort
-      },
-      page,
-      perPage
-    ).pipe(
+    this.listRequestSub = listRequest$.pipe(
       takeUntil(this.destroy$),
-      map((response: any) => this.parseListingResponse(response, page, perPage)),
-      switchMap((parsed) => {
+      map((response: any) => isAccessoryListing ? response : this.parseListingResponse(response, page, perPage)),
+      switchMap((parsed: any) => {
         if (!isFabricMode || parsed.totalPages <= 1) {
           return of(parsed);
         }
@@ -1066,6 +1275,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
         this.fabricGroups = [];
         this.paginatedFabricGroups = [];
         this.selectedFabricVariantByGroup = {};
+        this.hoveredFabricVariantByGroup = {};
         this.fabricColorPopupGroupKey = null;
         this.lastRenderedFabricGroupImageMap.clear();
         this.listingCardImageSrcBySlot.clear();
@@ -1081,7 +1291,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
         this.isListLoading = false;
         this.cd.markForCheck();
       })
-    ).subscribe((parsed) => {
+    ).subscribe((parsed: any) => {
       if (requestVersion !== this.listRequestVersion || !parsed) {
         return;
       }
@@ -1093,8 +1303,10 @@ export class ProductListingComponent implements OnInit, OnDestroy {
         this.totalProducts = parsed.total;
         this.totalPages = parsed.totalPages;
         this.pageIndex = Math.max(parsed.currentPage - 1, 0);
-        this.pageSize = parsed.perPage;
-        this.mergePageSizeOption(parsed.perPage);
+        if (!isAccessoryListing) {
+          this.pageSize = parsed.perPage;
+          this.mergePageSizeOption(parsed.perPage);
+        }
         this.paginatedFabricGroups = [];
       }
       this.prepareListingCardCompositions();
@@ -1150,6 +1362,102 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     );
   }
 
+  private fetchAccessoryListingProducts(page: number, perPage: number) {
+    if (this.isAllAccessoriesRoute()) {
+      return this.fetchAllAccessoriesListingProducts(page, perPage);
+    }
+
+    const accessoryField = this.getAccessoryOptionField();
+    const recipeId = this.listingRecipeId || this.productId || this.toNumber(this.params?.product_id);
+
+    if (!accessoryField || !recipeId) {
+      return of(this.parseAccessoriesListingResponse([accessoryField].filter(Boolean), page, perPage));
+    }
+
+    return this.apiService.filterbasedlist(
+      this.params,
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      0
+    ).pipe(
+      switchMap((filterResponse: any) => {
+        const filterData = filterResponse?.[0]?.data || {};
+        this.selectedAccessorySupplierId = this.toNumber(
+          filterData?.selectsupplierid || this.selectedAccessorySupplierId
+        );
+        const optionFilter = filterData?.optionarray?.[accessoryField.fieldid] || '';
+
+        return this.apiService.getOptionlist(
+          this.params,
+          this.extractFieldLevel(accessoryField),
+          3,
+          0,
+          Number(accessoryField.fieldid),
+          optionFilter,
+          recipeId,
+          page,
+          perPage
+        );
+      }),
+      map((response: any) => this.parseAccessoriesListingResponse(response, page, perPage, accessoryField)),
+      catchError((err) => {
+        console.error('Error loading accessory listing options', err);
+        return of(this.parseAccessoriesListingResponse([accessoryField], page, perPage));
+      })
+    );
+  }
+
+  private fetchAllAccessoriesListingProducts(page: number, perPage: number) {
+    const accessoryProducts = this.accessoriesCatalogProducts
+      .filter((product: any) => this.toNumber(product?.pei_productid || product?.id) > 0);
+    const safePerPage = Math.max(this.toPositiveInt(perPage, 0), 1);
+    const currentPage = Math.max(this.toPositiveInt(page, 1), 1);
+
+    if (!accessoryProducts.length) {
+      return of(this.parseAccessoriesListingResponse([], page, perPage));
+    }
+
+    return from(accessoryProducts).pipe(
+      mergeMap(
+        (product: any) => this.fetchAccessoryOptionsForProduct(product, safePerPage),
+        4
+      ),
+      reduce((allItems, productItems) => {
+        if (Array.isArray(productItems) && productItems.length) {
+          allItems.push(...productItems);
+        }
+        return allItems;
+      }, [] as ListingProductItem[]),
+      map((groupedItems) => {
+        const items = groupedItems
+          .filter((item) => item && typeof item === 'object')
+          .map((item, index) => this.hydrateListingProduct(item, index));
+        const totalProducts = items.length;
+        const totalPages = Math.max(Math.ceil(totalProducts / safePerPage), 1);
+        const safeCurrentPage = Math.min(currentPage, totalPages);
+        const startIndex = (safeCurrentPage - 1) * safePerPage;
+        const pagedItems = items.slice(startIndex, startIndex + safePerPage);
+
+        return {
+          items: pagedItems,
+          total: totalProducts,
+          totalPages,
+          currentPage: safeCurrentPage,
+          perPage: safePerPage
+        };
+      }),
+      catchError((err) => {
+        console.error('Error loading all accessories listing options', err);
+        return of(this.parseAccessoriesListingResponse([], page, perPage));
+      })
+    );
+  }
+
   private buildFilterPayload(): Record<string, string> {
     const filterData: Record<string, string> = {};
 
@@ -1161,6 +1469,10 @@ export class ProductListingComponent implements OnInit, OnDestroy {
 
       const selectedNames = this.getSelectedCategoryNames(category, selectedSet);
       if (!selectedNames.length) {
+        return;
+      }
+
+       if (this.isAccessoriesCategory(category) && selectedNames.some((name) => this.normalize(name) === this.normalize('All Products'))) {
         return;
       }
 
@@ -1187,6 +1499,38 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     return Array.from(new Set(selectedNames));
   }
 
+  private isAllAccessoriesRoute(): boolean {
+    const candidates = [
+      this.params?.product,
+      this.route.snapshot.params['product'],
+      this.route.snapshot.queryParams['product'],
+      this.productSlug,
+      this.router.url
+    ];
+
+    return candidates.some((candidate) => String(candidate || '').toLowerCase().includes('all_accessories'));
+  }
+
+  get listingHeaderDisplayTitle(): string {
+    return this.isAllAccessoriesRoute() ? 'All Products' : this.productTitle;
+  }
+
+  get shouldShowListingBreadcrumb(): boolean {
+    return !this.showListingBanner && !this.isAllAccessoriesRoute();
+  }
+
+  get shouldShowHeaderDescriptionLayout(): boolean {
+    if (this.isAccessoriesListing && this.isAllAccessoriesRoute()) {
+      return false;
+    }
+
+    return !!(this.shouldShowListingBreadcrumb || this.listingHeaderDisplayTitle || this.productDescription || this.shouldShowHeaderInlineBanner);
+  }
+
+  get shouldShowHeaderInlineBanner(): boolean {
+    return !!this.inlineBannerUrl && !(this.isAccessoriesListing && this.isAllAccessoriesRoute());
+  }
+
   private getFabricColorPreviewLimit(): number {
     if (this.isMobileViewport) {
       return this.fabricColorPreviewLimitMobile;
@@ -1199,6 +1543,119 @@ export class ProductListingComponent implements OnInit, OnDestroy {
 
   private normalizeFilterKey(name: string): string {
     return String(name || '').trim().toLowerCase().replace(/\s+/g, '');
+  }
+
+  private extractParametersData(response: any): any[] {
+    if (Array.isArray(response?.data)) {
+      return response.data;
+    }
+    if (Array.isArray(response?.[0]?.data)) {
+      return response[0].data;
+    }
+    if (Array.isArray(response?.result?.data)) {
+      return response.result.data;
+    }
+    return [];
+  }
+
+  private extractFieldLevel(field: any): number {
+    return Number(field?.level || field?.fieldlevel || 1);
+  }
+
+  private getAccessoryOptionField(): any | null {
+    const topLevelField = this.listingParametersData.find((field: any) =>
+      Number(field?.fieldtypeid) === 3 && this.extractFieldLevel(field) === 1
+    );
+    if (topLevelField) {
+      return topLevelField;
+    }
+
+    return this.listingParametersData.find((field: any) => Number(field?.fieldtypeid) === 3) || null;
+  }
+
+  private getAccessoryOptionFieldFromParameters(parametersData: any[]): any | null {
+    const topLevelField = parametersData.find((field: any) =>
+      Number(field?.fieldtypeid) === 3 && this.extractFieldLevel(field) === 1
+    );
+    if (topLevelField) {
+      return topLevelField;
+    }
+
+    return parametersData.find((field: any) => Number(field?.fieldtypeid) === 3) || null;
+  }
+
+  private fetchAccessoryOptionsForProduct(product: any, perPage: number = 2000): Observable<ListingProductItem[]> {
+    const productId = this.toNumber(product?.pei_productid || product?.id);
+    const recipeId = this.toNumber(product?.recipeid || product?.recipe_id || productId);
+
+    if (!productId || !recipeId) {
+      return of([]);
+    }
+
+    const cached = this.accessoryOptionsByProductCache.get(productId);
+    if (cached) {
+      return of(cached);
+    }
+
+    const requestParams = {
+      ...this.params,
+      product_id: productId
+    };
+
+    return this.apiService.getProductParameters(requestParams, recipeId).pipe(
+      map((response: any) => this.extractParametersData(response)),
+      switchMap((parametersData: any[]) => {
+        const accessoryField = this.getAccessoryOptionFieldFromParameters(parametersData);
+        if (!accessoryField) {
+          return of([] as ListingProductItem[]);
+        }
+
+        return this.apiService.filterbasedlist(
+          requestParams,
+          '',
+          '',
+          '',
+          '',
+          '',
+          '',
+          '',
+          0
+        ).pipe(
+          switchMap((filterResponse: any) => {
+            const filterData = filterResponse?.[0]?.data || {};
+            const optionFilter = filterData?.optionarray?.[accessoryField.fieldid] || '';
+
+            return this.apiService.getOptionlist(
+              requestParams,
+              this.extractFieldLevel(accessoryField),
+              3,
+              0,
+              Number(accessoryField.fieldid),
+              optionFilter,
+              recipeId,
+              1,
+              perPage
+            );
+          }),
+          map((response: any) => {
+            const optionFields = this.extractAccessoryOptionFields(response);
+            const items = optionFields
+              .flatMap((field) =>
+                this.extractOptionsFromAccessoryField(field).map((option, index) =>
+                  this.mapAccessoryOptionToListingProductForProduct(option, field, index, product)
+                )
+              )
+              .filter((item) => item && String(item.fabricname || item.productname || '').trim());
+            this.accessoryOptionsByProductCache.set(productId, items);
+            return items;
+          })
+        );
+      }),
+      catchError((err) => {
+        console.error(`Error loading accessory options for product ${productId}`, err);
+        return of([]);
+      })
+    );
   }
 
   private parseListingResponse(
@@ -1252,12 +1709,174 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     };
   }
 
+  private parseAccessoriesListingResponse(
+    response: any,
+    fallbackPage: number,
+    fallbackPerPage: number,
+    fallbackField: any = null
+  ): {
+    items: ListingProductItem[];
+    total: number;
+    totalPages: number;
+    currentPage: number;
+    perPage: number;
+  } {
+    const optionFields = this.extractAccessoryOptionFields(response);
+    if (!optionFields.length && fallbackField) {
+      optionFields.push(fallbackField);
+    }
+    const allItems = optionFields
+      .flatMap((field) => this.extractOptionsFromAccessoryField(field)
+        .map((option, index) => this.mapAccessoryOptionToListingProduct(option, field, index)))
+      .filter((item) => item && String(item.fabricname || item.productname || '').trim())
+      .map((item, index) => this.hydrateListingProduct(item, index));
+
+    const root = Array.isArray(response) ? response[0] : response;
+    const perPage = this.toPositiveInt(
+      root?.per_page ?? root?.perpage ?? root?.perPage ?? fallbackPerPage,
+      fallbackPerPage
+    );
+    const total = this.toPositiveInt(
+      root?.totalrows ?? root?.total_rows ?? root?.total ?? allItems.length,
+      allItems.length
+    );
+    let totalPages = this.toPositiveInt(root?.total_pages ?? root?.totalPages, 0);
+    if (totalPages <= 0) {
+      totalPages = perPage > 0 ? Math.ceil(total / perPage) : 0;
+    }
+
+    const currentPage = this.toPositiveInt(
+      root?.currentpage ?? root?.current_page ?? fallbackPage,
+      fallbackPage
+    );
+    const safeCurrentPage = totalPages > 0 ? Math.min(currentPage, totalPages) : currentPage;
+    const startIndex = Math.max((safeCurrentPage - 1) * perPage, 0);
+    const items = perPage > 0 ? allItems.slice(startIndex, startIndex + perPage) : allItems;
+
+    return {
+      items,
+      total: Math.max(total, allItems.length),
+      totalPages,
+      currentPage: safeCurrentPage,
+      perPage
+    };
+  }
+
+  private extractAccessoryOptionFields(response: any): any[] {
+    const roots = Array.isArray(response) ? response : [response];
+    const fields: any[] = [];
+
+    roots.forEach((root) => {
+      const data = root?.data ?? root?.result?.data;
+      if (Array.isArray(data)) {
+        data.forEach((entry) => {
+          if (entry && typeof entry === 'object') {
+            fields.push(entry);
+          }
+        });
+      }
+
+      if (Array.isArray(root?.optionsvalue)) {
+        fields.push(root);
+      }
+    });
+
+    return fields;
+  }
+
+  private extractOptionsFromAccessoryField(field: any): any[] {
+    const options = Array.isArray(field?.optionsvalue)
+      ? field.optionsvalue
+      : (Array.isArray(field?.options) ? field.options : []);
+
+    return options.filter((option: any) => option && option?.availableForEcommerce !== 0);
+  }
+
+  private mapAccessoryOptionToListingProduct(option: any, field: any, fallbackIndex: number): ListingProductItem {
+    const fieldId = this.toNumber(option?.fieldid || field?.fieldid);
+    const optionId = this.toNumber(option?.optionid ?? option?.id ?? option?.valueid);
+    const optionName = String(
+      option?.optionname || option?.name || option?.label || option?.value || `Accessory ${fallbackIndex + 1}`
+    ).trim();
+    const optionImage = String(option?.optionimage || option?.option_image || option?.image || '').trim();
+    const unitCost = option?.ecom_unitcost ?? option?.unitcost ?? option?.unit_cost;
+    const resolvedPrice =
+      unitCost ?? option?.minprice ?? option?.minimum_price ?? option?.price ?? option?.finalprice ?? 0;
+
+    return {
+      category: this.accessoriesProductCategoryId,
+      pei_productid: this.productId || this.toNumber(this.params?.product_id),
+      productname: this.productTitle,
+      fabricname: optionName || this.productTitle,
+      fabric_name: optionName || this.productTitle,
+      colorname: '',
+      color_name: '',
+      fd_id: fieldId,
+      fabricid: fieldId,
+      cd_id: 0,
+      colorid: 0,
+      groupid: optionId,
+      pricegroupid: optionId,
+      actualPriceGroupId: this.toNumber(option?.pricegroupid || option?.actualPriceGroupId),
+      supplierid: this.toNumber(option?.supplierid || option?.supplier_id || this.selectedAccessorySupplierId),
+      fieldid: fieldId,
+      fieldname: String(field?.fieldname || field?.labelname || 'Accessories').trim(),
+      optionid: optionId,
+      fieldoptionlinkid: this.toNumber(option?.fieldoptionlinkid),
+      optionimage: optionImage,
+      image: optionImage,
+      metadescription: option?.metadescription || option?.meta_description || '',
+      ecomdescription: option?.ecomdescription || option?.description || option?.metadescription || option?.meta_description || '',
+      ecom_unitcost: unitCost,
+      unitcost: unitCost,
+      minprice: resolvedPrice,
+      minimum_price: resolvedPrice,
+      price: resolvedPrice,
+      prices: option?.prices ?? resolvedPrice,
+      finalprice: option?.finalprice ?? resolvedPrice
+    };
+  }
+
+  private mapAccessoryOptionToListingProductForProduct(
+    option: any,
+    field: any,
+    fallbackIndex: number,
+    product: any
+  ): ListingProductItem {
+    const mapped = this.mapAccessoryOptionToListingProduct(option, field, fallbackIndex);
+    const productId = this.toNumber(product?.pei_productid || product?.id);
+    const productName = String(product?.pei_ecomProductName || product?.label || mapped.productname || '').trim();
+
+    return {
+      ...mapped,
+      pei_productid: productId || mapped.pei_productid,
+      productname: productName || mapped.productname,
+      product_name: productName || mapped['product_name'],
+      category: this.accessoriesProductCategoryId
+    };
+  }
+
   private mergePageSizeOption(size: number): void {
     const next = this.toPositiveInt(size, 0);
     if (!next || this.pageSizeOptions.includes(next)) {
       return;
     }
     this.pageSizeOptions = [...this.pageSizeOptions, next].sort((a, b) => a - b);
+  }
+
+  private shouldAutoLoadMoreAllAccessories(): boolean {
+    return false;
+  }
+
+  private loadNextAllAccessoriesChunk(): void {
+    if (!this.shouldAutoLoadMoreAllAccessories()) {
+      return;
+    }
+
+    this.isLoadingMoreAllAccessories = true;
+    const nextPage = this.loadedAllAccessoriesChunkPages + 1;
+    this.pageIndex = nextPage - 1;
+    this.fetchListingProducts(false);
   }
 
   private updateFabricGroupsPagination(): void {
@@ -1554,6 +2173,38 @@ export class ProductListingComponent implements OnInit, OnDestroy {
       return;
     }
 
+    if (this.isAccessoriesListing && this.isAllAccessoriesRoute()) {
+      const targetProductId = this.toNumber(product?.pei_productid || this.productId);
+      const targetProductName = String(product?.productname || product?.['product_name'] || this.productTitle || '').trim();
+      const productSlug = this.slugify(targetProductName || this.productTitle || 'product');
+      const selectionLabel = this.buildSelectionLabel(product);
+      const selectionSlug = this.slugify(selectionLabel || this.getProductDisplayName(product) || 'single_view');
+      const fabricId = this.toNumber(product.fd_id || product.fabricid);
+      const colorId = this.toNumber(product.cd_id || product.colorid);
+      const pricingGroup = this.toNumber(product.groupid || product.pricegroupid);
+      const supplier = this.toNumber(product.supplierid || product.supplier_id);
+
+      this.saveListingScrollPosition();
+      this.router.navigate(
+        [
+          '/',
+          targetProductId,
+          productSlug,
+          selectionSlug,
+          fabricId,
+          colorId,
+          pricingGroup,
+          supplier
+        ],
+        {
+          state: {
+            listingReturnUrl: this.router.url
+          }
+        }
+      );
+      return;
+    }
+
     if (this.productDataPayload) {
       this.productPreloadService.set(this.productId, this.productDataPayload);
     }
@@ -1592,6 +2243,360 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     event.preventDefault();
     event.stopPropagation();
     this.openOrderForm(product);
+  }
+
+  addToCart(product: ListingProductItem): void {
+    const cartProductId = this.getEffectiveCartProductId();
+    if (!cartProductId) {
+      console.error('No cart product ID available');
+      return;
+    }
+
+    if (this.isAccessoriesListing) {
+      this.addAccessoryProductToCart(product);
+      return;
+    }
+
+    this.openOrderForm(product);
+  }
+
+  onAccessoryAddToCartClick(product: ListingProductItem, event: Event): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.addAccessoryProductToCart(product);
+  }
+
+  private addAccessoryProductToCart(product: ListingProductItem): void {
+    if (this.isAddingAccessoryToCart) {
+      return;
+    }
+
+    const cartProductId = this.getEffectiveCartProductId();
+    if (!cartProductId) {
+      console.error('No cart product ID available');
+      return;
+    }
+
+    this.isAddingAccessoryToCart = true;
+    this.addingAccessoryCartKey = this.getAccessoryCartLoadingKey(product);
+    this.buildAccessoriesPriceData(product).pipe(
+      takeUntil(this.destroy$)
+    ).subscribe({
+      next: (priceData) => {
+        this.pricedata = priceData;
+        const jsondata = this.buildAccessoriesCartFormData(product);
+        this.callAddToCartAPI(product, cartProductId, jsondata);
+      },
+      error: (err) => {
+        this.isAddingAccessoryToCart = false;
+        this.addingAccessoryCartKey = null;
+        console.error('Accessory price calculation failed:', err);
+        Swal.fire({
+          title: 'Error',
+          text: 'Failed to calculate accessory price. Please try again.',
+          icon: 'error'
+        });
+        this.cd.markForCheck();
+      }
+    });
+  }
+
+  private callAddToCartAPI(product: ListingProductItem, cartProductId: string, jsondata: any[]): void {
+    const request = this.buildAccessoryListingCartRequest(product);
+
+    this.buildAccessoryVisualizerImage(product).pipe(
+      switchMap((visualizerImage) => this.apiService.addToCart(
+        jsondata,
+        cartProductId,
+        request.productId,
+        request.apiUrl,
+        request.cartproductName,
+        request.priceData,
+        request.vatpercentage,
+        request.vatName,
+        request.currenturl,
+        request.productName,
+        request.categoryId,
+        visualizerImage,
+        'add_to_cart',
+        request.colorid,
+        request.fabricid
+      )),
+      takeUntil(this.destroy$)
+    ).subscribe({
+      next: (response) => {
+        this.isAddingAccessoryToCart = false;
+        this.addingAccessoryCartKey = null;
+        if (response.success) {
+          Swal.fire({
+            title: 'Added to Cart!',
+            text: 'Your product has been added successfully.',
+            icon: 'success',
+            showConfirmButton: false,
+            timer: 3000,
+            background: '#fefefe',
+            color: '#333',
+            customClass: {
+              popup: 'small-toast'
+            }
+          }).then(() => {
+            window.location.href = environment.site + '/cart';
+          });
+        } else {
+          Swal.fire({
+            title: 'Error',
+            text: response.message || 'Failed to add to cart.',
+            icon: 'error'
+          });
+        }
+        this.cd.markForCheck();
+      },
+      error: (err) => {
+        this.isAddingAccessoryToCart = false;
+        this.addingAccessoryCartKey = null;
+        console.error('Add to cart error:', err);
+        Swal.fire({
+          title: 'Error',
+          text: 'Failed to add product to cart. Please try again.',
+          icon: 'error'
+        });
+        this.cd.markForCheck();
+      }
+    });
+  }
+
+  isAccessoryCartLoading(product: ListingProductItem): boolean {
+    return this.isAddingAccessoryToCart && this.addingAccessoryCartKey === this.getAccessoryCartLoadingKey(product);
+  }
+
+  private getAccessoryCartLoadingKey(product: ListingProductItem): string {
+    const productId = this.toNumber(product?.pei_productid || product?.['productid'] || this.productId);
+    const optionId = this.toNumber(product?.['optionid'] || product?.groupid || product?.pricegroupid);
+    const fieldId = this.toNumber(product?.['fieldid'] || product?.fd_id || product?.fabricid);
+    return `${productId}:${fieldId}:${optionId}`;
+  }
+
+  private buildProductTitleForCart(product: ListingProductItem): string {
+    const ecomproductname = String(this.productTitle || product.productname || '').trim();
+    const fabricname = String(product.fabricname || product.fabric_name || '').trim();
+    const colorname = String(product.colorname || product.color_name || '').trim();
+    let extras = '';
+
+    if (fabricname && colorname) {
+      extras = `${fabricname} ${colorname}`;
+    } else if (fabricname) {
+      extras = fabricname;
+    } else if (colorname) {
+      extras = colorname;
+    }
+
+    if (this.isAccessoriesListing) {
+      extras = this.buildSelectionLabel(product).replace(/-/g, ' ');
+    }
+
+    return extras ? `${ecomproductname} - ${extras}` : ecomproductname;
+  }
+
+  private buildAccessoryListingCartRequest(product: ListingProductItem): {
+    productId: number;
+    apiUrl: string;
+    cartproductName: string;
+    priceData: any;
+    vatpercentage: number;
+    vatName: string;
+    currenturl: string;
+    productName: string;
+    categoryId: number;
+    visualizerImage: string;
+    colorid: number;
+    fabricid: number;
+  } {
+    return {
+      productId: Number(this.productId),
+      apiUrl: environment.site,
+      cartproductName: this.buildProductTitleForCart(product),
+      priceData: this.pricedata,
+      vatpercentage: this.vatpercentage,
+      vatName: this.vatname,
+      currenturl: window.location.href,
+      productName: String(product.productname || this.productTitle || 'Product').trim(),
+      categoryId: 0,
+      visualizerImage: this.getListingCardImage(product) || this.getProductImage(product) || 'assets/no-image.jpg',
+      colorid: this.toNumber(product.cd_id || product.colorid),
+      fabricid: this.toNumber(product.fd_id || product.fabricid)
+    };
+  }
+
+  private buildAccessoryVisualizerImage(product: ListingProductItem): Observable<string> {
+    const imageSrc = this.getListingCardImage(product) || this.getProductImage(product) || 'assets/no-image.jpg';
+
+    if (!this.isAccessoriesListing) {
+      return of(imageSrc);
+    }
+
+    return from(this.convertImageSourceToJpegDataUrl(imageSrc)).pipe(
+      catchError((error) => {
+        console.warn('Failed to convert accessory visualizer image to JPEG data URL:', error);
+        return of(imageSrc);
+      })
+    );
+  }
+
+  private convertImageSourceToJpegDataUrl(imageSrc: string): Promise<string> {
+    const normalizedSrc = String(imageSrc || '').trim();
+    const maxDimension = 700;
+    const quality = 0.35;
+
+    if (!normalizedSrc) {
+      return Promise.resolve('');
+    }
+
+    if (normalizedSrc.startsWith('data:image/jpeg')) {
+      return Promise.resolve(normalizedSrc);
+    }
+
+    return new Promise((resolve) => {
+      const image = new Image();
+      image.crossOrigin = 'anonymous';
+
+      image.onload = () => {
+        const canvas = document.createElement('canvas');
+        const context = canvas.getContext('2d');
+
+        if (!context) {
+          resolve(normalizedSrc);
+          return;
+        }
+
+        const sourceWidth = image.naturalWidth || image.width;
+        const sourceHeight = image.naturalHeight || image.height;
+        const largestSide = Math.max(sourceWidth, sourceHeight);
+        const scale = largestSide > maxDimension ? maxDimension / largestSide : 1;
+
+        canvas.width = Math.max(1, Math.round(sourceWidth * scale));
+        canvas.height = Math.max(1, Math.round(sourceHeight * scale));
+        context.fillStyle = '#ffffff';
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+
+      image.onerror = () => resolve(normalizedSrc);
+      image.src = normalizedSrc;
+    });
+  }
+
+  private buildAccessoriesCartFormData(product: ListingProductItem): any[] {
+    const selectedAccessoryFieldId = this.toNumber(product['fieldid'] || product.fd_id || product.fabricid);
+    const selectedAccessoryOptionId = this.toNumber(product['optionid'] || product.groupid || product.pricegroupid);
+    const selectedAccessoryOptionName = String(product.fabricname || product.fabric_name || product.productname || '').trim();
+    const selectedAccessoryFieldOptionLinkId = this.toNumber(product['fieldoptionlinkid']);
+
+    return this.parameters_data.map((field) => {
+      const fieldOptions = this.getPayloadFieldOptions(field);
+      const defaultOption = this.getDefaultPayloadOption(field, fieldOptions);
+      const selectedAccessoryOption = +field.fieldtypeid === 3 && +field.fieldid === selectedAccessoryFieldId
+        ? this.getAccessoryPayloadOption(fieldOptions, product, selectedAccessoryOptionId, selectedAccessoryOptionName, selectedAccessoryFieldOptionLinkId)
+        : null;
+
+      const item: any = {
+        id: +field.fieldid,
+        labelname: field.fieldname,
+        value: field.value ?? null,
+        valueid: field.valueid ?? null,
+        type: field.fieldtypeid,
+        optionid: field.optionid ?? null,
+        optionvalue: Array.isArray(field.optionvalue) ? field.optionvalue : [],
+        optionquantity: field.optionquantity ?? null,
+        issubfabric: field.issubfabric ?? 0,
+        labelnamecode: field.labelnamecode,
+        fabricorcolor: field.fabricorcolor || 0,
+        widthfraction: field.widthfraction || null,
+        widthfractiontext: field.widthfractiontext || null,
+        dropfraction: field.dropfraction || null,
+        dropfractiontext: field.dropfractiontext || null,
+        showfieldonjob: field.showfieldonjob,
+        subchild: Array.isArray(field.subchild) ? field.subchild : [],
+        showFieldOnCustomerPortal: field.showFieldOnCustomerPortal,
+        globaledit: false,
+        numberfraction: field.numberfraction || null,
+        numberfractiontext: field.numberfractiontext || null,
+        fieldlevel: field.fieldlevel,
+        mandatory: field.mandatory,
+        fieldInformation: field.fieldInformation || null,
+        optiondefault: field.optiondefault || field.optionid || null,
+        optionsvalue: fieldOptions,
+        editruleoverride: field.editruleoverride === 1 ? 1 : 0,
+        fieldtypeid: field.fieldtypeid,
+        fieldid: field.fieldid,
+        fieldname: field.fieldname
+      };
+
+      if (+field.fieldtypeid === 34 && defaultOption) {
+        item.value = String(defaultOption.optionid);
+        item.valueid = defaultOption.fieldoptionlinkid ? String(defaultOption.fieldoptionlinkid) : String(defaultOption.optionid);
+        item.optionid = String(defaultOption.optionid);
+        item.optionvalue = [defaultOption];
+        item.optionquantity = String(defaultOption.optionqty || defaultOption.optionquantity || 1);
+        item.optiondefault = String(defaultOption.optionid);
+      } else if (+field.fieldtypeid === 14) {
+        item.value = '1';
+      } else if (+field.fieldtypeid === 3 && +field.fieldid === selectedAccessoryFieldId && selectedAccessoryOption) {
+        item.value = String(selectedAccessoryOption.optionname || selectedAccessoryOptionName || '');
+        item.valueid = selectedAccessoryOption.fieldoptionlinkid ? String(selectedAccessoryOption.fieldoptionlinkid) : null;
+        item.optionid = String(selectedAccessoryOption.optionid || selectedAccessoryOptionId || '');
+        item.optionvalue = [selectedAccessoryOption];
+        item.optionquantity = String(selectedAccessoryOption.optionqty || selectedAccessoryOption.optionquantity || 1);
+        item.optiondefault = String(selectedAccessoryOption.optionid || selectedAccessoryOptionId || '');
+      } else if ([18, 29].includes(+field.fieldtypeid)) {
+        item.value = null;
+        item.valueid = null;
+        item.optionid = null;
+        item.optionvalue = [];
+        item.optionquantity = null;
+      }
+
+      return item;
+    });
+  }
+
+  private buildAccessoryPriceOptionData(product: ListingProductItem): any[] {
+    const accessoryFieldId = this.toNumber(product['fieldid'] || product.fd_id || product.fabricid);
+    const accessoryOptionId = this.toNumber(product['optionid'] || product.groupid || product.pricegroupid);
+    const accessoryOptionName = String(product.fabricname || product.fabric_name || product.productname || '').trim();
+    const accessoryFieldOptionLinkId = this.toNumber(product['fieldoptionlinkid']);
+    const unitField = this.parameters_data.find((field: any) => +field.fieldtypeid === 34);
+    const qtyField = this.parameters_data.find((field: any) => +field.fieldtypeid === 14);
+    const priceGroupField = this.parameters_data.find((field: any) => +field.fieldtypeid === 13);
+    const supplierField = this.parameters_data.find((field: any) => +field.fieldtypeid === 17);
+    const accessoryField = this.parameters_data.find(
+      (field: any) => +field.fieldid === accessoryFieldId && +field.fieldtypeid === 3
+    );
+
+    const unitOption = this.getDefaultPayloadOption(unitField, this.getPayloadFieldOptions(unitField));
+    const pricingOption = this.findPayloadOptionById(
+      this.getPayloadFieldOptions(priceGroupField),
+      this.toNumber(product['actualPriceGroupId'] || product.groupid || product.pricegroupid)
+    ) || this.getDefaultPayloadOption(priceGroupField, this.getPayloadFieldOptions(priceGroupField));
+    const supplierOption = this.findPayloadOptionById(
+      this.getPayloadFieldOptions(supplierField),
+      this.toNumber(product.supplierid || product.supplier_id)
+    ) || this.getDefaultPayloadOption(supplierField, this.getPayloadFieldOptions(supplierField));
+    const accessoryOption = this.getAccessoryPayloadOption(
+      this.getPayloadFieldOptions(accessoryField),
+      product,
+      accessoryOptionId,
+      accessoryOptionName,
+      accessoryFieldOptionLinkId
+    );
+
+    return [
+      unitField && unitOption ? this.buildSelectedOptionPayload(unitField, unitOption) : null,
+      qtyField ? this.buildSyntheticSelectedOptionPayload(qtyField, 1, 1) : null,
+      priceGroupField && pricingOption ? this.buildSelectedOptionPayload(priceGroupField, pricingOption) : null,
+      supplierField && supplierOption ? this.buildSelectedOptionPayload(supplierField, supplierOption) : null,
+      accessoryField && accessoryOption ? this.buildSelectedOptionPayload(accessoryField, accessoryOption) : null
+    ].filter((item): item is any => !!item);
   }
 
   isWishlisted(product: ListingProductItem): boolean {
@@ -2198,11 +3203,17 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     const displayName = fabricName && colorName
       ? `${fabricName} ${colorName}`
       : colorName || fabricName || this.productTitle;
-    const descriptionRaw = String(product?.['ecomdescription'] || '').trim();
+    const descriptionRaw = String(
+      product?.['metadescription'] ||
+      product?.['meta_description'] ||
+      product?.['ecomdescription'] ||
+      product?.['description'] ||
+      ''
+    ).trim();
     const description = descriptionRaw
       ? (descriptionRaw.length > 95 ? `${descriptionRaw.slice(0, 95)}...` : descriptionRaw)
-      : 'Stylish and versatile design for any space.';
-    const originalPrice = this.toNumber(product?.minprice ?? product?.minimum_price ?? product?.price);
+      : '';
+    const originalPrice = this.resolveProductCardPrice(product);
     const offerPercentRaw = this.toNumber(
       product?.extraoffer ?? product?.extra_offer ?? product?.['extra offer']
     );
@@ -2240,6 +3251,14 @@ export class ProductListingComponent implements OnInit, OnDestroy {
   }
 
   private resolveProductImageUrl(product: ListingProductItem): string {
+    const optionImage = product?.['optionimage'] || product?.['option_image'] || product?.['image'] || '';
+    if (optionImage) {
+      if (this.isAbsoluteUrl(String(optionImage))) {
+        return String(optionImage);
+      }
+      return this.resolveStorageImageUrl(String(optionImage));
+    }
+
     const colorImage = product?.colorimage || product?.color_image || '';
     if (!colorImage) {
       return 'assets/no-image.jpg';
@@ -2285,6 +3304,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
 
     const variantKey = this.buildFabricVariantKey(variant);
     this.selectedFabricVariantByGroup[group.key] = variantKey;
+    delete this.hoveredFabricVariantByGroup[group.key];
     this.fabricGroups = this.fabricGroups.map((item) =>
       item.key === group.key
         ? { ...item, activeVariant: variant }
@@ -2327,6 +3347,45 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     this.closeFabricColorPopup();
   }
 
+  onFabricColorHover(group: ListingFabricGroup, variant: ListingProductItem | null): void {
+    if (!group?.key) {
+      return;
+    }
+
+    if (!variant) {
+      if (this.hoveredFabricVariantByGroup[group.key]) {
+        delete this.hoveredFabricVariantByGroup[group.key];
+        this.setLastRenderedFabricGroupImage(group.key, this.getListingCardImage(group.activeVariant));
+        this.cd.markForCheck();
+      }
+      return;
+    }
+
+    const variantKey = this.buildFabricVariantKey(variant);
+    if (this.hoveredFabricVariantByGroup[group.key] === variantKey) {
+      return;
+    }
+
+    this.hoveredFabricVariantByGroup[group.key] = variantKey;
+    this.setLastRenderedFabricGroupImage(group.key, this.getProductImage(variant));
+    this.prepareListingCardCompositionForProduct(variant);
+    this.cd.markForCheck();
+  }
+
+  getDisplayedFabricVariant(group: ListingFabricGroup): ListingProductItem {
+    const hoveredVariantKey = this.hoveredFabricVariantByGroup[group?.key || ''];
+    if (hoveredVariantKey) {
+      const hoveredVariant = group?.variants?.find(
+        (variant) => this.buildFabricVariantKey(variant) === hoveredVariantKey
+      );
+      if (hoveredVariant) {
+        return hoveredVariant;
+      }
+    }
+
+    return group.activeVariant;
+  }
+
   isFabricColorSelected(group: ListingFabricGroup, variant: ListingProductItem): boolean {
     return this.buildFabricVariantKey(group.activeVariant) === this.buildFabricVariantKey(variant);
   }
@@ -2354,9 +3413,37 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     return `fabric::${group?.key || ''}`;
   }
 
-  getListingCardImageForSlot(slotKey: string, product: ListingProductItem): string {
+  onProductSwatchHover(slotKey: string, isHovered: boolean): void {
     const normalizedSlotKey = String(slotKey || '').trim();
-    const nextImageSrc = this.getListingCardImage(product);
+    if (!normalizedSlotKey) {
+      return;
+    }
+
+    if (isHovered) {
+      this.hoveredProductSwatchSlots.add(normalizedSlotKey);
+      this.listingCardImageLoadedBySlot.set(normalizedSlotKey, true);
+    } else {
+      this.hoveredProductSwatchSlots.delete(normalizedSlotKey);
+      this.listingCardImageLoadedBySlot.set(normalizedSlotKey, true);
+    }
+
+    this.trimMapToSize(this.listingCardImageLoadedBySlot, this.listingCardImageStateCacheLimit);
+    this.cd.markForCheck();
+  }
+
+  getProductCardImageForSlot(slotKey: string, product: ListingProductItem): string {
+    if (this.hoveredProductSwatchSlots.has(String(slotKey || '').trim())) {
+      return this.getListingCardImageForSlotSource(slotKey, this.getProductImage(product));
+    }
+    return this.getListingCardImageForSlot(slotKey, product);
+  }
+
+  getListingCardImageForSlot(slotKey: string, product: ListingProductItem): string {
+    return this.getListingCardImageForSlotSource(slotKey, this.getListingCardImage(product));
+  }
+
+  private getListingCardImageForSlotSource(slotKey: string, nextImageSrc: string): string {
+    const normalizedSlotKey = String(slotKey || '').trim();
     if (!normalizedSlotKey) {
       return nextImageSrc;
     }
@@ -2513,6 +3600,11 @@ export class ProductListingComponent implements OnInit, OnDestroy {
           this.composingListingImageKeys.delete(next.key);
           this.drainListingCompositionQueue();
           this.cd.markForCheck();
+          
+          // Debounce change detection to prevent excessive UI cycles
+          if (this.activeListingCompositions === 0) {
+            this.cd.markForCheck();
+          }
         });
     }
   }
@@ -2628,9 +3720,10 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     let maxX = 0;
     let maxY = 0;
     let found = false;
+    const step = 2; // Optimization: Sample every 2nd pixel to reduce iterations by 75%
 
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
+    for (let y = 0; y < height; y += step) {
+      for (let x = 0; x < width; x += step) {
         const alpha = pixelData[(y * width + x) * 4 + 3];
         if (alpha < alphaThreshold) {
           found = true;
@@ -2761,6 +3854,25 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     return resolved;
   }
 
+  getCategoryValueImageOrFallback(value: ListingCategoryValue): string {
+    return this.getCategoryValueImage(value) || 'assets/no-image.jpg';
+  }
+
+  getColorFallbackLabel(value: ListingCategoryValue): string {
+    if (!value || !value.name) {
+      return '';
+    }
+    return String(value.name).trim();
+  }
+
+  private shouldDisplayCategoryValue(value: ListingCategoryValue): boolean {
+    if (!value || !this.getNormalizedCategoryValue(value)) {
+      return false;
+    }
+
+    return true;
+  }
+
   private resolveCategoryValueImage(img: any): string {
     const rawValue = String(img || '').trim();
     if (!rawValue) {
@@ -2799,7 +3911,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     if (Number.isFinite(listing?.price)) {
       return Number(listing?.price);
     }
-    return this.toNumber(product?.minprice ?? product?.minimum_price ?? product?.price);
+    return this.resolveProductCardPrice(product);
   }
 
   getOriginalPrice(product: ListingProductItem): number {
@@ -2807,6 +3919,22 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     if (Number.isFinite(listing?.originalPrice)) {
       return Number(listing?.originalPrice);
     }
+    return this.resolveProductCardPrice(product);
+  }
+
+  private resolveProductCardPrice(product: ListingProductItem | null | undefined): number {
+    if (!product) {
+      return 0;
+    }
+
+    const categoryId = this.toNumber(product?.category || this.productCategory);
+    if (categoryId === this.accessoriesProductCategoryId) {
+      const unitCost = this.toNumber(product?.ecom_unitcost ?? product?.unitcost);
+      if (unitCost > 0) {
+        return unitCost;
+      }
+    }
+
     return this.toNumber(product?.minprice ?? product?.minimum_price ?? product?.price);
   }
 
@@ -2820,6 +3948,14 @@ export class ProductListingComponent implements OnInit, OnDestroy {
 
   hasExtraOffer(product: ListingProductItem): boolean {
     return this.getOfferPercent(product) > 0 && this.getOriginalPrice(product) > 0;
+  }
+
+  getPriceLabel(product: ListingProductItem): string {
+    const categoryId = this.toNumber(product?.category || this.productCategory);
+    if (categoryId === this.accessoriesProductCategoryId) {
+      return this.hasExtraOffer(product) ? 'Offer price' : 'Starting from';
+    }
+    return this.hasExtraOffer(product) ? 'Offer price' : 'Starting from';
   }
 
   getOfferBadgeLabel(product: ListingProductItem): string {
@@ -2851,7 +3987,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
   }
 
   get hasSidebar(): boolean {
-    return this.hasSidebarFilters;
+    return this.visibleFilterCategories.length > 0;
   }
 
   get activeResultCount(): number {
@@ -2872,14 +4008,93 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     return this.paginatedProducts.length;
   }
 
+  get shouldShowListingPagination(): boolean {
+    if (this.isListLoading) {
+      return false;
+    }
+
+    if (this.isAccessoriesListing && this.isAllAccessoriesRoute()) {
+      return this.totalProducts > 0 && this.totalPages > 1;
+    }
+
+    return this.activeResultCount > 0 && this.totalPages > 1;
+  }
+
   isColorCategory(category: ListingCategory): boolean {
     const name = this.normalize(category?.name || '');
     return name === 'color' || name === 'colour' || name.includes('color') || name.includes('colour');
   }
 
+  isVisualTileCategory(category: ListingCategory): boolean {
+    if (!this.blindsVisualFilterCategoryIds.has(this.productCategory)) {
+      return false;
+    }
+    return !this.isAccessoriesCategory(category) && !this.isSupplierCategory(category);
+  }
+
+  isAccessoriesCategory(category: ListingCategory): boolean {
+    const name = this.normalize(category?.name || '');
+    return name === 'accessories' || category.id === 'accessories';
+  }
+
+  shouldShowSelectedCount(category: ListingCategory): boolean {
+    return !(this.isAccessoriesListing && this.isAccessoriesCategory(category));
+  }
+
+  isSupplierCategory(category: ListingCategory): boolean {
+    const name = this.normalize(category?.name || '');
+    return name === 'supplier' || name === 'suppliers' || name === 'brand' || name === 'brands';
+  }
+
   toggleColorFilter(category: ListingCategory, value: ListingCategoryValue): void {
     const selected = this.isSelected(category, value);
     this.onFilterToggle(category, value, !selected);
+  }
+
+  toggleVisualTileFilter(category: ListingCategory, value: ListingCategoryValue): void {
+    const selected = this.isSelected(category, value);
+    this.onFilterToggle(category, value, !selected);
+  }
+
+  onAccessorySelect(value: ListingCategoryValue): void {
+    const accessoryName = String(value.name || '').trim();
+    if (!accessoryName) {
+      return;
+    }
+
+    // Find accessories category
+    const accessoriesCategory = this.categories.find((cat) => this.isAccessoriesCategory(cat));
+    if (!accessoriesCategory) {
+      return;
+    }
+
+    // Add to selected values to maintain highlight
+    const categoryKey = this.categoryKey(accessoriesCategory);
+    const selectedSet = this.selectedCategoryValues[categoryKey];
+    if (selectedSet) {
+      const normalizedValue = this.getNormalizedCategoryValue(value);
+      selectedSet.clear();
+      selectedSet.add(normalizedValue);
+      this.syncListingStateToQueryParams({ resetPage: true });
+    }
+
+    if (String(value.id) === 'all_accessories') {
+      const baseProductId = this.productId || this.toNumber(this.params?.product_id);
+      if (!baseProductId) {
+        return;
+      }
+      this.router.navigate(['/product-listing', baseProductId, 'all_accessories']);
+      return;
+    }
+
+    const accessoryId = this.toNumber(value.id);
+    if (!accessoryId) {
+      return;
+    }
+
+    // Navigate to accessory product page
+    const productSlug = this.slugify(accessoryName);
+    this.router.navigate(['/product-listing', accessoryId, productSlug]);
   }
 
   removeActiveFilter(categoryKey: string, normalizedValue: string): void {
@@ -2895,6 +4110,10 @@ export class ProductListingComponent implements OnInit, OnDestroy {
   get activeFilterChips(): ListingActiveFilterChip[] {
     const chips: ListingActiveFilterChip[] = [];
     this.categories.forEach((category) => {
+      if (this.isAccessoriesCategory(category)) {
+        return;
+      }
+
       const categoryKey = this.categoryKey(category);
       const selectedSet = this.selectedCategoryValues[categoryKey];
       if (!selectedSet || selectedSet.size === 0) {
@@ -2925,6 +4144,10 @@ export class ProductListingComponent implements OnInit, OnDestroy {
 
   getProductDescription(product: ListingProductItem): string {
     return product?.__listing?.description || this.hydrateListingProduct(product, 0).__listing?.description || '';
+  }
+
+  hasAnyProductDescription(products: ListingProductItem[] | null | undefined): boolean {
+    return Array.isArray(products) && products.some((product) => !!this.getProductDescription(product).trim());
   }
 
   readonly trackCategory = (index: number, category: ListingCategory): string =>
@@ -3052,6 +4275,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
       this.fabricGroups = [];
       this.paginatedFabricGroups = [];
       this.selectedFabricVariantByGroup = {};
+      this.hoveredFabricVariantByGroup = {};
       this.fabricColorPopupGroupKey = null;
       return;
     }
@@ -3097,6 +4321,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
 
     groups.sort((a, b) => a.fabricName.localeCompare(b.fabricName));
     this.selectedFabricVariantByGroup = nextSelected;
+    this.hoveredFabricVariantByGroup = {};
     this.fabricGroups = groups;
     if (this.isFabricViewMode) {
       this.updateFabricGroupsPagination();
@@ -3207,7 +4432,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     const direct = this.resolveStorageImageUrl(product?.banner_url);
     if (direct) return direct;
 
-    const parsedBanner = this.extractFirstImage(product?.pi_prodbannerimage);
+    const parsedBanner = this.extractLastImage(product?.pi_prodbannerimage);
     if (parsedBanner) return this.resolveStorageImageUrl(parsedBanner);
 
     const parsedBackground = this.extractFirstImage(product?.pi_backgroundimage);
@@ -3250,6 +4475,37 @@ export class ProductListingComponent implements OnInit, OnDestroy {
           const parsed = JSON.parse(trimmed);
           if (Array.isArray(parsed) && parsed.length) {
             return String(parsed[0] || '');
+          }
+        } catch {
+          return trimmed;
+        }
+      }
+      return trimmed;
+    }
+
+    return '';
+  }
+
+  private extractLastImage(raw: any): string {
+    if (!raw) {
+      return '';
+    }
+
+    if (Array.isArray(raw) && raw.length) {
+      return String(raw[raw.length - 1] || '');
+    }
+
+    if (typeof raw === 'string') {
+      const trimmed = raw.trim();
+      if (!trimmed) {
+        return '';
+      }
+
+      if ((trimmed.startsWith('[') || trimmed.startsWith('{')) && (trimmed.endsWith(']') || trimmed.endsWith('}'))) {
+        try {
+          const parsed = JSON.parse(trimmed);
+          if (Array.isArray(parsed) && parsed.length) {
+            return String(parsed[parsed.length - 1] || '');
           }
         } catch {
           return trimmed;
@@ -3323,6 +4579,14 @@ export class ProductListingComponent implements OnInit, OnDestroy {
   }
 
   private slugify(value: string): string {
+    if(this.productCategory == 2){
+      // Accessories Type
+      return String(value || '')
+        .trim()
+        .replace(/[^a-zA-Z0-9\s-]/g, '')
+        .replace(/\s+/g, '-')
+        .replace(/-+/g, '-');
+    }
     return String(value || '')
       .trim()
       .toLowerCase()
@@ -3394,10 +4658,424 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     return fallbackProductId > 0 ? String(fallbackProductId) : '';
   }
 
-  private roundCurrency(value: number): number {
-    if (!Number.isFinite(value)) {
-      return 0;
+  private buildCartProductName(product: ListingProductItem): string {
+    const parts = [
+      product.productname,
+      product.fabricname || product.fabric_name,
+      product.colorname || product.color_name
+    ].filter(Boolean);
+    return parts.join(' ');
+  }
+
+  private buildPriceData(product: ListingProductItem): any {
+    const grossprice = this.getPrice(product);
+    const vatpercentage = Number(this.vatpercentage) || 0;
+    const divisor = 1 + (vatpercentage / 100);
+    const netprice = divisor > 0 ? this.roundCurrency(grossprice / divisor) : grossprice;
+    const vatprice = this.roundCurrency(grossprice - netprice);
+    const originalGross = this.getOriginalPrice(product) || grossprice;
+    const originalNet = divisor > 0 ? this.roundCurrency(originalGross / divisor) : originalGross;
+    const originalVat = this.roundCurrency(originalGross - originalNet);
+
+    return {
+      "costprice": 0,
+      "netprice": netprice,
+      "vatprice": vatprice,
+      "grossprice": grossprice,
+      "overrideprice": "",
+      "overridenetprice": 0,
+      "overridevatprice": 0,
+      "overridegrossprice": 0,
+      "overridevalue": null,
+      "overridetype": 1,
+      "costpriceoverride": 0,
+      "decimalvalue": 5,
+      "netprice_original": originalNet,
+      "vatprice_original": originalVat,
+      "grossprice_original": originalGross,
+      "costprice_original": 0
+    };
+  }
+
+  private buildAccessoriesPriceData(product: ListingProductItem): Observable<any> {
+    const accessoryContext = this.buildAccessoriesPricingContext(product);
+    const rulesOrderItem = this.orderitemdata(product, true);
+
+    return this.getVat().pipe(
+      switchMap((vatResponse: any) => {
+        const vatPercentage = vatResponse?.data ?? 0;
+        const selectedTax = vatResponse?.taxlist?.find((tax: any) => tax.id === vatResponse?.vatselected);
+        this.vatpercentage = Number(vatPercentage) || 0;
+        this.vatname = selectedTax ? selectedTax.name : (vatResponse?.defaultsalestaxlabel || '');
+
+        const fetchPrice = (formulaResponse?: any) => this.apiService.getPrice(
+          this.params,
+          accessoryContext.width,
+          accessoryContext.drop,
+          accessoryContext.unittype,
+          accessoryContext.supplierid,
+          accessoryContext.widthfieldtypeid,
+          accessoryContext.dropfieldtypeid,
+          accessoryContext.pricegroup,
+          this.vatpercentage,
+          accessoryContext.optiondata,
+          accessoryContext.fabricid,
+          accessoryContext.colorid,
+          this.accessoryNetPriceComesFrom,
+          this.accessoryCostPriceComesFrom,
+          formulaResponse?.productionmaterialcostprice,
+          formulaResponse?.productionmaterialnetprice,
+          formulaResponse?.productionmaterialnetpricewithdiscount,
+          accessoryContext.fabricFieldType
+        );
+
+        if (this.accessoryRulesCount > 0) {
+          return this.apiService.calculateRules(
+            this.params,
+            accessoryContext.width,
+            accessoryContext.drop,
+            accessoryContext.unittype,
+            accessoryContext.supplierid,
+            accessoryContext.widthfieldtypeid,
+            accessoryContext.dropfieldtypeid,
+            accessoryContext.pricegroup,
+            this.vatpercentage,
+            accessoryContext.optiondata,
+            accessoryContext.fabricid,
+            accessoryContext.colorid,
+            rulesOrderItem,
+            0,
+            accessoryContext.fabricFieldType,
+            this.listingRecipeId
+          ).pipe(
+            switchMap(() => {
+              if (this.accessoryFormulaCount > 0) {
+                return this.apiService.calculateRules(
+                  this.params,
+                  accessoryContext.width,
+                  accessoryContext.drop,
+                  accessoryContext.unittype,
+                  accessoryContext.supplierid,
+                  accessoryContext.widthfieldtypeid,
+                  accessoryContext.dropfieldtypeid,
+                  accessoryContext.pricegroup,
+                  this.vatpercentage,
+                  accessoryContext.optiondata,
+                  accessoryContext.fabricid,
+                  accessoryContext.colorid,
+                  rulesOrderItem,
+                  1,
+                  accessoryContext.fabricFieldType,
+                  this.listingRecipeId
+                ).pipe(
+                  switchMap((formulaResponse: any) => fetchPrice(formulaResponse))
+                );
+              }
+
+              return fetchPrice();
+            })
+          );
+        }
+
+        if (this.accessoryFormulaCount > 0) {
+          return this.apiService.calculateRules(
+            this.params,
+            accessoryContext.width,
+            accessoryContext.drop,
+            accessoryContext.unittype,
+            accessoryContext.supplierid,
+            accessoryContext.widthfieldtypeid,
+            accessoryContext.dropfieldtypeid,
+            accessoryContext.pricegroup,
+            this.vatpercentage,
+            accessoryContext.optiondata,
+            accessoryContext.fabricid,
+            accessoryContext.colorid,
+            rulesOrderItem,
+            1,
+            accessoryContext.fabricFieldType,
+            this.listingRecipeId
+          ).pipe(
+            switchMap((formulaResponse: any) => fetchPrice(formulaResponse))
+          );
+        }
+
+        return fetchPrice();
+      }),
+      map((response: any) => response?.fullpriceobject || this.buildPriceData(product))
+    );
+  }
+
+  private buildAccessoriesPricingContext(product: ListingProductItem): {
+    width: any;
+    drop: any;
+    unittype: any;
+    supplierid: any;
+    widthfieldtypeid: any;
+    dropfieldtypeid: any;
+    pricegroup: any;
+    optiondata: any[];
+    fabricid: any;
+    colorid: any;
+    fabricFieldType: number;
+  } {
+    const unitField = this.parameters_data.find((field: any) => +field.fieldtypeid === 34);
+    const widthField = this.parameters_data.find((field: any) => [7, 8, 11, 31].includes(+field.fieldtypeid));
+    const dropField = this.parameters_data.find((field: any) => [9, 10, 12, 32].includes(+field.fieldtypeid));
+    const priceGroupField = this.parameters_data.find((field: any) => +field.fieldtypeid === 13);
+    const supplierField = this.parameters_data.find((field: any) => +field.fieldtypeid === 17);
+    const unitOption = this.getDefaultPayloadOption(unitField, this.getPayloadFieldOptions(unitField));
+    const pricingOption = this.findPayloadOptionById(
+      this.getPayloadFieldOptions(priceGroupField),
+      this.toNumber(product['actualPriceGroupId'] || product.groupid || product.pricegroupid)
+    ) || this.getDefaultPayloadOption(priceGroupField, this.getPayloadFieldOptions(priceGroupField));
+    const supplierOption = this.findPayloadOptionById(
+      this.getPayloadFieldOptions(supplierField),
+      this.toNumber(product.supplierid || product.supplier_id)
+    ) || this.getDefaultPayloadOption(supplierField, this.getPayloadFieldOptions(supplierField));
+    const optiondata = this.buildAccessoryPriceOptionData(product);
+
+    return {
+      width: '',
+      drop: '',
+      unittype: this.toNumber(unitOption?.optionid),
+      supplierid: this.toNumber(supplierOption?.optionid || product.supplierid || product.supplier_id),
+      widthfieldtypeid: widthField?.fieldtypeid ?? '',
+      dropfieldtypeid: dropField?.fieldtypeid ?? '',
+      pricegroup: this.toNumber(pricingOption?.optionid || product['actualPriceGroupId'] || product.groupid || product.pricegroupid),
+      optiondata,
+      fabricid: '',
+      colorid: '',
+      fabricFieldType: 0
+    };
+  }
+
+  private buildSelectedOptionPayload(field: any, option: any): any {
+    const fieldTypeId = this.toNumber(field?.fieldtypeid);
+    const fallbackHasPrice = [3, 13, 17, 34].includes(fieldTypeId) ? 1 : 0;
+    const resolvedHasPrice = option?.hasprice === undefined || option?.hasprice === null
+      ? fallbackHasPrice
+      : this.toNumber(option?.hasprice);
+
+    return {
+      optionvalue: this.toNumber(option?.optionid),
+      fieldtypeid: fieldTypeId,
+      optionqty: this.toNumber(option?.optionqty || option?.optionquantity || 1) || 1,
+      fieldoptionlinkid: this.toNumber(option?.fieldoptionlinkid),
+      fieldid: this.toNumber(field?.fieldid),
+      hasprice: resolvedHasPrice
+    };
+  }
+
+  private buildSyntheticSelectedOptionPayload(field: any, optionId: number, qty: number): any {
+    return {
+      optionvalue: optionId,
+      fieldtypeid: this.toNumber(field?.fieldtypeid),
+      optionqty: qty,
+      fieldoptionlinkid: 0,
+      fieldid: this.toNumber(field?.fieldid),
+      hasprice: 0
+    };
+  }
+
+  private getVat(): Observable<any> {
+    return this.apiService.getVat(this.params);
+  }
+
+  private orderitemdata(product: ListingProductItem, isForRulesCalculation: boolean = false, freesample: boolean = false): any[] {
+    const selectedAccessoryFieldId = this.toNumber(product['fieldid'] || product.fd_id || product.fabricid);
+    const selectedAccessoryOptionId = this.toNumber(product['optionid'] || product.groupid || product.pricegroupid);
+    const selectedAccessoryOptionName = String(product.fabricname || product.fabric_name || product.productname || '').trim();
+    const selectedAccessoryFieldOptionLinkId = this.toNumber(product['fieldoptionlinkid']);
+    const accessoryPricingValue = this.toNumber(product['actualPriceGroupId'] || product.groupid || product.pricegroupid);
+    const accessorySupplierValue = this.toNumber(product.supplierid || product.supplier_id);
+
+    return this.parameters_data.map(t => {
+      const fieldOptions = this.getPayloadFieldOptions(t);
+      const defaultOption = this.getDefaultPayloadOption(t, fieldOptions);
+      const selectedAccessoryOption = this.isAccessoriesListing && +t.fieldtypeid === 3 && +t.fieldid === selectedAccessoryFieldId
+        ? this.getAccessoryPayloadOption(fieldOptions, product, selectedAccessoryOptionId, selectedAccessoryOptionName, selectedAccessoryFieldOptionLinkId)
+        : null;
+      const pricingOption = this.isAccessoriesListing && +t.fieldtypeid === 13
+        ? this.findPayloadOptionById(fieldOptions, accessoryPricingValue || this.toNumber(defaultOption?.optionid))
+        : null;
+      const supplierOption = this.isAccessoriesListing && +t.fieldtypeid === 17
+        ? this.findPayloadOptionById(fieldOptions, accessorySupplierValue || this.toNumber(defaultOption?.optionid))
+        : null;
+      const isSpecialType = isForRulesCalculation && [34, 17, 13].includes(+t.fieldtypeid);
+      let valueint = isSpecialType ? t.valuename || null : t.value || null;
+
+      // Set defaults for listing add to cart
+      if (!valueint) {
+        if (+t.fieldtypeid === 14) { // Quantity
+          valueint = '1';
+        } else if (this.isAccessoriesListing && +t.fieldtypeid === 3 && +t.fieldid === selectedAccessoryFieldId) {
+          valueint = selectedAccessoryOption?.optionname || selectedAccessoryOptionName || '';
+        } else if (this.isAccessoriesListing && +t.fieldtypeid === 34) {
+          valueint = defaultOption ? String(defaultOption.optionid) : (t.optiondefault || '');
+        } else if (this.isAccessoriesListing && +t.fieldtypeid === 13) {
+          valueint = pricingOption ? String(pricingOption.optionid) : (accessoryPricingValue || t.optiondefault || '');
+        } else if (this.isAccessoriesListing && +t.fieldtypeid === 17) {
+          valueint = supplierOption ? String(supplierOption.optionid) : (accessorySupplierValue || t.optiondefault || '');
+        } else if (+t.fieldtypeid === 3) { // Fabric
+          valueint = product.fd_id || product.fabricid || '';
+        } else if (+t.fieldtypeid === 4) { // Color
+          valueint = product.cd_id || product.colorid || '';
+        } else if ([7, 8, 11, 31].includes(+t.fieldtypeid)) { // Width
+          valueint = '100'; // Default width
+        } else if ([9, 10, 12, 32].includes(+t.fieldtypeid)) { // Drop
+          valueint = '100'; // Default drop
+        }
+      }
+
+      if (freesample) {
+        if ([7, 8, 11, 31, 9, 10, 12, 32].includes(+t.fieldtypeid)) {
+          valueint = "0";
+        } else if (+t.fieldtypeid == 3) {
+          valueint = "";
+        }
+      }
+
+      const i = {
+        id: +t.fieldid,
+        labelname: t.fieldname,
+        value: valueint,
+        valueid: t.valueid || null,
+        type: t.fieldtypeid,
+        optionid: t.optionid || null,
+        optionvalue: Array.isArray(t.optionvalue) ? t.optionvalue : [],
+        optionquantity: t.optionquantity || null,
+        issubfabric: t.issubfabric ?? 0,
+        labelnamecode: t.labelnamecode,
+        fabricorcolor: t.fabricorcolor || 0,
+        widthfraction: t.widthfraction || null,
+        widthfractiontext: t.widthfractiontext || null,
+        dropfraction: t.dropfraction || null,
+        dropfractiontext: t.dropfractiontext || null,
+        showfieldonjob: t.showfieldonjob,
+        subchild: t.subchild || [],
+        showFieldOnCustomerPortal: t.showFieldOnCustomerPortal,
+        globaledit: !1,
+        numberfraction: t.numberfraction || null,
+        numberfractiontext: t.numberfractiontext || null,
+        fieldlevel: t.fieldlevel,
+        mandatory: t.mandatory,
+        fieldInformation: t.fieldInformation || null,
+        ruleoverride: t.ruleoverride,
+        optiondefault: t.optiondefault || t.optionid || null,
+        optionsvalue: fieldOptions,
+        editruleoverride: 1 === t.editruleoverride ? 1 : 0,
+        fieldtypeid: t.fieldtypeid,
+        fieldid: t.fieldid,
+        fieldname: t.fieldname
+      } as any;
+
+      if (this.isAccessoriesListing && +t.fieldtypeid === 34 && defaultOption) {
+        i.labelname = t.fieldname ?? '';
+        i.value = String(defaultOption.optionid);
+        i.valueid = defaultOption.fieldoptionlinkid ? String(defaultOption.fieldoptionlinkid) : String(defaultOption.optionid);
+        i.optionid = String(defaultOption.optionid);
+        i.optiondefault = String(defaultOption.optionid);
+        i.optionquantity = String(defaultOption.optionqty || defaultOption.optionquantity || 1);
+        i.optionvalue = [defaultOption];
+        i.valuename = String(defaultOption.optionname || defaultOption.name || defaultOption.optionid);
+      }
+
+      if (this.isAccessoriesListing && +t.fieldtypeid === 3 && +t.fieldid === selectedAccessoryFieldId && selectedAccessoryOption) {
+        i.labelname = t.fieldname ?? '';
+        i.value = String(selectedAccessoryOption.optionname || selectedAccessoryOptionName || '');
+        i.valueid = selectedAccessoryOption.fieldoptionlinkid ? String(selectedAccessoryOption.fieldoptionlinkid) : (i.valueid || '');
+        i.optionid = String(selectedAccessoryOption.optionid || selectedAccessoryOptionId || '');
+        i.optiondefault = String(selectedAccessoryOption.optionid || selectedAccessoryOptionId || '');
+        i.optionquantity = String(selectedAccessoryOption.optionqty || selectedAccessoryOption.optionquantity || 1);
+        i.optionvalue = [selectedAccessoryOption];
+        i.valuename = String(selectedAccessoryOption.optionname || selectedAccessoryOptionName || '');
+      }
+
+      if (this.isAccessoriesListing && +t.fieldtypeid === 13 && pricingOption) {
+        i.labelname = t.fieldname ?? '';
+        i.optionid = String(pricingOption.optionid);
+        i.optiondefault = String(pricingOption.optionid);
+        i.valueid = pricingOption.fieldoptionlinkid ? String(pricingOption.fieldoptionlinkid) : String(pricingOption.optionid);
+        i.value = String(pricingOption.optionid);
+        i.optionquantity = String(pricingOption.optionqty || pricingOption.optionquantity || 1);
+        i.optionvalue = [pricingOption];
+        i.valuename = String(pricingOption.optionname || pricingOption.name || pricingOption.optionid);
+      }
+
+      if (this.isAccessoriesListing && +t.fieldtypeid === 17 && supplierOption) {
+        i.labelname = t.fieldname ?? '';
+        i.optionid = String(supplierOption.optionid);
+        i.optiondefault = String(supplierOption.optionid);
+        i.valueid = supplierOption.fieldoptionlinkid ? String(supplierOption.fieldoptionlinkid) : String(supplierOption.optionid);
+        i.value = String(supplierOption.optionid);
+        i.optionquantity = String(supplierOption.optionqty || supplierOption.optionquantity || 1);
+        i.optionvalue = [supplierOption];
+        i.valuename = String(supplierOption.optionname || supplierOption.name || supplierOption.optionid);
+      }
+
+      if (this.isAccessoriesListing && [18, 29].includes(+t.fieldtypeid) && !i.value) {
+        i.value = null;
+        i.valueid = null;
+        i.optionid = null;
+        i.optionvalue = [];
+        i.optionquantity = null;
+      }
+
+      if (isForRulesCalculation) {
+        i.quantity = this.isAccessoriesListing ? '1' : (t.optionquantity || null);
+      }
+      return i;
+    });
+  }
+
+  private getPayloadFieldOptions(field: any): any[] {
+    if (Array.isArray(field?.optionsvalue) && field.optionsvalue.length) {
+      return field.optionsvalue;
     }
+    if (Array.isArray(field?.optionvalue) && field.optionvalue.length) {
+      return field.optionvalue;
+    }
+    return [];
+  }
+
+  private findPayloadOptionById(options: any[], optionId: number): any | null {
+    if (!optionId || !Array.isArray(options)) {
+      return null;
+    }
+    return options.find((opt: any) => this.toNumber(opt?.optionid) === optionId) || null;
+  }
+
+  private getDefaultPayloadOption(field: any, options: any[]): any | null {
+    const defaultId = this.toNumber(field?.optiondefault || field?.optionid);
+    return this.findPayloadOptionById(options, defaultId) || options[0] || null;
+  }
+
+  private getAccessoryPayloadOption(
+    options: any[],
+    product: ListingProductItem,
+    selectedAccessoryOptionId: number,
+    selectedAccessoryOptionName: string,
+    selectedAccessoryFieldOptionLinkId: number
+  ): any | null {
+    const matched = this.findPayloadOptionById(options, selectedAccessoryOptionId);
+    if (matched) {
+      return matched;
+    }
+    if (!selectedAccessoryOptionId && !selectedAccessoryOptionName) {
+      return null;
+    }
+    return {
+      optionid: selectedAccessoryOptionId,
+      optionname: selectedAccessoryOptionName,
+      fieldoptionlinkid: selectedAccessoryFieldOptionLinkId,
+      optionqty: 1,
+      optionquantity: 1,
+      optionimage: product['optionimage'] || ''
+    };
+  }
+
+  private roundCurrency(value: number): number {
     return Math.round((value + Number.EPSILON) * 100) / 100;
   }
 

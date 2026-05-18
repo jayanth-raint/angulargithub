@@ -110,4 +110,5 @@ describe('ProductListingComponent', () => {
     expect(component.fabricGroups[0].previewVariants.length).toBe(18);
     expect(component.fabricGroups[0].hiddenVariantCount).toBe(6);
   });
+
 });

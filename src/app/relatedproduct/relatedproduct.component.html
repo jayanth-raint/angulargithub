@@ -20,9 +20,10 @@
           </mat-button-toggle-group>
         </span>
           <mat-button-toggle-group
+            *ngIf="canShowFrameToggle()"
             name="withFrame"
             [value]="showframe ? 'withframe' : 'withoutframe'"
-            (change)="showframeView()"
+            (change)="showframeView($event)"
             appearance="standard"
           >
             <mat-button-toggle value="withframe" aria-label="Show Frame"  matTooltip="Show Frame" [matTooltipDisabled]="!isDesktop" matTooltipPosition="above">
@@ -42,12 +43,12 @@
           <a
             [href]="buildVisualizerUrl(product)"
             class="rp-link related-product-card"
-            target="_blank"
+            (click)="navigateToRelatedProduct(product, $event)"
           >
             <div class="rp-image-box">
             <img
                 [attr.data-img]="imgpath + product.colorimage"
-                [style.background-image]="showframe ? 'url(' + imgpath + product.colorimage + ')' : null"
+                [style.background-image]="showframe && canShowFrameToggle() ? 'url(' + imgpath + product.colorimage + ')' : null"
                 [src]="getRelatedImage(product)"
                 alt="{{ relatedproducts.ecomproductname }}"
                 (error)="onImageError($event)"
@@ -75,11 +76,11 @@
       </owl-carousel-o>
       <div class="related-products-grid" *ngIf="gridView">
         <div class="related-product-card" *ngFor="let product of related_products; trackBy: trackByRelatedProduct">
-          <a [href]="buildVisualizerUrl(product)" class="rp-link" target="_blank">
+          <a [href]="buildVisualizerUrl(product)" class="rp-link" (click)="navigateToRelatedProduct(product, $event)">
             <div class="rp-image-box">
             <img
               [attr.data-img]="imgpath + product.colorimage"
-              [style.background-image]="showframe ? 'url(' + imgpath + product.colorimage + ')' : null"
+              [style.background-image]="showframe && canShowFrameToggle() ? 'url(' + imgpath + product.colorimage + ')' : null"
               [src]="getRelatedImage(product)"
               alt="{{ relatedproducts.ecomproductname }}"
               (error)="onImageError($event)"
