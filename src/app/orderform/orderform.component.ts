@@ -2596,6 +2596,7 @@ hasDescriptionContent = false;
     img.src = 'assets/no-image.jpg';
   }
   private updateMinMaxValidators(color: boolean): void {
+    console.log('Updating min/max validators with color:', color);
     this.min_width = null;
     this.max_width = null;
     this.min_drop = null;
@@ -2605,7 +2606,13 @@ hasDescriptionContent = false;
     } else {
       var colorid = "";
     }
-    this.apiService.getminandmax(this.routeParams, colorid, this.unittype, Number(this.pricegroup), this.fabricFieldType)
+    var fieldtypeidvar ="";
+    if(colorid == "0"){
+      fieldtypeidvar = "";
+    }else{
+      fieldtypeidvar = this.fabricFieldType;      
+    }   
+    this.apiService.getminandmax(this.routeParams, colorid, this.unittype, Number(this.pricegroup),fieldtypeidvar)
       .pipe(takeUntil(this.destroy$))
       .subscribe(minmaxdata => {
         const data = minmaxdata?.data;
