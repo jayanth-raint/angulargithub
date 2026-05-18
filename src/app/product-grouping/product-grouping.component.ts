@@ -1109,7 +1109,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
 
   private mapGroupSections(result: any): ProductGroupSection[] {
     if (!result || typeof result !== 'object') { return []; }
-    const restrictVisibleGroups = this.shouldApplyVisibleProductGroupConfig();
+    const restrictVisibleGroups = this.visibleProductGroupConfig.length > 0;
     const mappedGroups = Object.entries(result)
       .map(([groupName, products]) => {
         const rawGroupName = this.cleanText(groupName);
@@ -1169,34 +1169,14 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
       return;
     }
 
-    const productAliases = new Set<string>([productSlug]);
-    this.buildProductSlugAliases(productSlug).forEach((alias) => productAliases.add(alias));
+    this.productNameToId.set(productSlug, normalizedProductId);
 
-    productAliases.forEach((alias) => {
-      this.productNameToId.set(alias, normalizedProductId);
-
-      this.buildGroupAwareProductAliases(alias, groupName)
-        .forEach((groupAlias) => {
-          if (!this.productNameToId.has(groupAlias)) {
-            this.productNameToId.set(groupAlias, normalizedProductId);
-          }
-        });
-    });
-  }
-
-  private buildProductSlugAliases(productSlug: string): string[] {
-    const normalizedProductSlug = this.normalizeForMatch(productSlug);
-    if (!normalizedProductSlug) {
-      return [];
-    }
-
-    const aliases = new Set<string>();
-    const withoutEcomSuffix = normalizedProductSlug.replace(/-ecom$/, '');
-    if (withoutEcomSuffix && withoutEcomSuffix !== normalizedProductSlug) {
-      aliases.add(withoutEcomSuffix);
-    }
-
-    return Array.from(aliases);
+    this.buildGroupAwareProductAliases(productSlug, groupName)
+      .forEach((alias) => {
+        if (!this.productNameToId.has(alias)) {
+          this.productNameToId.set(alias, normalizedProductId);
+        }
+      });
   }
 
   private buildGroupAwareProductAliases(productSlug: string, groupName: string): string[] {
@@ -1207,26 +1187,15 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     }
 
     const aliases = new Set<string>();
-    const doorRouteQualifier = this.getDoorRouteQualifierFromGroupSlug(normalizedGroupSlug);
-    if (doorRouteQualifier && normalizedProductSlug.endsWith('-door') && !normalizedProductSlug.includes(doorRouteQualifier)) {
-      aliases.add(normalizedProductSlug.replace(/-door$/, `-${doorRouteQualifier}`));
+    if (
+      (normalizedGroupSlug === 'single-door' || normalizedGroupSlug === 'large-door' || normalizedGroupSlug === 'double-door') &&
+      normalizedProductSlug.endsWith('-door') &&
+      !normalizedProductSlug.includes(normalizedGroupSlug)
+    ) {
+      aliases.add(normalizedProductSlug.replace(/-door$/, `-${normalizedGroupSlug}`));
     }
 
     return Array.from(aliases);
-  }
-
-  private getDoorRouteQualifierFromGroupSlug(groupSlug: string): string {
-    const parts = new Set(this.normalizeForMatch(groupSlug).split('-').filter((part) => !!part));
-    if (parts.has('single')) {
-      return 'single-door';
-    }
-    if (parts.has('large')) {
-      return 'large-door';
-    }
-    if (parts.has('double')) {
-      return 'double-door';
-    }
-    return '';
   }
 
   private applyGroupSelection(): void {
@@ -3155,20 +3124,6 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
 
   private isDirectProductRoute(): boolean {
     return !this.cleanText(this.requestedGroup) && !!this.cleanText(this.requestedProduct);
-  }
-
-  private shouldApplyVisibleProductGroupConfig(): boolean {
-    return this.visibleProductGroupConfig.length > 0 && this.isProductGroupingRoute();
-  }
-
-  private isProductGroupingRoute(): boolean {
-    const routePath = String(this.route.routeConfig?.path || '').trim();
-    if (routePath === 'product-grouping' || routePath.startsWith('product-grouping/')) {
-      return true;
-    }
-
-    const currentPath = String(this.router.url || '').split(/[?#]/, 1)[0];
-    return currentPath === '/product-grouping' || currentPath.startsWith('/product-grouping/');
   }
 
   private isAllGroupsAlias(value: string | null): boolean {

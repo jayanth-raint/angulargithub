@@ -108,66 +108,6 @@ describe('ProductGroupingComponent', () => {
     ]);
   });
 
-  it('does not apply the visible group config on direct product routes', () => {
-    const component = createComponent(
-      {},
-      {
-        route: {
-          routeConfig: { path: 'products/:product' }
-        },
-        router: {
-          url: '/products/accessory-pack'
-        }
-      }
-    );
-
-    const groups = component['mapGroupSections']({
-      Accessories: [
-        { id: 99, product_name: 'Accessory Pack', pi_category: 3 }
-      ],
-      'DIY roller garage door kits': [
-        { id: 1, product_name: 'DIY Roller', pi_category: 3 }
-      ],
-      'Custom Group': [
-        { id: 7, product_name: 'Custom Product', pi_category: 4 }
-      ]
-    });
-
-    expect(groups.map((group) => group.name)).toEqual([
-      'Accessories',
-      'DIY roller garage door kits',
-      'Custom Group'
-    ]);
-  });
-
-  it('registers direct product route aliases from roller garage door groups', () => {
-    const component = createComponent(
-      {},
-      {
-        route: {
-          routeConfig: { path: 'products/:product' }
-        },
-        router: {
-          url: '/products/rd55-single-door'
-        }
-      }
-    );
-
-    component['mapGroupSections']({
-      'Single-Roller-Garage-Doors': [
-        { id: 16, product_name: 'RD55 Door', pi_category: 3 },
-        { id: 57, product_name: 'RD77 Single Door Ecom', pi_category: 3 }
-      ],
-      'Double-Roller-Garage-Doors': [
-        { id: 63, product_name: 'RD77 Double Door Ecom', pi_category: 3 }
-      ]
-    });
-
-    expect(component['resolveRequestedProductId']('rd55-single-door')).toBe(16);
-    expect(component['resolveRequestedProductId']('rd77-single-door')).toBe(57);
-    expect(component['resolveRequestedProductId']('rd77-double-door')).toBe(63);
-  });
-
   it('falls back to showing all groups when the visible product group config is empty', () => {
     const component = createComponent();
     component['visibleProductGroupConfig'].length = 0;
