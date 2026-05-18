@@ -868,11 +868,6 @@ hasDescriptionContent = false;
     const modelInfo = this.resolveModelInfoFromAvailableNames(productname);
     this.has3DModel = !!modelInfo;
     this.show_image_icons = this.has3DModel && this.category !== 2;
-    if (this.shouldUseDefault3DOnlyView()) {
-      this.is3DOn = true;
-      this.show_image_icons = false;
-      this.dismiss3DViewPopup();
-    }
     this.maybeShow3DViewPopup();
 
     if (this.is3DOn && this.has3DModel && modelInfo) {
@@ -971,12 +966,6 @@ hasDescriptionContent = false;
   }
 
   toggle3D() {
-    if (this.shouldUseDefault3DOnlyView()) {
-      this.is3DOn = true;
-      this.show_image_icons = false;
-      this.setupVisualizer(this.productname);
-      return;
-    }
     if (!this.has3DModel) {
       this.is3DOn = false;
       return;
@@ -1014,11 +1003,7 @@ hasDescriptionContent = false;
   }
 
   get canShowVisualizerViewToggle(): boolean {
-    return this.show_image_icons && !this.shouldUseDefault3DOnlyView();
-  }
-
-  private shouldUseDefault3DOnlyView(): boolean {
-    return this.has3DModel && this.category !== 2 && this.category !== 5;
+    return this.show_image_icons && this.has3DModel;
   }
 
   dismiss3DViewPopup(): void {
