@@ -269,7 +269,7 @@
                   <div class="quantity">
                     <button type="button" class="minus" (click)="decrementQty()">-</button>
                     <input type="number" formControlName="qty" title="Qty" size="4" inputmode="numeric" min="1"
-                      aria-label="Quantity">
+                      aria-label="Quantity" class="no-spinners">
                     <button type="button" class="plus" (click)="incrementQty()">+</button>
                   </div>
                   <button mat-raised-button color="primary" type="submit"
@@ -374,23 +374,57 @@
                         </span>
                       </mat-label>
                       <mat-select [formControlName]="'field_' + field.fieldid" [id]="'field_' + field.fieldid"
-                        [multiple]="field.selection == 1" [attr.aria-label]="field.fieldname">
+                        [multiple]="field.selection == 1" [attr.aria-label]="field.fieldname"
+                        [panelClass]="field.selection == 1 ? 'option-select-panel option-select-panel--multiple' : 'option-select-panel option-select-panel--single'">
+                        <mat-select-trigger>
+                          {{ getSelectedOptionDisplayText(field) || 'Select Option' }}
+                        </mat-select-trigger>
                         <mat-option *ngIf="field.selection != 1" value="">Select Option</mat-option>
                       
                         <mat-option *ngFor="let option of option_data[field.fieldid] || field.optionsvalue; trackBy: trackByOptionId"
-                          [value]="option.optionid">
+                          [value]="option.optionid"
+                          [class.option-with-qty]="shouldShowOptionQuantity(field, option)">
+                          <div class="option-select-row">
+                            <span class="option-select-row__label">
                           <ng-container *ngIf="getOptionDisplayImageUrl(field, option) as optionImageUrl">
                             <img (error)="onImageError($event)" [src]="optionImageUrl"
                               alt="{{ option.optionname }}" width="24" height="24"
                               style="vertical-align: middle; margin-right: 8px; border-radius: 3px;">
                           </ng-container>
-                          {{ option.optionname }}
-                            <span *ngIf="optionHasPrice(option) && option.unitcost > 0">
+                          <span class="option-select-row__name">{{ option.optionname }}</span>
+                            <span class="option-select-row__price" *ngIf="optionHasPrice(option) && option.unitcost > 0">
                                 — {{currencySymbol}}{{ option.unitcost }}
                               </span>
-                          <span *ngIf="getOptionFallbackPrice(option) as optionPrice">
+                          <span class="option-select-row__price" *ngIf="getOptionFallbackPrice(option) as optionPrice">
                             - {{ currencySymbol }}{{ optionPrice | number:'1.0-2' }}
                           </span>
+                            </span>
+                            <span
+                              *ngIf="shouldShowOptionQuantity(field, option)"
+                              class="option-qty-stepper"
+                              (click)="$event.stopPropagation()"
+                              (mousedown)="$event.stopPropagation()"
+                              [attr.aria-label]="'Quantity for ' + option.optionname">
+                              <button type="button" (click)="decrementOptionQuantity(field, option, $event)" [disabled]="getOptionQuantity(field, option) <= 1" aria-label="Decrease option quantity">
+                                <mat-icon>remove</mat-icon>
+                              </button>
+                              <input
+                                class="option-qty-input"
+                                type="number"
+                                min="1"
+                                inputmode="numeric"
+                                aria-label="Option quantity"
+                                [value]="getOptionQuantity(field, option)"
+                                (click)="$event.stopPropagation()"
+                                (mousedown)="$event.stopPropagation()"
+                                (keydown)="$event.stopPropagation()"
+                                (change)="onOptionQuantityChange($event, field, option)"
+                                (input)="onOptionQuantityChange($event, field, option)">
+                              <button type="button" (click)="incrementOptionQuantity(field, option, $event)" aria-label="Increase option quantity">
+                                <mat-icon>add</mat-icon>
+                              </button>
+                            </span>
+                          </div>
                         </mat-option>
                       </mat-select>
                     </mat-form-field>
@@ -652,11 +686,15 @@
             </div>
 
             <div class="variations_button" *ngIf="category != 2">
-              <div class="quantity">
-                <button type="button" class="minus" (click)="decrementQty()">-</button>
+              <div class="quantity product-quantity">
+                <button type="button" class="minus" (click)="decrementQty()" aria-label="Decrease product quantity">
+                  <mat-icon>remove</mat-icon>
+                </button>
                 <input type="number" formControlName="qty" title="Qty" size="4" inputmode="numeric" min="1"
-                  aria-label="Quantity">
-                <button type="button" class="plus" (click)="incrementQty()">+</button>
+                  aria-label="Product quantity" class="no-spinners">
+                <button type="button" class="plus" (click)="incrementQty()" aria-label="Increase product quantity">
+                  <mat-icon>add</mat-icon>
+                </button>
               </div>
               <button mat-raised-button color="primary" type="submit"
                 [disabled]="orderForm.invalid || isSubmitting || !isCalculatingPrice || grossPricenum === 0">

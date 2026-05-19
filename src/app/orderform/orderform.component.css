@@ -140,7 +140,7 @@ input[type=text],
 input[type=url],
 select,
 textarea {
-    all: unset!important;
+    /* all: unset!important; */
     display: block!important;
     box-sizing: border-box!important;
     width: 100%!important;
@@ -321,15 +321,29 @@ textarea {
 }
 
 .quantity {
-    display: none;
+    display: inline-grid;
+    grid-template-columns: 38px 52px 38px;
     align-items: center;
+    width: max-content;
+    height: 38px;
+    overflow: hidden;
+    border: 1px solid var(--border-color);
+    border-radius: 7px;
+    background: #fff;
 }
 
+
+
 .quantity button {
-    border: 1px solid var(--border-color);
-    background-color: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    border: 0;
+    background: #f8fafc;
     color: var(--dark-gray);
-    padding: 0.5rem 0.75rem;
     cursor: pointer;
     transition: background-color 0.2s;
 }
@@ -339,13 +353,156 @@ textarea {
 }
 
 .quantity input {
-    width: 50px;
+    width: 52px !important;
+    height: 38px;
+    min-height: 38px !important;
     text-align: center;
-    border: 1px solid var(--border-color);
-    border-left: none;
-    border-right: none;
-    padding: 0.5rem;
+    border: 0;
+    border-left: 1px solid var(--border-color);
+    border-right: 1px solid var(--border-color);
+    padding: 0 !important;
+    font-weight: 600 !important;
+    color: #111827 !important;
+    box-sizing: border-box !important;
+    line-height: 38px !important;
 }
+
+.quantity mat-icon {
+    width: 18px;
+    height: 18px;
+    font-size: 18px;
+    line-height: 18px;
+    display: block !important;
+    margin: 0;
+}
+
+.option-qty-input {
+    width: 36px !important;
+    height: 30px !important;
+    min-height: 30px !important;
+    margin: 0;
+    border: 0;
+    border-left: 1px solid #d7e1ea !important;
+    border-right: 1px solid #d7e1ea !important;
+    border-radius: 0;
+    color: #111827;
+    background: #fff;
+    text-align: center !important;
+    font-size: 13px !important;
+    font-weight: 600 !important;
+    line-height: 30px !important;
+    outline: none;
+    box-sizing: border-box !important;
+    display: block !important;
+    appearance: textfield;
+}
+
+.quantity:focus-within {
+    border-color: var(--primary-color);
+    box-shadow: 0 0 0 2px rgba(0, 123, 255, 0.15);
+}
+
+
+.option-qty-input::-webkit-outer-spin-button,
+.option-qty-input::-webkit-inner-spin-button {
+    margin: 0;
+    -webkit-appearance: none;
+}
+
+
+
+::ng-deep .mat-mdc-option.option-with-qty {
+    padding-right: 12px !important;
+    min-height: 44px;
+}
+
+::ng-deep .mat-mdc-option.option-with-qty .mdc-list-item__primary-text {
+    display: block;
+    width: 100%;
+}
+
+::ng-deep .mat-option.option-with-qty .mat-option-text {
+    display: block;
+    width: 100%;
+}
+
+::ng-deep .option-select-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 16px;
+    width: 100%;
+}
+
+::ng-deep .option-select-row__label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+::ng-deep .option-select-row__label > span:first-of-type {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+::ng-deep .option-qty-stepper {
+    display: inline-grid;
+    grid-template-columns: 30px 36px 30px;
+    place-items: center;
+    height: 32px;
+    overflow: hidden;
+    border: 1px solid #c6d2de;
+    border-radius: 5px;
+    background: #fff;
+}
+
+::ng-deep .option-qty-stepper button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    min-width: 30px;
+    min-height: 30px;
+    padding: 0;
+    border: 0;
+    background: #f8fafc;
+    color: #1f2937;
+    cursor: pointer;
+    box-sizing: border-box;
+    line-height: 1;
+}
+
+::ng-deep .option-qty-stepper button:hover:not(:disabled) {
+    background: #eef4f8;
+}
+
+::ng-deep .option-qty-stepper button:disabled {
+    color: #a8b2bd;
+    cursor: not-allowed;
+}
+
+::ng-deep .option-qty-stepper mat-icon {
+    width: 16px !important;
+    height: 16px !important;
+    font-size: 16px !important;
+    line-height: 16px !important;
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    margin: 0 !important;
+    margin-right: 0 !important;
+    padding: 0;
+}
+
+
+
 
 .add_to_cart_button {
     flex-grow: 1;
@@ -2583,5 +2740,211 @@ mat-button-toggle-group:disabled {
     right: auto;
     justify-content: space-between;
     flex-wrap: wrap;
+  }
+}
+
+/* Responsive fit pass for tablet and mobile order form surfaces. */
+@media (max-width: 1199px) {
+  .blinds.container,
+  .container {
+    width: 100%;
+    max-width: 100%;
+    padding-left: 12px;
+    padding-right: 12px;
+    box-sizing: border-box;
+    overflow-x: hidden;
+  }
+
+  .visualizer-container,
+  .product-header,
+  .parameter-wrapper,
+  .fraction-wrapper,
+  .guides-buttons,
+  .variations_button,
+  .option-select-row {
+    min-width: 0;
+  }
+
+  .visualizer-main,
+  .product-wrapper {
+    min-width: 0;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .product-header {
+    padding: 14px 14px 8px;
+  }
+
+  .slider-container,
+  .slider-container.has-bg {
+    width: min(92%, 420px);
+  }
+
+  mat-form-field,
+  .mat-form-field {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  ::ng-deep .mat-tab-header {
+    overflow-x: auto;
+  }
+
+  ::ng-deep .mat-tab-label-container {
+    overflow: visible;
+  }
+
+  ::ng-deep .mat-tab-labels {
+    min-width: max-content;
+  }
+
+  .tabsproduct {
+    max-width: 100%;
+    overflow-x: auto;
+    box-sizing: border-box;
+  }
+
+  .tabsproduct img,
+  .tabsproduct table,
+  .tabsproduct iframe {
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 767px) {
+  .blinds.container,
+  .container {
+    padding: 8px;
+    border-radius: 0;
+  }
+
+  .visualizer-container {
+    gap: 10px;
+  }
+
+  .visualizer-main,
+  .product-wrapper,
+  .mat-tab-group {
+    border-radius: 8px;
+  }
+
+  .product-wrapper {
+    padding: 14px 12px;
+  }
+
+  .product-info h3 {
+    display: block;
+    text-align: left;
+    font-size: 1.05rem;
+    line-height: 1.3;
+  }
+
+  .product-title span {
+    font-size: 1.05rem;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+
+  .price-box {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .price_wrapper {
+    padding: 12px;
+  }
+
+  .price_wrapper .price {
+    font-size: 1.25rem;
+  }
+
+  .fraction-wrapper.fraction-visible {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+
+  .fraction-wrapper.fraction-visible .fraction-field,
+  .fraction-wrapper.fraction-visible .fraction-select {
+    flex: 1 1 auto;
+    width: 100%;
+  }
+
+  .variations_button {
+    gap: 10px;
+    margin: 16px 0;
+  }
+
+  .variations_button .quantity,
+  .variations_button button[mat-raised-button] {
+    width: 100%;
+  }
+
+  .variations_button .quantity {
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+  }
+
+  .variations_button .quantity input {
+    width: 100% !important;
+  }
+
+  .guides-buttons {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .guides-buttons a {
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  ::ng-deep .option-select-row {
+    gap: 8px;
+  }
+
+  ::ng-deep .option-select-row__label {
+    font-size: 13px;
+  }
+
+  ::ng-deep .option-qty-stepper {
+    grid-template-columns: 28px 34px 28px;
+    height: 30px;
+  }
+
+  ::ng-deep .option-qty-stepper button {
+    width: 28px;
+    height: 30px;
+    min-width: 28px;
+    min-height: 30px;
+  }
+
+  .option-qty-input {
+    width: 34px !important;
+    height: 30px !important;
+    min-height: 30px !important;
+    line-height: 30px !important;
+  }
+
+  
+
+  .color-image-field-wrapper .color-grid,
+  .list-image-field-wrapper .color-grid {
+    max-height: 240px;
+    gap: 8px;
+  }
+
+  .color-image-field-wrapper .color-item img,
+  .list-image-field-wrapper .color-item img {
+    width: 68px;
+    height: 68px;
+  }
+
+  .list_view_name_section {
+    width: 76px;
+  }
+
+  .tabsproduct {
+    padding: 12px;
   }
 }

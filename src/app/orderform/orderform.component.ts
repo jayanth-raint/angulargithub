@@ -142,6 +142,7 @@ interface ProductField {
   numeric_setcondition?: any;
   numeric_minvalue?: any;
   numeric_maxvalue?: any;
+  optionsselectedcolumns?: any;
 }
 
 interface ProductOption {
@@ -161,6 +162,7 @@ interface ProductOption {
   ecom_unitcost?: string | number | null;
   hasprice?: any;
   forchildfieldoptionlinkid?: string;
+  optionsselectedcolumns?: any;
 }
 interface SelectProductOption {
   optionvalue: number;
@@ -609,6 +611,7 @@ hasDescriptionContent = false;
   parameters_data: ProductField[] = [];
   option_data: Record<number, ProductOption[]> = {};
   selected_option_data: SelectProductOption[] = [];
+  optionQuantityValues: Record<string, number> = {};
   accordionData: { label: string, value: any }[] = [];
   routeParams: any;
   listingReturnUrl: string = '';
@@ -2048,7 +2051,8 @@ hasDescriptionContent = false;
           const field = this.parameters_data.find(f => f.fieldid === response.fieldId);
           if (!field) return;
 
-          const options = response.optionData?.[0]?.data?.[0]?.optionsvalue;
+          const optionListData = response.optionData?.[0]?.data?.[0];
+          const options = optionListData?.optionsvalue;
           const filteredOptions = Array.isArray(options)
             ? options.filter((option: any) => option.availableForEcommerce !== 0)
             : [];
@@ -2061,6 +2065,7 @@ hasDescriptionContent = false;
             return;
           }
 
+          this.applyOptionListQuantityMetadata(field, optionListData, filteredOptions);
           this.option_data[field.fieldid] = filteredOptions;
           this.markDerivedDirty();
           // Recompute filteredOptions using current search term (if any)
@@ -2815,7 +2820,8 @@ hasDescriptionContent = false;
           ).pipe(
             takeUntil(this.destroy$),
             map((optionData: any) => {
-              const options = optionData?.[0]?.data?.[0]?.optionsvalue || [];
+              const optionListData = optionData?.[0]?.data?.[0];
+              const options = optionListData?.optionsvalue || [];
               const filteredOptions = Array.isArray(options)
                 ? options.filter((opt: any) =>
                   opt.availableForEcommerce === undefined || opt.availableForEcommerce === 1
@@ -2828,6 +2834,7 @@ hasDescriptionContent = false;
                 return null;
               }
               
+              this.applyOptionListQuantityMetadata(subfield, optionListData, filteredOptions);
               this.option_data[subfield.fieldid] = filteredOptions;
               this.markDerivedDirty();
               // Preserve existing search control when reloading same subfield; otherwise create
@@ -2925,6 +2932,20 @@ hasDescriptionContent = false;
 
     this.orderForm.addControl(controlName, formControl);
   }
+
+  private applyOptionListQuantityMetadata(field: ProductField, optionListData: any, options: ProductOption[]): void {
+    const quantityColumns = optionListData?.optionsselectedcolumns;
+    field.optionsselectedcolumns = quantityColumns;
+
+    if (!Array.isArray(options)) {
+      return;
+    }
+
+    options.forEach(option => {
+      option.optionsselectedcolumns = option.optionsselectedcolumns ?? quantityColumns;
+    });
+  }
+
   @HostListener('window:scroll', [])
   onWindowScroll() {
     this.checkScroll();
@@ -3092,11 +3113,12 @@ hasDescriptionContent = false;
     resetDefaults();
     if (selectedOption) {
       const processOption = (opt: any) => {
+        const optionQty = this.getOptionQuantity(field, opt);
 
         const transformedOption = {
           optionvalue: Number(opt.optionid),
           fieldtypeid: field.fieldtypeid,
-          optionqty: field.optionquantity || 1,
+          optionqty: optionQty,
           fieldoptionlinkid: opt.fieldoptionlinkid,
           fieldid: field.fieldid,
           hasprice: opt?.hasprice
@@ -3160,6 +3182,9 @@ hasDescriptionContent = false;
         targetField.labelname = selectedOption.map(opt => opt.optionname).join(', ');
         targetField.optionid = selectedOption.map(opt => String(opt.optionid)).join(',');
         targetField.optionvalue = selectedOption;
+        targetField.optionquantity = selectedOption
+          .map(opt => String(this.getOptionQuantity(targetField, opt)))
+          .join(',');
       }
 
       else if (selectedOption && selectedOption.optionname) {
@@ -3174,7 +3199,7 @@ hasDescriptionContent = false;
           targetField.value = String(selectedOption.optionname);
         }
         targetField.optionvalue = [selectedOption];
-        targetField.optionquantity = '1';
+        targetField.optionquantity = String(this.getOptionQuantity(targetField, selectedOption));
       }
       else {
         targetField.value = String(selectedOption) ?? '';
@@ -3277,6 +3302,9 @@ hasDescriptionContent = false;
     if (!this.previousFormValue) {
       this.previousFormValue = { ...values };
       return;
+    }
+    if (values['qty'] !== this.previousFormValue['qty']) {
+      this.normalizeMainQuantity();
     }
     if (values['widthfraction'] !== this.previousFormValue['widthfraction'] && this.widthField) {
       let mainWidth = Number(this.orderForm.get('field_' + this.widthField.fieldid)?.value) || 0;
@@ -3569,7 +3597,7 @@ hasDescriptionContent = false;
       return;
     }
     this.jsondata = this.orderitemdata(false);
-    //console.log(this.jsondata);
+    console.log(this.jsondata);
    
 
     const cartProductId = this.resolveCartProductId();
@@ -3600,7 +3628,8 @@ hasDescriptionContent = false;
       visualizerImage,
       'add_to_cart',
       this.colorid,
-      this.fabricid
+      this.fabricid,
+      this.getMainQuantity()
     ).pipe(
       takeUntil(this.destroy$),
       finalize(() => {
@@ -3718,7 +3747,8 @@ hasDescriptionContent = false;
             formulaResponse?.productionmaterialcostprice,
             formulaResponse?.productionmaterialnetprice,
             formulaResponse?.productionmaterialnetpricewithdiscount,
-            this.fabricFieldType
+            this.fabricFieldType,
+            this.getMainQuantity()
           );
         };
 
@@ -3739,7 +3769,8 @@ hasDescriptionContent = false;
             this.rulesorderitem,
             0,
             this.fabricFieldType,
-            this.recipeid
+            this.recipeid,
+            this.getMainQuantity()
           ).pipe(
             switchMap(rulesResponse => {
               const rulesresponse = rulesResponse as any;
@@ -3795,11 +3826,12 @@ hasDescriptionContent = false;
                   this.selected_option_data,
                   this.fabricid,
                   this.colorid,
-                  this.rulesorderitem,
-                  1,
-                  this.fabricFieldType,
-                  this.recipeid
-                ).pipe(
+                    this.rulesorderitem,
+                    1,
+                    this.fabricFieldType,
+                    this.recipeid,
+                    this.getMainQuantity()
+                  ).pipe(
                   switchMap(formulaResponse => fetchPrice(rulesResponse, formulaResponse))
                 );
               }
@@ -3826,7 +3858,8 @@ hasDescriptionContent = false;
             this.rulesorderitem,
             1,
             this.fabricFieldType,
-            this.recipeid
+            this.recipeid,
+            this.getMainQuantity()
           ).pipe(
             switchMap(formulaResponse => fetchPrice(undefined, formulaResponse))
           );
@@ -3954,15 +3987,130 @@ hasDescriptionContent = false;
   incrementQty(): void {
     const qtyControl = this.orderForm.get('qty');
     if (qtyControl) {
-      qtyControl.setValue(qtyControl.value + 1);
+      qtyControl.setValue(this.getMainQuantity() + 1);
     }
   }
 
   decrementQty(): void {
     const qtyControl = this.orderForm.get('qty');
-    if (qtyControl && qtyControl.value > 1) {
-      qtyControl.setValue(qtyControl.value - 1);
+    if (qtyControl && this.getMainQuantity() > 1) {
+      qtyControl.setValue(this.getMainQuantity() - 1);
     }
+  }
+
+  private getMainQuantity(): number {
+    const qty = Number(this.orderForm?.get('qty')?.value);
+    return Math.max(Number.isFinite(qty) ? Math.floor(qty) : 1, 1);
+  }
+
+  private normalizeMainQuantity(): void {
+    const qtyControl = this.orderForm.get('qty');
+    if (!qtyControl) {
+      return;
+    }
+
+    const normalized = this.getMainQuantity();
+    if (Number(qtyControl.value) !== normalized) {
+      qtyControl.setValue(normalized, { emitEvent: false });
+    }
+
+    if (this.qtyField) {
+      const fieldControl = this.orderForm.get(`field_${this.qtyField.fieldid}`);
+      if (fieldControl && Number(fieldControl.value) !== normalized) {
+        fieldControl.setValue(normalized, { emitEvent: false });
+        this.updateFieldValues(this.qtyField, normalized, 'main quantity');
+      }
+    }
+  }
+
+  private getOptionQuantityKey(field: ProductField, option: any): string {
+    return `${field.fieldid}:${option?.fieldoptionlinkid || option?.optionid || ''}`;
+  }
+
+  shouldShowOptionQuantity(field: ProductField, option?: any): boolean {
+    return field.fieldtypeid === 3 && this.hasQuantityColumn(option?.optionsselectedcolumns ?? field.optionsselectedcolumns);
+  }
+
+  private hasQuantityColumn(columns: any): boolean {
+    if (!columns) {
+      return false;
+    }
+
+    if (Array.isArray(columns)) {
+      return columns.some(column => this.hasQuantityColumn(column));
+    }
+
+    if (typeof columns === 'object') {
+      return Object.keys(columns).some(key => this.isQuantityColumn(key))
+        || Object.values(columns).some(value => this.hasQuantityColumn(value));
+    }
+
+    return this.isQuantityColumn(String(columns));
+  }
+
+  private isQuantityColumn(value: string): boolean {
+    const normalized = value.replace(/[\s_-]+/g, '').toLowerCase();
+    return normalized === 'qty'
+      || normalized === 'quantity'
+      || normalized === 'optionqty'
+      || normalized === 'optionquantity';
+  }
+
+  getOptionQuantity(field: ProductField, option: any): number {
+    const key = this.getOptionQuantityKey(field, option);
+    const storedQty = this.optionQuantityValues[key];
+    if (storedQty) {
+      return storedQty;
+    }
+
+    const apiQty = Number(option?.optionqty ?? option?.optionquantity);
+    const qty = Math.max(Number.isFinite(apiQty) && apiQty > 0 ? Math.floor(apiQty) : 1, 1);
+    this.optionQuantityValues[key] = qty;
+    return qty;
+  }
+
+  onOptionQuantityChange(event: Event, field: ProductField, option: any): void {
+    event.stopPropagation();
+    const input = event.target as HTMLInputElement;
+    const qty = Math.max(Math.floor(Number(input.value) || 1), 1);
+    this.setOptionQuantity(field, option, qty);
+  }
+
+  incrementOptionQuantity(field: ProductField, option: any, event?: Event): void {
+    event?.stopPropagation();
+    this.setOptionQuantity(field, option, this.getOptionQuantity(field, option) + 1);
+  }
+
+  decrementOptionQuantity(field: ProductField, option: any, event?: Event): void {
+    event?.stopPropagation();
+    this.setOptionQuantity(field, option, this.getOptionQuantity(field, option) - 1);
+  }
+
+  private setOptionQuantity(field: ProductField, option: any, value: any): void {
+    const qty = Math.max(Math.floor(Number(value) || 1), 1);
+    const key = this.getOptionQuantityKey(field, option);
+    this.optionQuantityValues[key] = qty;
+    option.optionqty = qty;
+    option.optionquantity = qty;
+
+    const control = this.orderForm.get(`field_${field.fieldid}`);
+    const fieldValue = control?.value;
+    const selectedValues = Array.isArray(fieldValue) ? fieldValue : [fieldValue];
+    const isSelected = selectedValues.some(value => `${value}` === `${option.optionid}`);
+    if (isSelected) {
+      const selectedOption = Array.isArray(fieldValue)
+        ? selectedValues
+            .map(value => (this.option_data[field.fieldid] || []).find((opt: any) => `${opt.optionid}` === `${value}`))
+            .filter(Boolean)
+        : option;
+
+      this.updateFieldValues(field, selectedOption, 'option quantity change');
+      this.previousFormValue = { ...this.orderForm.getRawValue() };
+      this.updateAccordionData();
+      this.priceUpdate.next();
+    }
+
+    this.cd.markForCheck();
   }
 
   resetCamera(): void {
@@ -3973,8 +4121,12 @@ hasDescriptionContent = false;
 
   private updateAccordionData(): void {
     this.accordionData = [];
+    this.accordionData.push({ label: 'Quantity', value: this.getMainQuantity() });
     this.parameters_data.forEach(field => {
       if (field.showfieldecomonjob == 1) {
+        if (field.fieldtypeid === 14) {
+          return;
+        }
         const control = this.orderForm.get('field_' + field.fieldid);
         if (control && control.value && (typeof control.value !== 'string' || control.value.trim() !== '') && (!Array.isArray(control.value) || control.value.length > 0)) {
           const value = control.value;
@@ -4005,12 +4157,12 @@ hasDescriptionContent = false;
                 displayValue = value
                   .map(val => {
                     const option = allOptions.find(opt => opt.optionid == val);
-                    return option ? option.optionname : val;
+                    return option ? this.formatOptionSummaryValue(field, option) : val;
                   })
                   .join(', ');
               } else {
                 const option = allOptions.find(opt => opt.optionid == value);
-                displayValue = option ? option.optionname : value;
+                displayValue = option ? this.formatOptionSummaryValue(field, option) : value;
               }
             } else {
               displayValue = value;
@@ -4025,6 +4177,34 @@ hasDescriptionContent = false;
     });
     this.cd.markForCheck();
   }
+
+  private formatOptionSummaryValue(field: ProductField, option: any): string {
+    const name = option?.optionname || option;
+    if (!this.shouldShowOptionQuantity(field, option)) {
+      return name;
+    }
+
+    return `${name} (Qty: ${this.getOptionQuantity(field, option)})`;
+  }
+
+  getSelectedOptionDisplayText(field: ProductField): string {
+    const control = this.orderForm.get(`field_${field.fieldid}`);
+    const value = control?.value;
+    if (value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0)) {
+      return '';
+    }
+
+    const selectedValues = Array.isArray(value) ? value : [value];
+    const options = this.option_data[field.fieldid] || field.optionsvalue || [];
+
+    return selectedValues
+      .map(selectedValue => {
+        const option = options.find((opt: any) => `${opt.optionid}` === `${selectedValue}`);
+        return option?.optionname || selectedValue;
+      })
+      .join(', ');
+  }
+
   private orderitemdata(isForRulesCalculation: boolean = false, freesample: boolean = false): any[] {
     return this.parameters_data.map(t => {
       const isSpecialType = isForRulesCalculation && [34, 17, 13].includes(+t.fieldtypeid);

@@ -248,7 +248,8 @@ export class ApiService {
     visualizerImage?: string,
     action: string = "add_to_cart",
     colorid?: number,
-    fabricid?: number
+    fabricid?: number,
+    orderitemqty: number = 1
   ): Observable<ApiResponse> {
 
     let body = new HttpParams()
@@ -262,7 +263,8 @@ export class ApiService {
       .set('vatname', vatName)
       .set('currenturl', currenturl)
       .set('product_name', productName)
-      .set('category_id', String(categoryId));
+      .set('category_id', String(categoryId))
+      .set('orderitemqty', String(Math.max(Number(orderitemqty) || 1, 1)));
 
     if (visualizerImage) {
       body = body.set('visualizer_image', visualizerImage);
@@ -324,7 +326,8 @@ export class ApiService {
     orderitemdata: any = "",
     mode: number = 0,
     fabricFieldType: number = 0,
-    recipeId: number
+    recipeId: number,
+    orderitemqty: number = 1
   ) {
     const { api_url, api_key, api_name, recipeid, product_id } = params;
 
@@ -344,7 +347,7 @@ export class ApiService {
       customertype: 4,
       optiondata: optiondata,
       unittype: unittype,
-      orderitemqty: 1,
+      orderitemqty: Math.max(Number(orderitemqty) || 1, 1),
       jobid: null,
       customerid: "",
       rulemode: mode,
@@ -533,7 +536,8 @@ export class ApiService {
     productionmaterialcostprice: any = "",
     productionmaterialnetprice: any = "",
     productionmaterialnetpricewithdiscount: any = "",
-    fabricFieldType: number = 0
+    fabricFieldType: number = 0,
+    orderitemqty: number = 1
   ) {
     const { api_url, api_key, api_name, recipeid, product_id } = params;
     const filteredOptionData = this.filterPricedOptionData(optiondata);
@@ -548,7 +552,7 @@ export class ApiService {
       customertype: 4,
       optiondata: filteredOptionData,
       unittype: unittype,
-      orderitemqty: 1,
+      orderitemqty: Math.max(Number(orderitemqty) || 1, 1),
       jobid: null,
       overridetype: 1,
       overrideprice: "",
