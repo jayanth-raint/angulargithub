@@ -2153,12 +2153,14 @@ hasDescriptionContent = false;
           validators.push(Validators.required);
         }
 
-        if (this.get_field_type_name(field.fieldtypeid) === 'number' && field.numeric_setcondition == 1) {
-          if (field.numeric_minvalue !== null && field.numeric_minvalue !== undefined) {
-            validators.push(Validators.min(field.numeric_minvalue));
+        if (this.get_field_type_name(field.fieldtypeid) === 'number' && this.hasNumericMinMaxValidation(field)) {
+          const minValue = this.parseNumericLimit(field.numeric_minvalue);
+          const maxValue = this.parseNumericLimit(field.numeric_maxvalue);
+          if (minValue !== null) {
+            validators.push(Validators.min(minValue));
           }
-          if (field.numeric_maxvalue !== null && field.numeric_maxvalue !== undefined) {
-            validators.push(Validators.max(field.numeric_maxvalue));
+          if (maxValue !== null) {
+            validators.push(Validators.max(maxValue));
           }
         }
 
@@ -4218,6 +4220,30 @@ hasDescriptionContent = false;
     };
 
     return field_types[chosen_field_type_id] || '';
+  }
+
+  public hasNumericMinMaxValidation(field: ProductField | null | undefined): boolean {
+    if (!field || field.numeric_setcondition != 1) {
+      return false;
+    }
+
+    const minValue = this.parseNumericLimit(field.numeric_minvalue);
+    const maxValue = this.parseNumericLimit(field.numeric_maxvalue);
+
+    if (minValue === null && maxValue === null) {
+      return false;
+    }
+
+    return !(minValue === 0 && maxValue === 0);
+  }
+
+  private parseNumericLimit(value: any): number | null {
+    if (value === null || value === undefined || value === '') {
+      return null;
+    }
+
+    const numericValue = Number(value);
+    return Number.isFinite(numericValue) ? numericValue : null;
   }
 
   trackByFieldId(index: number, field: ProductField): number {

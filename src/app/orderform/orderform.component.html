@@ -527,13 +527,13 @@
                       <input matInput type="number" [formControlName]="'field_' + field.fieldid"
                         [id]="'field_' + field.fieldid" [attr.aria-label]="field.fieldname"
                         [required]="field.mandatory == 1"
-                        [attr.min]="field.numeric_setcondition == 1 ? field.numeric_minvalue : null"
-                        [attr.max]="field.numeric_setcondition == 1 ? field.numeric_maxvalue : null" [placeholder]="
-                   field.numeric_setcondition == 1
+                        [attr.min]="hasNumericMinMaxValidation(field) ? field.numeric_minvalue : null"
+                        [attr.max]="hasNumericMinMaxValidation(field) ? field.numeric_maxvalue : null" [placeholder]="
+                   hasNumericMinMaxValidation(field)
                      ? 'Between ' + field.numeric_minvalue + ' and ' + field.numeric_maxvalue
                      : ''
                  ">
-                      <mat-hint *ngIf="field.numeric_setcondition == 1">
+                      <mat-hint *ngIf="hasNumericMinMaxValidation(field)">
                         Min: {{ field.numeric_minvalue }}, Max: {{ field.numeric_maxvalue }}
                       </mat-hint>
                       <mat-error *ngIf="orderForm.get('field_' + field.fieldid)?.hasError('required')">
