@@ -1363,14 +1363,10 @@ export class ProductListingComponent implements OnInit, OnDestroy {
   }
 
   private fetchAccessoryListingProducts(page: number, perPage: number) {
-    if (this.isAllAccessoriesRoute()) {
-      return this.fetchAllAccessoriesListingProducts(page, perPage);
-    }
-
     const accessoryField = this.getAccessoryOptionField();
     const recipeId = this.listingRecipeId || this.productId || this.toNumber(this.params?.product_id);
 
-    if (!accessoryField || !recipeId) {
+    if (!recipeId) {
       return of(this.parseAccessoriesListingResponse([accessoryField].filter(Boolean), page, perPage));
     }
 
@@ -1390,21 +1386,36 @@ export class ProductListingComponent implements OnInit, OnDestroy {
         this.selectedAccessorySupplierId = this.toNumber(
           filterData?.selectsupplierid || this.selectedAccessorySupplierId
         );
-        const optionFilter = filterData?.optionarray?.[accessoryField.fieldid] || '';
+        const optionFields = this.getAccessoryOptionFieldsFromOptionArray(filterData?.optionarray, accessoryField);
 
-        return this.apiService.getOptionlist(
-          this.params,
-          this.extractFieldLevel(accessoryField),
-          3,
-          0,
-          Number(accessoryField.fieldid),
-          optionFilter,
-          recipeId,
-          page,
-          perPage
+        if (!optionFields.length) {
+          return of(this.parseAccessoriesListingResponse([accessoryField].filter(Boolean), page, perPage));
+        }
+
+        return forkJoin(
+          optionFields.map((field) =>
+            this.apiService.getOptionlist(
+              this.params,
+              1,
+              3,
+              0,
+              Number(field.fieldid),
+              field.__optionFilter || '',
+              recipeId,
+              page,
+              perPage
+            ).pipe(
+              map((response: any) => ({ response, field })),
+              catchError((err) => {
+                console.error(`Error loading accessory options for field ${field.fieldid}`, err);
+                return of({ response: null, field });
+              })
+            )
+          )
+        ).pipe(
+          map((fieldResponses) => this.parseAccessoryFieldResponses(fieldResponses, page, perPage))
         );
       }),
-      map((response: any) => this.parseAccessoriesListingResponse(response, page, perPage, accessoryField)),
       catchError((err) => {
         console.error('Error loading accessory listing options', err);
         return of(this.parseAccessoriesListingResponse([accessoryField], page, perPage));
@@ -1559,7 +1570,64 @@ export class ProductListingComponent implements OnInit, OnDestroy {
   }
 
   private extractFieldLevel(field: any): number {
-    return Number(field?.level || field?.fieldlevel || 1);
+    const explicitLevel = this.toNumber(field?.level);
+    if (explicitLevel > 0) {
+      return explicitLevel;
+    }
+
+    const fieldLevel = this.toNumber(field?.fieldlevel);
+    return fieldLevel > 0 ? fieldLevel : 1;
+  }
+
+  private getAccessoryOptionFieldsFromOptionArray(optionArray: any, fallbackField: any = null): any[] {
+    const entries = this.getOptionArrayEntries(optionArray);
+    const fields: any[] = [];
+    const usedFieldIds = new Set<number>();
+
+    entries.forEach(({ fieldId, filter }) => {
+      if (!fieldId || usedFieldIds.has(fieldId)) {
+        return;
+      }
+
+      const matchingField = this.listingParametersData.find((field: any) =>
+        this.toNumber(field?.fieldid) === fieldId &&
+        Number(field?.fieldtypeid) === 3 &&
+        this.extractFieldLevel(field) === 1
+      );
+
+      if (matchingField) {
+        fields.push({ ...matchingField, __optionFilter: filter });
+        usedFieldIds.add(fieldId);
+      }
+    });
+
+    if (!fields.length && fallbackField && this.extractFieldLevel(fallbackField) === 1) {
+      const fieldId = this.toNumber(fallbackField?.fieldid);
+      if (fieldId) {
+        fields.push({
+          ...fallbackField,
+          fieldlevel: 1,
+          level: 1,
+          __optionFilter: optionArray?.[fieldId] ?? optionArray?.[String(fieldId)] ?? ''
+        });
+        usedFieldIds.add(fieldId);
+      }
+    }
+
+    return fields;
+  }
+
+  private getOptionArrayEntries(optionArray: any): Array<{ fieldId: number; filter: any }> {
+    if (!optionArray || typeof optionArray !== 'object') {
+      return [];
+    }
+
+    return Object.keys(optionArray)
+      .map((key) => ({
+        fieldId: this.toNumber(key),
+        filter: optionArray[key]
+      }))
+      .filter((entry) => entry.fieldId > 0);
   }
 
   private getAccessoryOptionField(): any | null {
@@ -1627,7 +1695,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
 
             return this.apiService.getOptionlist(
               requestParams,
-              this.extractFieldLevel(accessoryField),
+              1,
               3,
               0,
               Number(accessoryField.fieldid),
@@ -1750,14 +1818,51 @@ export class ProductListingComponent implements OnInit, OnDestroy {
       fallbackPage
     );
     const safeCurrentPage = totalPages > 0 ? Math.min(currentPage, totalPages) : currentPage;
-    const startIndex = Math.max((safeCurrentPage - 1) * perPage, 0);
-    const items = perPage > 0 ? allItems.slice(startIndex, startIndex + perPage) : allItems;
 
     return {
-      items,
+      items: allItems,
       total: Math.max(total, allItems.length),
       totalPages,
       currentPage: safeCurrentPage,
+      perPage
+    };
+  }
+
+  private parseAccessoryFieldResponses(
+    fieldResponses: Array<{ response: any; field: any }>,
+    fallbackPage: number,
+    fallbackPerPage: number
+  ): {
+    items: ListingProductItem[];
+    total: number;
+    totalPages: number;
+    currentPage: number;
+    perPage: number;
+  } {
+    const parsedResponses = fieldResponses
+      .filter((entry) => !!entry?.response)
+      .map((entry) => this.parseAccessoriesListingResponse(entry.response, fallbackPage, fallbackPerPage, entry.field));
+
+    if (!parsedResponses.length) {
+      return this.parseAccessoriesListingResponse([], fallbackPage, fallbackPerPage);
+    }
+
+    const items = parsedResponses.flatMap((parsed) => parsed.items);
+    const perPage = Math.max(this.toPositiveInt(fallbackPerPage, 0), 1);
+    const total = Math.max(
+      parsedResponses.reduce((sum, parsed) => sum + this.toPositiveInt(parsed.total, 0), 0),
+      items.length
+    );
+    const totalPages = total > 0 ? Math.max(Math.ceil(total / perPage), 1) : 0;
+    const currentPage = totalPages > 0
+      ? Math.min(Math.max(this.toPositiveInt(fallbackPage, 1), 1), totalPages)
+      : Math.max(this.toPositiveInt(fallbackPage, 1), 1);
+
+    return {
+      items,
+      total,
+      totalPages,
+      currentPage,
       perPage
     };
   }
