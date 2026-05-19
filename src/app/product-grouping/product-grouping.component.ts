@@ -429,7 +429,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
 
   get pageTitle(): string {
     if (!this.isProductScopedLandingMode) {
-      return this.selectedGroupName || 'All Products';
+      return this.selectedGroupName || 'All Garage Doors';
     }
 
     const scopedProduct = this.activeGroupProducts.find((product) => this.toNumber(product?.id) === this.scopedRouteProductId);
