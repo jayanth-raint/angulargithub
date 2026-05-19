@@ -112,8 +112,12 @@ interface GroupProductMeta {
 }
 
 interface GroupProductMetaPayload {
+  id?: any;
   productid?: any;
+  product_id?: any;
+  recipeid?: any;
   pei_ecomProductName?: string;
+  pei_productid?: any;
   label?: string;
   pi_productname?: string;
   pi_productdescription?: string;
@@ -1086,16 +1090,22 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     this.isLoading = true;
     this.errorMessage = null;
 
-    this.apiService.getProductGroups(this.apiContext).pipe(
+    forkJoin({
+      groups: this.apiService.getProductGroups(this.apiContext),
+      productDetails: this.apiService.getAllProductData(this.apiContext).pipe(
+        catchError(() => of(null))
+      )
+    }).pipe(
       takeUntil(this.destroy$),
       finalize(() => {
         this.isLoading = false;
         this.cd.markForCheck();
       })
     ).subscribe({
-      next: (response: any) => {
+      next: ({ groups, productDetails }: any) => {
         this.productNameToId.clear();
-        this.allGroups = this.mapGroupSections(response?.result);
+        this.allGroups = this.mapGroupSections(groups?.result);
+        this.consumeProductDetailsResponse(productDetails);
         this.applyGroupSelection();
         this.cd.markForCheck();
       },
@@ -1123,10 +1133,10 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
         const items = this.toArray(products)
           .map((p): GroupProductOption | null => {
             const id = this.toNumber(p?.id);
-            const name = this.cleanText(p?.product_name || p?.productname || p?.label);
+            const name = this.extractGroupProductName(p);
             const categoryId = this.extractGroupProductCategoryId(p);
-            if (id > 0 && name) {
-              this.registerProductMatchKeys(id, name, rawGroupName);
+            if (id > 0) {
+              this.registerProductMatchKeys(id, p);
             }
             if (id <= 0 || seenIds.has(id)) {
               return null;
@@ -1162,40 +1172,109 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     });
   }
 
-  private registerProductMatchKeys(productId: number, productName: string, groupName: string = ''): void {
+  private extractGroupProductName(product: any): string {
+    return this.cleanText(
+      product?.product_name ||
+      product?.productname ||
+      product?.label ||
+      product?.pei_ecomProductName ||
+      product?.pi_productname
+    );
+  }
+
+  private registerProductMatchKeys(productId: number, product: any): void {
     const normalizedProductId = this.toNumber(productId);
-    const productSlug = this.normalizeForMatch(productName);
-    if (normalizedProductId <= 0 || !productSlug) {
+    if (normalizedProductId <= 0) {
       return;
     }
 
-    this.productNameToId.set(productSlug, normalizedProductId);
+    this.buildProductNameAliases(product)
+      .forEach((alias, index) => {
+        if (index === 0) {
+          this.productNameToId.set(alias, normalizedProductId);
+          return;
+        }
 
-    this.buildGroupAwareProductAliases(productSlug, groupName)
-      .forEach((alias) => {
         if (!this.productNameToId.has(alias)) {
           this.productNameToId.set(alias, normalizedProductId);
         }
       });
   }
 
-  private buildGroupAwareProductAliases(productSlug: string, groupName: string): string[] {
-    const normalizedProductSlug = this.normalizeForMatch(productSlug);
-    const normalizedGroupSlug = this.normalizeForMatch(groupName);
-    if (!normalizedProductSlug || !normalizedGroupSlug) {
-      return [];
+  private buildProductNameAliases(product: any): string[] {
+    const aliases = new Set<string>();
+    const addAlias = (value: any): void => {
+      const alias = this.normalizeForMatch(value || '');
+      if (alias) {
+        aliases.add(alias);
+      }
+    };
+
+    if (typeof product === 'string') {
+      addAlias(product);
+      return Array.from(aliases);
     }
 
-    const aliases = new Set<string>();
-    if (
-      (normalizedGroupSlug === 'single-door' || normalizedGroupSlug === 'large-door' || normalizedGroupSlug === 'double-door') &&
-      normalizedProductSlug.endsWith('-door') &&
-      !normalizedProductSlug.includes(normalizedGroupSlug)
-    ) {
-      aliases.add(normalizedProductSlug.replace(/-door$/, `-${normalizedGroupSlug}`));
-    }
+    [
+      product?.product_name,
+      product?.productname,
+      product?.label,
+      product?.pei_ecomProductName,
+      product?.pi_productname,
+      product?.product_slug,
+      product?.productslug,
+      product?.slug,
+      product?.url_slug
+    ].forEach(addAlias);
 
     return Array.from(aliases);
+  }
+
+  private consumeProductDetailsResponse(response: any): void {
+    this.extractEcommerceProductDetails(response).forEach((rawProduct) => {
+      const productId = this.extractProductMetaId(rawProduct);
+      if (productId <= 0) {
+        return;
+      }
+
+      this.productMetaById.set(productId, this.mapGroupProductMeta(productId, rawProduct as GroupProductMetaPayload));
+      this.registerProductMatchKeys(productId, rawProduct);
+    });
+  }
+
+  private extractEcommerceProductDetails(response: any): any[] {
+    if (Array.isArray(response)) {
+      return response;
+    }
+
+    if (Array.isArray(response?.result?.EcomProductlist)) {
+      return response.result.EcomProductlist;
+    }
+
+    if (Array.isArray(response?.result?.EcomProductList)) {
+      return response.result.EcomProductList;
+    }
+
+    if (Array.isArray(response?.result)) {
+      return response.result;
+    }
+
+    if (Array.isArray(response?.data)) {
+      return response.data;
+    }
+
+    return [];
+  }
+
+  private extractProductMetaId(product: any, fallback: any = null): number {
+    return this.toNumber(
+      product?.productid ??
+      product?.pei_productid ??
+      product?.product_id ??
+      product?.recipeid ??
+      product?.id ??
+      fallback
+    );
   }
 
   private applyGroupSelection(): void {
@@ -2658,16 +2737,14 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
         return;
       }
 
-      const productId = this.toNumber((rawValue as GroupProductMetaPayload)?.productid ?? metaKey);
+      const productId = this.extractProductMetaId(rawValue, metaKey);
       if (productId <= 0) {
         return;
       }
 
       const nextMeta = this.mapGroupProductMeta(productId, rawValue as GroupProductMetaPayload);
       this.productMetaById.set(productId, nextMeta);
-      if (nextMeta.name) {
-        this.productNameToId.set(this.normalizeForMatch(nextMeta.name), productId);
-      }
+      this.registerProductMatchKeys(productId, rawValue);
       didUpdate = true;
     });
 

@@ -35,6 +35,8 @@ describe('ProductGroupingComponent', () => {
       ...dependencyOverrides.location
     } as any as Location;
     const apiService = {
+      getProductGroups: () => of({ result: {} }),
+      getAllProductData: () => of({ result: { EcomProductlist: [] } }),
       getProductFabricMaterialGrid: () => of({ data: [], total: 0, total_pages: 0, page: 1 }),
       getAllCategoryList: () => of({ result: [] }),
       ...apiOverrides
@@ -65,6 +67,69 @@ describe('ProductGroupingComponent', () => {
       { id: 1, name: 'Roller', categoryId: 3 },
       { id: 2, name: 'Accessory', categoryId: 2 }
     ]);
+  });
+
+  it('registers product route aliases from product name fields', () => {
+    const component = createComponent();
+
+    component['mapGroupSections']({
+      'Single Roller Garage Doors': [
+        {
+          id: 42,
+          product_name: 'Displayed Door',
+          pei_ecomProductName: 'Ecommerce Door Name',
+          pi_productname: 'Admin Door Name',
+          product_slug: 'custom-door-slug'
+        }
+      ]
+    });
+
+    expect(component['resolveRequestedProductId']('displayed-door')).toBe(42);
+    expect(component['resolveRequestedProductId']('ecommerce-door-name')).toBe(42);
+    expect(component['resolveRequestedProductId']('admin-door-name')).toBe(42);
+    expect(component['resolveRequestedProductId']('custom-door-slug')).toBe(42);
+  });
+
+  it('registers product route aliases from ecommerce product detail names', () => {
+    const component = createComponent();
+
+    component['mapGroupSections']({
+      'Single-Roller-Garage-Doors': [
+        { id: 16, product_name: 'RD55 Door', pi_category: 4 }
+      ]
+    });
+
+    expect(component['resolveRequestedProductId']('rd55-single-door')).toBe(0);
+
+    component['consumeProductDetailsResponse']({
+      result: {
+        EcomProductlist: [
+          {
+            pei_productid: 16,
+            pei_ecomProductName: 'RD55 Single Door',
+            label: 'RD55 Door',
+            pi_productdescription: 'Compact single garage door.'
+          }
+        ]
+      }
+    });
+
+    expect(component['resolveRequestedProductId']('rd55-single-door')).toBe(16);
+    expect(component['productMetaById'].get(16)?.name).toBe('RD55 Single Door');
+  });
+
+  it('does not create group-name aliases that are missing from product data', () => {
+    const component = createComponent();
+    component['visibleProductGroupConfig'].length = 0;
+
+    component['mapGroupSections']({
+      'Single Door': [
+        { id: 42, product_name: 'Roller Door' }
+      ]
+    });
+
+    expect(component['resolveRequestedProductId']('roller-door')).toBe(42);
+    expect(component['resolveRequestedProductId']('roller-single-door')).toBe(0);
   });
 
   it('shows only the configured garage door groups in the configured order', () => {
