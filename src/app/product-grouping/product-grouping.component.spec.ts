@@ -35,6 +35,8 @@ describe('ProductGroupingComponent', () => {
       ...dependencyOverrides.location
     } as any as Location;
     const apiService = {
+      getProductGroups: () => of({ result: {} }),
+      getAllProductData: () => of({ result: { EcomProductlist: [] } }),
       getProductFabricMaterialGrid: () => of({ data: [], total: 0, total_pages: 0, page: 1 }),
       getAllCategoryList: () => of({ result: [] }),
       ...apiOverrides
@@ -131,6 +133,59 @@ describe('ProductGroupingComponent', () => {
     ]);
   });
 
+  it('resolves product-scoped route aliases from ecommerce product detail names', () => {
+    const getProductFabricMaterialGrid = jasmine.createSpy('getProductFabricMaterialGrid')
+      .and.returnValue(of({ data: [], total: 0, total_pages: 0, page: 1, filters: [] }));
+    const component = createComponent(
+      {
+        getProductGroups: () => of({
+          success: true,
+          data: null,
+          result: {
+            'Single Door': [
+              { id: 55, product_name: 'RD55', pi_category: 3 }
+            ]
+          }
+        }),
+        getAllProductData: () => of({
+          success: true,
+          data: null,
+          result: {
+            EcomProductlist: [
+              {
+                pei_productid: 55,
+                pei_ecomProductName: 'RD55 Single Door',
+                label: 'RD55',
+                pi_category: 3
+              }
+            ]
+          }
+        }),
+        getProductFabricMaterialGrid
+      },
+      {
+        route: {
+          paramMap: of({
+            get: (key: string) => key === 'product' ? 'rd55-single-door' : null
+          } as any),
+          snapshot: {
+            params: { product: 'rd55-single-door' },
+            queryParams: {}
+          } as any
+        }
+      }
+    );
+
+    component.ngOnInit();
+
+    expect(component.noGroupMatch).toBeFalse();
+    expect(component.scopedRouteProductId).toBe(55);
+    expect(component.activeGroupProducts.map((product) => product.id)).toEqual([55]);
+    expect(getProductFabricMaterialGrid).toHaveBeenCalled();
+    expect(getProductFabricMaterialGrid.calls.mostRecent().args[1]).toEqual([55]);
+    expect(getProductFabricMaterialGrid.calls.mostRecent().args[7]).toBeFalse();
+  });
+
   it('limits all-groups products to categories 3, 4, and 5 when category ids are available', () => {
     const component = createComponent();
 
@@ -210,6 +265,19 @@ describe('ProductGroupingComponent', () => {
 
     expect(component.getProductTitle(product)).toBe('Batch Ecommerce Name');
     expect(component.getProductDisplayName(product)).toBe('Batch Ecommerce Name');
+  });
+
+  it('registers ecommerce aliases from product_meta payloads with ecommerce product ids', () => {
+    const component = createComponent();
+
+    component['consumeProductMetaPayload']({
+      product_detail: {
+        pei_productid: 77,
+        pei_ecomProductName: 'Ecommerce Product Alias'
+      }
+    });
+
+    expect(component['resolveRequestedProductId']('ecommerce-product-alias')).toBe(77);
   });
 
   it('does not hide card images when frame composition is disabled', () => {
