@@ -365,6 +365,7 @@ textarea {
     color: #111827 !important;
     box-sizing: border-box !important;
     line-height: 38px !important;
+    appearance: textfield;
 }
 
 .quantity mat-icon {
@@ -403,10 +404,18 @@ textarea {
 }
 
 
+.quantity input[type=number]::-webkit-outer-spin-button,
+.quantity input[type=number]::-webkit-inner-spin-button,
+.no-spinners::-webkit-outer-spin-button,
+.no-spinners::-webkit-inner-spin-button,
 .option-qty-input::-webkit-outer-spin-button,
 .option-qty-input::-webkit-inner-spin-button {
     margin: 0;
     -webkit-appearance: none;
+}
+
+.no-spinners {
+    appearance: textfield;
 }
 
 
@@ -435,20 +444,33 @@ textarea {
 }
 
 ::ng-deep .option-select-row__label {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
+    display: block;
     flex: 1 1 auto;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    line-height: 1.35;
+    word-break: normal;
+    overflow-wrap: anywhere;
+}
+
+::ng-deep .option-select-row__name {
+    display: inline;
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+::ng-deep .option-select-row__price {
+    display: inline;
     white-space: nowrap;
 }
 
 ::ng-deep .option-select-row__label > span:first-of-type {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
 }
 
 ::ng-deep .option-qty-stepper {
@@ -1401,6 +1423,24 @@ mat-button-toggle.mat-button-toggle-checked {
         align-items: stretch;
     }
 
+    ::ng-deep .option-qty-stepper {
+        margin-right: 0;
+    }
+
+    ::ng-deep .option-select-panel--multiple .mat-mdc-option.option-with-qty {
+        padding-right: 32px !important;
+    }
+
+    ::ng-deep .option-select-panel--multiple .mat-mdc-option.option-with-qty .mdc-list-item__primary-text,
+    ::ng-deep .option-select-panel--multiple .mat-option.option-with-qty .mat-option-text {
+        width: calc(100% - 16px);
+    }
+
+    ::ng-deep .option-select-panel--multiple .option-select-row {
+        padding-right: 16px;
+        box-sizing: border-box;
+    }
+
     .related_product_slider {
         flex-direction: column;
     }
@@ -1474,6 +1514,15 @@ mat-button-toggle.mat-button-toggle-checked {
 @media (min-width: 768px) and (max-width: 991px) {
     .product-title span {
         font-size: 1.4rem;
+    }
+
+    .variations_button .product-quantity {
+        width: 100%;
+        grid-template-columns: 44px minmax(0, 1fr) 44px;
+    }
+
+    .variations_button .product-quantity input {
+        width: 100% !important;
     }
 }
 
@@ -2910,6 +2959,15 @@ mat-button-toggle-group:disabled {
   ::ng-deep .option-qty-stepper {
     grid-template-columns: 28px 34px 28px;
     height: 30px;
+    margin-right: 0;
+  }
+
+  ::ng-deep .option-select-panel--multiple .mat-mdc-option.option-with-qty {
+    padding-right: 36px !important;
+  }
+
+  ::ng-deep .option-select-panel--multiple .option-select-row {
+    padding-right: 18px;
   }
 
   ::ng-deep .option-qty-stepper button {

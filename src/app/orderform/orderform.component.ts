@@ -4256,7 +4256,7 @@ hasDescriptionContent = false;
       }
       i.subchild = this.cleanSubchild(i.subchild);
       return i;
-    });
+    }).filter(item => Number(item?.type ?? item?.fieldtypeid) !== 14);
   }	 
 getClassNameAccessories(field: any,list_field:boolean = false): string {
     if('single_view' != this.routeParams?.fabric && list_field && 2 == this.category && field.fieldid == this.chosenAccessoriesFieldId){
