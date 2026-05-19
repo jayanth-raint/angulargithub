@@ -296,6 +296,7 @@ hasDescriptionContent = false;
   readonly frameColorKey = 'framecolour';
   readonly curtainColorKey = 'curtaincolour';
   private readonly enableHiddenCurtainMaterialTextureFor3D = true;
+  private readonly enableCurtainColorFallbackWhenMaterialHidden = true;
   private curtainTextureOverrideUrlFor3D = '';
   private readonly twoDOnlyProductIds = new Set<number>([26, 25, 27, 28, 29, 30, 31, 32, 33]);
   selected_img_option:number = 0;
@@ -1200,6 +1201,100 @@ hasDescriptionContent = false;
       .trim()
       .toLowerCase()
       .replace(/[\s_-]+/g, '');
+  }
+
+  private hasVisibleMaterialField(): boolean {
+    return (this.parameters_data || []).some((field) =>
+      Number(field?.showfieldecomonjob) === 1 &&
+      [5, 20, 21].includes(Number(field?.fieldtypeid))
+    );
+  }
+
+  private shouldUseCurtainColorFallbackWhenMaterialHidden(field: ProductField | null | undefined, params: any): boolean {
+    if (
+      !this.enableCurtainColorFallbackWhenMaterialHidden ||
+      this.isTwoDOnlyProduct(this.product_id) ||
+      Number(field?.fieldtypeid) !== 3 ||
+      Number(field?.showfieldecomonjob) !== 1 ||
+      this.normalizeFieldName(field?.fieldname) !== this.curtainColorKey ||
+      this.hasVisibleMaterialField()
+    ) {
+      return false;
+    }
+
+    return !!String(params?.color_id || params?.fabric_id || params?.fabric || '').trim();
+  }
+
+  private addRouteLabelCandidates(candidates: Set<string>, value: any): void {
+    const raw = String(value || '').trim();
+    if (!raw) {
+      return;
+    }
+
+    let decoded = raw;
+    try {
+      decoded = decodeURIComponent(raw);
+    } catch {
+      decoded = raw;
+    }
+
+    const labels = new Set<string>([
+      decoded,
+      decoded.replace(/[-_]+/g, ' ')
+    ]);
+    const parts = decoded.split(/[-_]+/).map(part => part.trim()).filter(Boolean);
+    if (parts.length > 1) {
+      labels.add(parts[parts.length - 1]);
+      labels.add(parts.slice(-2).join(' '));
+    }
+
+    labels.forEach(label => {
+      const normalized = this.normalizeOptionMatchValue(label);
+      if (normalized) {
+        candidates.add(normalized);
+      }
+    });
+  }
+
+  private findRouteCurtainColorFallbackOption(field: ProductField, params: any): ProductOption | null {
+    const options = this.option_data[field.fieldid] || field.optionsvalue || [];
+    if (!Array.isArray(options) || options.length === 0) {
+      return null;
+    }
+
+    const idCandidates = [params?.color_id, params?.fabric_id]
+      .map(value => String(value ?? '').trim())
+      .filter(value => value && value !== '0');
+
+    const matchedById = options.find((option: any) =>
+      idCandidates.some(id =>
+        String(option?.optionid ?? '').trim() === id ||
+        String(option?.id ?? '').trim() === id
+      )
+    );
+    if (matchedById) {
+      return matchedById;
+    }
+
+    const labelCandidates = new Set<string>();
+    [
+      params?.curtaincolour,
+      params?.curtain_color,
+      params?.colour,
+      params?.color,
+      params?.colourname,
+      params?.colorname,
+      params?.fabric
+    ].forEach(value => this.addRouteLabelCandidates(labelCandidates, value));
+
+    if (labelCandidates.size === 0) {
+      return null;
+    }
+
+    return options.find((option: any) =>
+      [option?.optionname, option?.optioncode, option?.label, option?.value]
+        .some(value => labelCandidates.has(this.normalizeOptionMatchValue(value)))
+    ) || null;
   }
 
   private isMaterialCurtainColorField(field: ProductField | null | undefined): boolean {
@@ -2255,7 +2350,15 @@ hasDescriptionContent = false;
             if('single_view' != this.routeParams?.fabric && 2 == this.category && this.chosenAccessoriesFieldId == field.fieldid){
                 field.optiondefault = this.chosenAccessoriesOptionId;
             }
-            if (this.isShutterColorSelectionField(field)) {
+            const routeCurtainColorFallbackOption = this.shouldUseCurtainColorFallbackWhenMaterialHidden(field, params)
+              ? this.findRouteCurtainColorFallbackOption(field, params)
+              : null;
+            if (routeCurtainColorFallbackOption) {
+              field.optiondefault = String(routeCurtainColorFallbackOption.optionid ?? '');
+              valueToSet = field.selection == 1
+                ? [routeCurtainColorFallbackOption.optionid]
+                : routeCurtainColorFallbackOption.optionid;
+            } else if (this.isShutterColorSelectionField(field)) {
               valueToSet = +params.color_id || '';
             } else if (field.fieldtypeid === 3 && field.selection == 1) {
               valueToSet = field.optiondefault
@@ -2382,8 +2485,18 @@ hasDescriptionContent = false;
       if (!selectedOption) return;
       
 
-      const canUpdate = !isInitial || ((field.optiondefault && params.color_id) || (this.isShutterColorSelectionField(field) && params.color_id));
       const normalizedFieldName = this.normalizeFieldName(field.fieldname);
+      const routeFallbackOptionId = String(field.optiondefault ?? '').trim();
+      const isCurtainColorFallbackSelection =
+        isInitial &&
+        routeFallbackOptionId &&
+        this.shouldUseCurtainColorFallbackWhenMaterialHidden(field, params) &&
+        (Array.isArray(value)
+          ? value.some(selectedValue => String(selectedValue ?? '').trim() === routeFallbackOptionId)
+          : String(value ?? '').trim() === routeFallbackOptionId);
+      const canUpdate = !isInitial ||
+        isCurtainColorFallbackSelection ||
+        ((field.optiondefault && params.color_id) || (this.isShutterColorSelectionField(field) && params.color_id));
 
       if (
         this.category === 2 &&
@@ -3084,7 +3197,15 @@ hasDescriptionContent = false;
               const control = this.orderForm.get(`field_${subfield.fieldid}`);
               if (control) {
                 let valueToSet: any;
-                if (this.isShutterColorSelectionField(subfield)) {
+                const routeCurtainColorFallbackOption = this.shouldUseCurtainColorFallbackWhenMaterialHidden(subfield, params)
+                  ? this.findRouteCurtainColorFallbackOption(subfield, params)
+                  : null;
+                if (routeCurtainColorFallbackOption) {
+                  subfield.optiondefault = String(routeCurtainColorFallbackOption.optionid ?? '');
+                  valueToSet = subfield.selection == 1
+                    ? [routeCurtainColorFallbackOption.optionid]
+                    : routeCurtainColorFallbackOption.optionid;
+                } else if (this.isShutterColorSelectionField(subfield)) {
                   valueToSet = +params.color_id || '';
                 } else if (subfield.fieldtypeid === 3 && subfield.selection == 1) {
                   valueToSet = subfield.optiondefault
