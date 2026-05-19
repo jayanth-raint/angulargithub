@@ -1731,13 +1731,14 @@
 }
 
 .page-chip:hover:not(:disabled) {
-  background: rgba(24, 49, 60, 0.05);
-  border-color: rgba(24, 49, 60, 0.22);
+  background: rgba(var(--primary-color-rgb), 0.8);
+  border-color: rgba(var(--primary-color-rgb),0.5);
+  color: #fff;
 }
 
 .page-chip.active {
-  background: #18313c;
-  border-color: #18313c;
+  background: var(--primary-color);
+  border-color: var(--primary-color);
   color: #fff;
   font-weight: 700;
 }
