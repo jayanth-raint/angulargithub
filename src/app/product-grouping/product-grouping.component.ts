@@ -113,9 +113,16 @@ interface GroupProductMeta {
 
 interface GroupProductMetaPayload {
   productid?: any;
+  pei_productid?: any;
+  product_id?: any;
+  id?: any;
   pei_ecomProductName?: string;
+  ecomproductname?: string;
   label?: string;
+  product_name?: string;
+  productname?: string;
   pi_productname?: string;
+  name?: string;
   pi_productdescription?: string;
   ecomdescription?: string;
   metadescription?: string;
@@ -1079,7 +1086,12 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     this.isLoading = true;
     this.errorMessage = null;
 
-    this.apiService.getProductGroups(this.apiContext).pipe(
+    forkJoin({
+      groups: this.apiService.getProductGroups(this.apiContext),
+      productDetails: this.apiService.getAllProductData(this.apiContext).pipe(
+        catchError(() => of(null))
+      )
+    }).pipe(
       takeUntil(this.destroy$),
       finalize(() => {
         this.isLoading = false;
@@ -1088,7 +1100,9 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     ).subscribe({
       next: (response: any) => {
         this.productNameToId.clear();
-        this.allGroups = this.mapGroupSections(response?.result);
+        this.productMetaById.clear();
+        this.consumeProductDetailMetadata(response?.productDetails);
+        this.allGroups = this.mapGroupSections(response?.groups?.result);
         this.applyGroupSelection();
         this.cd.markForCheck();
       },
@@ -2651,16 +2665,14 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
         return;
       }
 
-      const productId = this.toNumber((rawValue as GroupProductMetaPayload)?.productid ?? metaKey);
+      const productId = this.extractProductMetaProductId(rawValue, metaKey);
       if (productId <= 0) {
         return;
       }
 
       const nextMeta = this.mapGroupProductMeta(productId, rawValue as GroupProductMetaPayload);
       this.productMetaById.set(productId, nextMeta);
-      if (nextMeta.name) {
-        this.productNameToId.set(this.normalizeForMatch(nextMeta.name), productId);
-      }
+      this.registerProductMetaAliases(productId, rawValue as GroupProductMetaPayload);
       didUpdate = true;
     });
 
@@ -2669,8 +2681,90 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     }
   }
 
+  private consumeProductDetailMetadata(response: any): void {
+    const productDetails = this.extractProductDetailMetadataList(response);
+    if (!productDetails.length) {
+      return;
+    }
+
+    productDetails.forEach((rawMeta) => {
+      if (!rawMeta || typeof rawMeta !== 'object') {
+        return;
+      }
+
+      const productId = this.extractProductMetaProductId(rawMeta);
+      if (productId <= 0) {
+        return;
+      }
+
+      this.productMetaById.set(productId, this.mapGroupProductMeta(productId, rawMeta as GroupProductMetaPayload));
+      this.registerProductMetaAliases(productId, rawMeta as GroupProductMetaPayload);
+    });
+  }
+
+  private extractProductDetailMetadataList(response: any): any[] {
+    const result = response?.result ?? response?.data?.result ?? response?.data ?? response;
+    const candidates = [
+      result?.EcomProductlist,
+      result?.products,
+      result?.product_meta,
+      result
+    ];
+
+    const list = candidates.find((candidate) => Array.isArray(candidate));
+    return Array.isArray(list) ? list : [];
+  }
+
+  private registerProductMetaAliases(productId: number, rawMeta: GroupProductMetaPayload): void {
+    this.extractProductMetaAliasNames(rawMeta)
+      .forEach((name) => this.registerProductMatchKeys(productId, name));
+  }
+
+  private extractProductMetaAliasNames(rawMeta: GroupProductMetaPayload): string[] {
+    const names = [
+      rawMeta?.pei_ecomProductName,
+      rawMeta?.ecomproductname,
+      rawMeta?.label,
+      rawMeta?.product_name,
+      rawMeta?.productname,
+      rawMeta?.pi_productname,
+      rawMeta?.name
+    ]
+      .map((name) => this.cleanText(name))
+      .filter((name) => !!name);
+
+    return Array.from(new Set(names));
+  }
+
+  private extractProductMetaProductId(rawMeta: any, fallbackKey: any = ''): number {
+    const candidates = [
+      rawMeta?.productid,
+      rawMeta?.pei_productid,
+      rawMeta?.product_id,
+      fallbackKey,
+      rawMeta?.id
+    ];
+
+    for (const candidate of candidates) {
+      const productId = this.toNumber(candidate);
+      if (productId > 0) {
+        return productId;
+      }
+    }
+
+    return 0;
+  }
+
   private mapGroupProductMeta(productId: number, rawMeta: GroupProductMetaPayload): GroupProductMeta {
-    const name = this.cleanText(rawMeta?.pei_ecomProductName || rawMeta?.label || rawMeta?.pi_productname);
+    const name = this.cleanText(
+      rawMeta?.pei_ecomProductName ||
+      rawMeta?.ecomproductname ||
+      rawMeta?.label ||
+      rawMeta?.product_name ||
+      rawMeta?.productname ||
+      rawMeta?.pi_productname ||
+      rawMeta?.name
+    );
     const frameImageUrl = this.resolveFrameImageFromProductDetail(rawMeta);
     const descriptionHtml = this.extractProductDescriptionHtml(rawMeta);
     const description = this.extractProductDescription(rawMeta);

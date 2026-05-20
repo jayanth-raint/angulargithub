@@ -505,23 +505,20 @@
                       <input matInput type="number" [formControlName]="'field_' + field.fieldid"
                         [id]="'field_' + field.fieldid" [attr.aria-label]="field.fieldname"
                         [required]="field.mandatory == 1"
-                        [attr.min]="field.numeric_setcondition == 1 ? field.numeric_minvalue : null"
-                        [attr.max]="field.numeric_setcondition == 1 ? field.numeric_maxvalue : null" [placeholder]="
-                   field.numeric_setcondition == 1
-                     ? 'Between ' + field.numeric_minvalue + ' and ' + field.numeric_maxvalue
-                     : ''
-                 ">
-                      <mat-hint *ngIf="field.numeric_setcondition == 1">
-                        Min: {{ field.numeric_minvalue }}, Max: {{ field.numeric_maxvalue }}
+                        [attr.min]="getNumericMinValue(field)"
+                        [attr.max]="getNumericMaxValue(field)"
+                        [attr.placeholder]="getNumericRangePlaceholder(field)">
+                      <mat-hint *ngIf="getNumericRangeHint(field) as numericRangeHint">
+                        {{ numericRangeHint }}
                       </mat-hint>
                       <mat-error *ngIf="orderForm.get('field_' + field.fieldid)?.hasError('required')">
                         This field is required.
                       </mat-error>
                       <mat-error *ngIf="orderForm.get('field_' + field.fieldid)?.hasError('min')">
-                        Value should be at least {{ field.numeric_minvalue }}.
+                        Value should be at least {{ getNumericMinValue(field) }}.
                       </mat-error>
                       <mat-error *ngIf="orderForm.get('field_' + field.fieldid)?.hasError('max')">
-                        Value should not exceed {{ field.numeric_maxvalue }}.
+                        Value should not exceed {{ getNumericMaxValue(field) }}.
                       </mat-error>
                     </mat-form-field>
                   </div>
