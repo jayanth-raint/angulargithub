@@ -1886,12 +1886,13 @@ hasDescriptionContent = false;
           validators.push(Validators.required);
         }
 
-        if (this.get_field_type_name(field.fieldtypeid) === 'number' && field.numeric_setcondition == 1) {
-          if (field.numeric_minvalue !== null && field.numeric_minvalue !== undefined) {
-            validators.push(Validators.min(field.numeric_minvalue));
+        if (this.get_field_type_name(field.fieldtypeid) === 'number' && this.hasNumericMinMax(field)) {
+          const numericRange = this.getNumericRange(field);
+          if (numericRange.min !== null) {
+            validators.push(Validators.min(numericRange.min));
           }
-          if (field.numeric_maxvalue !== null && field.numeric_maxvalue !== undefined) {
-            validators.push(Validators.max(field.numeric_maxvalue));
+          if (numericRange.max !== null) {
+            validators.push(Validators.max(numericRange.max));
           }
         }
 
@@ -1945,6 +1946,87 @@ hasDescriptionContent = false;
           });
       }
     });
+  }
+
+  hasNumericMinMax(field: ProductField): boolean {
+    return this.getNumericRange(field).isConfigured;
+  }
+
+  getNumericMinValue(field: ProductField): number | null {
+    const numericRange = this.getNumericRange(field);
+    return numericRange.isConfigured ? numericRange.min : null;
+  }
+
+  getNumericMaxValue(field: ProductField): number | null {
+    const numericRange = this.getNumericRange(field);
+    return numericRange.isConfigured ? numericRange.max : null;
+  }
+
+  getNumericRangePlaceholder(field: ProductField): string | null {
+    const numericRange = this.getNumericRange(field);
+    if (!numericRange.isConfigured) {
+      return null;
+    }
+
+    if (numericRange.min !== null && numericRange.max !== null) {
+      return `Between ${numericRange.min} and ${numericRange.max}`;
+    }
+
+    if (numericRange.min !== null) {
+      return `Minimum ${numericRange.min}`;
+    }
+
+    if (numericRange.max !== null) {
+      return `Maximum ${numericRange.max}`;
+    }
+
+    return null;
+  }
+
+  getNumericRangeHint(field: ProductField): string | null {
+    const numericRange = this.getNumericRange(field);
+    if (!numericRange.isConfigured) {
+      return null;
+    }
+
+    if (numericRange.min !== null && numericRange.max !== null) {
+      return `Min: ${numericRange.min}, Max: ${numericRange.max}`;
+    }
+
+    if (numericRange.min !== null) {
+      return `Min: ${numericRange.min}`;
+    }
+
+    if (numericRange.max !== null) {
+      return `Max: ${numericRange.max}`;
+    }
+
+    return null;
+  }
+
+  private getNumericRange(field: ProductField): { min: number | null; max: number | null; isConfigured: boolean } {
+    if (field.numeric_setcondition != 1) {
+      return { min: null, max: null, isConfigured: false };
+    }
+
+    const min = this.parseNumericLimit(field.numeric_minvalue);
+    const max = this.parseNumericLimit(field.numeric_maxvalue);
+    const isZeroZeroRange = min === 0 && max === 0;
+
+    return {
+      min,
+      max,
+      isConfigured: !isZeroZeroRange && (min !== null || max !== null)
+    };
+  }
+
+  private parseNumericLimit(value: unknown): number | null {
+    if (value === null || value === undefined || value === '') {
+      return null;
+    }
+
+    const parsedValue = Number(value);
+    return Number.isFinite(parsedValue) ? parsedValue : null;
   }
 
   /**
