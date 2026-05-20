@@ -259,26 +259,6 @@
                   [style.visibility]="accessoriesMetaDescription ? 'visible' : 'hidden'">
                   {{ accessoriesMetaDescription || '\u00A0' }}
                 </p>
-                <div class="price_wrapper accessories-price" *ngIf="grossPricenum != 0 && isCalculatingPrice">
-                  <div class="price_text">Your Price</div>
-                  <div class="showprice_wrapper">
-                    <span class="price">{{ grossPrice }}</span>
-                  </div>
-                </div>
-                <div class="variations_button accessories-actions">
-                  <div class="quantity">
-                    <button type="button" class="minus" (click)="decrementQty()">-</button>
-                    <input type="number" formControlName="qty" title="Qty" size="4" inputmode="numeric" min="1"
-                      aria-label="Quantity">
-                    <button type="button" class="plus" (click)="incrementQty()">+</button>
-                  </div>
-                  <button mat-raised-button color="primary" type="submit"
-                    [disabled]="orderForm.invalid || isSubmitting || !isCalculatingPrice || grossPricenum === 0">
-                    <mat-icon>shopping_cart</mat-icon>
-                    <span *ngIf="isCalculatingPrice">{{ isSubmitting ? 'Adding...' : 'Add to Cart' }}</span>
-                    <span *ngIf="!isCalculatingPrice">Calculating price...</span>
-                  </button>
-                </div>
               </div>
               <div class="guides-buttons accessories-guides" *ngIf="showGuideButtons()">
                 <a mat-stroked-button color="primary" target="_blank" href="/measuring-guide/">
@@ -297,11 +277,9 @@
                     <mat-button-toggle value="image" aria-label="Image">Grid</mat-button-toggle>
                   </mat-button-toggle-group>
              </div>
-            <div class="blinds-measurement">
-            </div>
-            <div *ngFor="let field of parameters_data; trackBy: trackByFieldId;let i = index"
-              [ngSwitch]="get_field_type_name(field.fieldtypeid)">
-              <div *ngIf="field.showfieldecomonjob == 1">
+            <ng-container *ngFor="let field of parameters_data; trackBy: trackByFieldId;let i = index">
+              <ng-container *ngIf="field.showfieldecomonjob == 1 && (category != 2 || shouldRenderAccessoriesField(field))"
+                [ngSwitch]="get_field_type_name(field.fieldtypeid)">
                 <!-- Unit Type -->
     <div *ngSwitchCase="'unit_type'" id="unit_type_section_wrapper" [class]="getClassNameAccessories(field)">
                   <div class="parameter-wrapper inline-toggle radio">
@@ -639,10 +617,26 @@
                   <input type="hidden" [formControlName]="'field_' + field.fieldid" [id]="'field_' + field.fieldid">
                 </div>
 
+              </ng-container>
+            </ng-container>
+
+
+
+            <div class="price_wrapper accessories-price" *ngIf="category == 2 && grossPricenum != 0 && isCalculatingPrice">
+              <div class="price_text">Your Price</div>
+              <div class="showprice_wrapper">
+                <span class="price">{{ grossPrice }}</span>
               </div>
             </div>
 
-
+            <div class="variations_button accessories-actions" *ngIf="category == 2">
+              <button mat-raised-button color="primary" type="submit"
+                [disabled]="orderForm.invalid || isSubmitting || !isCalculatingPrice || grossPricenum === 0">
+                <mat-icon>shopping_cart</mat-icon>
+                <span *ngIf="isCalculatingPrice">{{ isSubmitting ? 'Adding...' : 'Add to Cart' }}</span>
+                <span *ngIf="!isCalculatingPrice">Calculating price...</span>
+              </button>
+            </div>
 
             <div class="price_wrapper" *ngIf="category != 2 && grossPricenum != 0 && isCalculatingPrice">
               <div class="price_text">Your Price</div>
