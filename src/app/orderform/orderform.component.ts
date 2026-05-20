@@ -1174,8 +1174,60 @@ hasDescriptionContent = false;
     return (name || '').replace(/\s+/g, '').toLowerCase();
   }
 
+  private toRouteNumber(value: any): number {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  }
+
+  private getAccessoriesRouteOptionValue(): number | string | '' {
+    const rawValue = String(this.chosenAccessoriesOptionId || '').trim();
+    if (!rawValue) {
+      return '';
+    }
+
+    const numericValue = Number(rawValue);
+    return Number.isFinite(numericValue) ? numericValue : rawValue;
+  }
+
+  private initializeAccessoriesRouteSelections(params: any): void {
+    const isAccessoriesRoute =
+      Number(this.category) === 2 &&
+      String(params?.fabric || '').trim().toLowerCase() !== 'single_view';
+
+    if (!isAccessoriesRoute) {
+      this.chosenAccessoriesFieldId = 0;
+      this.chosenAccessoriesOptionId = '';
+      return;
+    }
+
+    this.chosenAccessoriesFieldId = this.toRouteNumber(params?.fabric_id);
+    this.chosenAccessoriesOptionId = String(params?.pricing_group || '').trim();
+  }
+
+  private isAccessoriesRouteDrivenSelection(field: ProductField | null | undefined): boolean {
+    if (!field) {
+      return false;
+    }
+
+    return (
+      Number(this.category) === 2 &&
+      String(this.routeParams?.fabric || '').trim().toLowerCase() !== 'single_view' &&
+      this.chosenAccessoriesFieldId > 0 &&
+      Number(field.fieldid) === this.chosenAccessoriesFieldId &&
+      String(this.chosenAccessoriesOptionId || '').trim().length > 0
+    );
+  }
+
+  private resolveFieldLevel(field: ProductField | null | undefined, fallback = 1): number {
+    const levels = [field?.level, field?.fieldlevel]
+      .map(level => Number(level))
+      .filter(level => Number.isFinite(level) && level > 0);
+
+    return levels.length ? Math.max(...levels) : fallback;
+  }
+
   private isMaterialCurtainColorField(field: ProductField | null | undefined): boolean {
-    const level = Number(field?.level ?? field?.fieldlevel);
+    const level = this.resolveFieldLevel(field);
     return this.normalizeFieldName(field?.fieldname) === this.curtainColorKey &&
       (Number(field?.fieldtypeid) === 20 || (Number(field?.fieldtypeid) === 5 && level === 2));
   }
@@ -1252,7 +1304,7 @@ hasDescriptionContent = false;
 
   private refreshDerivedCollections(): void {
     const fields = (this.parameters_data || []).filter((field) => {
-      const level = field.level ?? field.fieldlevel;
+      const level = this.resolveFieldLevel(field);
       const normalizedName = this.normalizeFieldName(field.fieldname);
 
       const isCurtainOrFrame =
@@ -1302,7 +1354,7 @@ hasDescriptionContent = false;
         return this.selected_curtain_option === optionId;
       }
     }
-    const level = field.level ?? field.fieldlevel;
+    const level = this.resolveFieldLevel(field);
     if ((field.fieldtypeid === 5 && level === 2) || field.fieldtypeid === 20) {
       return this.selected_img_option === option.optionid;
     }
@@ -1329,7 +1381,7 @@ hasDescriptionContent = false;
       this.curtainTextureOverrideUrlFor3D = url;
     }
 
-    const level = field.level ?? field.fieldlevel;
+    const level = this.resolveFieldLevel(field);
     if ((field.fieldtypeid === 5 && level === 2) || field.fieldtypeid === 20) {
       this.selected_img_option = option.optionid;
       this.selected_color_option = option;
@@ -1774,8 +1826,7 @@ hasDescriptionContent = false;
           this.markDerivedDirty();
           this.apiUrl = params.api_url;
           this.routeParams = params;
-        this.chosenAccessoriesFieldId = this.routeParams.fabric_id;
-        this.chosenAccessoriesOptionId = this.routeParams.pricing_group;
+          this.initializeAccessoriesRouteSelections(params);
           this.netpricecomesfrom = response.netpricecomesfrom;
           this.costpricecomesfrom = response.costpricecomesfrom;
           this.initializeFormControls();
@@ -1892,7 +1943,7 @@ hasDescriptionContent = false;
     };
 
     this.parameters_data.forEach(field => {
-      field.level = 1;
+      field.level = this.resolveFieldLevel(field);
       if (field.showfieldecomonjob == 1) {
         const validators = [];
         if (field.mandatory == 1) {
@@ -2058,11 +2109,11 @@ hasDescriptionContent = false;
 
         this.parameters_data.forEach((field: ProductField) => {
           // top-level select-like fields that need optionlist fetch
-          if ([3, 5, 20, 21].includes(field.fieldtypeid)) {
+          if ([3, 5, 20, 21, 25].includes(field.fieldtypeid)) {
             let matrial = 0;
             let filter = '';
 
-            if (field.fieldtypeid === 3) {
+            if (field.fieldtypeid === 3 || field.fieldtypeid === 25) {
               matrial = 0;
               filter = filterresponseData.optionarray[field.fieldid];
             } else if (field.fieldtypeid === 5) {
@@ -2175,10 +2226,12 @@ hasDescriptionContent = false;
           if (control) {
             let valueToSet: any;
             // Set option default in Accessories type on page load.
-            if('single_view' != this.routeParams?.fabric && 2 == this.category && this.chosenAccessoriesFieldId == field.fieldid){
-                field.optiondefault = this.chosenAccessoriesOptionId;
+            if (this.isAccessoriesRouteDrivenSelection(field)) {
+              field.optiondefault = String(this.chosenAccessoriesOptionId);
             }
-            if (this.isShutterColorSelectionField(field)) {
+            if (this.isAccessoriesRouteDrivenSelection(field)) {
+              valueToSet = this.getAccessoriesRouteOptionValue();
+            } else if (this.isShutterColorSelectionField(field)) {
               valueToSet = +params.color_id || '';
             } else if (field.fieldtypeid === 3 && field.selection == 1) {
               valueToSet = field.optiondefault
@@ -2203,7 +2256,7 @@ hasDescriptionContent = false;
         this.parameters_data = this.parameters_data.filter((field: ProductField) => {
           if ([34, 17, 13, 4].includes(field.fieldtypeid)) {
             return Array.isArray(field.optionsvalue) && field.optionsvalue.length > 0;
-          } else if ([3, 5, 20, 21].includes(field.fieldtypeid)) {
+          } else if ([3, 5, 20, 21, 25].includes(field.fieldtypeid)) {
             return this.option_data[field.fieldid]?.length > 0;
           }
           return true;
@@ -2777,8 +2830,9 @@ hasDescriptionContent = false;
   private processSelectedOption(params: any, parentField: ProductField, option: ProductOption): Observable<any> {
     if (!option?.subdatacount || option.subdatacount <= 0) return of(null);
 
-    const parentLevel = parentField.level || 1;
+    const parentLevel = this.resolveFieldLevel(parentField);
     if (parentLevel >= this.MAX_NESTING_LEVEL) return of(null);
+    const masterParentFieldId = parentField.masterparentfieldid || parentField.fieldid;
 
     return this.apiService.sublist(
       params,
@@ -2786,7 +2840,7 @@ hasDescriptionContent = false;
       parentField.fieldtypeid,
       option.fieldoptionlinkid,
       option.optionid,
-      parentField.masterparentfieldid,
+      masterParentFieldId,
       this.supplier_id,
       this.recipeid
     ).pipe(
@@ -2797,7 +2851,7 @@ hasDescriptionContent = false;
 
         // filter to only fields that we know how to handle
         const relevant = sublist.filter((subfield: ProductField) =>
-          [3, 5, 20, 21, 18, 6].includes(subfield.fieldtypeid)
+          [3, 5, 20, 21, 25, 18, 6].includes(subfield.fieldtypeid)
         );
 
         if (relevant.length === 0) return of(null);
@@ -2857,6 +2911,10 @@ hasDescriptionContent = false;
 
     this.addSubfieldFormControlSafe(subfieldForState);
 
+    const existingResponseOptions = Array.isArray(subfieldForState.optionsvalue)
+      ? subfieldForState.optionsvalue
+      : [];
+
     const children$: Observable<any> = (Array.isArray(apiChildren) && apiChildren.length > 0)
       ? from(apiChildren).pipe(
         concatMap((child: ProductField) => this.processSubfield(params, child, subfieldForState, level + 1)),
@@ -2864,7 +2922,9 @@ hasDescriptionContent = false;
       )
       : of(null);
 
-    const options$: Observable<any> = subfieldForState.field_has_sub_option
+    const options$: Observable<any> = existingResponseOptions.length > 0
+      ? this.useExistingSubfieldOptions(params, subfieldForState, existingResponseOptions)
+      : subfieldForState.field_has_sub_option
       ? this.loadSubfieldOptions(params, subfieldForState)
       : of(null);
 
@@ -2875,7 +2935,55 @@ hasDescriptionContent = false;
         this.removeFieldSafely(subfieldForState.fieldid, subfieldForState.allparentFieldId);
         return of(null);
       })
-    );
+      );
+  }
+
+  private useExistingSubfieldOptions(
+    params: any,
+    subfield: ProductField,
+    responseOptions: ProductOption[]
+  ): Observable<any> {
+    const filteredOptions = Array.isArray(responseOptions)
+      ? responseOptions.filter((opt: any) =>
+        opt?.availableForEcommerce === undefined || opt?.availableForEcommerce === 1
+      )
+      : [];
+
+    if (filteredOptions.length === 0) {
+      this.removeFieldSafely(subfield.fieldid, subfield.allparentFieldId);
+      return of(null);
+    }
+
+    this.option_data[subfield.fieldid] = filteredOptions;
+    this.filteredOptions[subfield.fieldid] = [...filteredOptions];
+    this.markDerivedDirty();
+
+    if (!this.searchCtrl[subfield.fieldid]) {
+      this.searchCtrl[subfield.fieldid] = new FormControl('');
+    }
+
+    const control = this.orderForm.get(`field_${subfield.fieldid}`);
+    if (control) {
+      let valueToSet: any = '';
+      if (this.isShutterColorSelectionField(subfield)) {
+        valueToSet = +params.color_id || '';
+      } else if (subfield.fieldtypeid === 3 && subfield.selection == 1) {
+        valueToSet = subfield.optiondefault
+          ? subfield.optiondefault.toString().split(',').filter((val: string) => val !== '').map(Number)
+          : [];
+      } else if (subfield.optiondefault !== undefined && subfield.optiondefault !== null && subfield.optiondefault !== '') {
+        valueToSet = Number(subfield.optiondefault);
+      }
+
+      control.setValue(valueToSet, { emitEvent: false });
+
+      if (valueToSet !== null && valueToSet !== '' && (!Array.isArray(valueToSet) || valueToSet.length > 0)) {
+        setTimeout(() => this.handleOptionSelectionChange(params, subfield, valueToSet, true), 0);
+      }
+    }
+
+    this.cd.markForCheck();
+    return of(filteredOptions);
   }
 
   /**
@@ -2889,11 +2997,11 @@ hasDescriptionContent = false;
 
         const filterresponseData = filterData[0].data;
 
-        if ([3, 5, 20, 21].includes(subfield.fieldtypeid)) {
+        if ([3, 5, 20, 21, 25].includes(subfield.fieldtypeid)) {
           let matrial = 0;
           let filter = '';
 
-          if (subfield.fieldtypeid === 3) {
+          if (subfield.fieldtypeid === 3 || subfield.fieldtypeid === 25) {
             matrial = 0;
             filter = filterresponseData.optionarray[subfield.fieldid];
           } else if (subfield.fieldtypeid === 5 || subfield.fieldtypeid === 20 || subfield.fieldtypeid === 21) {
@@ -3323,7 +3431,7 @@ hasDescriptionContent = false;
       }
     }
 
-    const effectiveLevel = field.level ?? field.fieldlevel;
+    const effectiveLevel = this.resolveFieldLevel(field);
     if ((field.fieldtypeid === 5 && effectiveLevel === 2) || field.fieldtypeid === 20) {
       this.selected_img_option = targetField.optionid;
       const pickedOption = Array.isArray(selectedOption)
@@ -3401,7 +3509,7 @@ hasDescriptionContent = false;
         const fieldId = parseInt(key.replace('field_', ''), 10);
         const field = this.parameters_data.find(f => f.fieldid === fieldId);
    
-        if (field && [3, 5, 20, 21].includes(field.fieldtypeid)) {
+        if (field && [3, 5, 20, 21, 25].includes(field.fieldtypeid)) {
           // Trigger selection change handler
           this.handleOptionSelectionChange(params, field, values[key], false);
         } else if (field && field.fieldtypeid === 34) {
@@ -3969,7 +4077,7 @@ hasDescriptionContent = false;
       '32': 'drop_with_fraction',
       '34': 'unit_type',
       '21': 'materials',
-      '25': 'accessories_list',
+      '25': 'list',
       '20': 'materials',
       '4': 'list',
       '29': 'text'
@@ -4176,14 +4284,42 @@ hasDescriptionContent = false;
       return i;
     });
   }	 
-getClassNameAccessories(field: any,list_field:boolean = false): string {
-    if('single_view' != this.routeParams?.fabric && list_field && 2 == this.category && field.fieldid == this.chosenAccessoriesFieldId){
-       return 'hide_section';
-    } 
-    if('single_view' != this.routeParams?.fabric && 2 == this.category && field.masterparentfieldid != this.chosenAccessoriesFieldId){
+  getClassNameAccessories(field: any, _listField: boolean = false): string {
+    if ('single_view' === this.routeParams?.fabric || 2 != this.category) {
+      return '';
+    }
+
+    const selectedRootFieldId = Number(this.chosenAccessoriesFieldId) || 0;
+    if (selectedRootFieldId && Number(field?.fieldid) === selectedRootFieldId) {
       return 'hide_section';
     }
+
+    const fieldLevel = this.resolveFieldLevel(field);
+    if (fieldLevel <= 1) {
+      return 'hide_section';
+    }
+
+    const masterParentFieldId = Number(field?.masterparentfieldid) || 0;
+    if (selectedRootFieldId && masterParentFieldId && masterParentFieldId !== selectedRootFieldId) {
+      return 'hide_section';
+    }
+
+    const allParentFieldIds = String(field?.allparentFieldId || '')
+      .split(',')
+      .map((fieldId: string) => Number(fieldId.trim()))
+      .filter((fieldId: number) => Number.isFinite(fieldId) && fieldId > 0);
+    if (
+      selectedRootFieldId &&
+      allParentFieldIds.length > 0 &&
+      !allParentFieldIds.includes(selectedRootFieldId)
+    ) {
+      return 'hide_section';
+    }
+
     return '';
+  }
+  shouldRenderAccessoriesField(field: any): boolean {
+    return this.getClassNameAccessories(field) !== 'hide_section';
   }
   hideFrameImage():boolean{
     if('single_view' != this.routeParams?.fabric && 2 == this.category){
@@ -4348,10 +4484,11 @@ getClassNameAccessories(field: any,list_field:boolean = false): string {
     if('list' == this.list_value && !is_color_list_toggle){
         return false;        
     }
-    if(field.fieldtypeid == 5 && field.fieldlevel == 2){
+    const fieldLevel = this.resolveFieldLevel(field);
+    if(field.fieldtypeid == 5 && fieldLevel == 2){
       return true;
     }
-    if (field.fieldtypeid === 20 && field.fieldlevel == 1) {
+    if (field.fieldtypeid === 20 && fieldLevel == 1) {
       return true;
     }
     return false;
@@ -4426,10 +4563,13 @@ getClassNameAccessories(field: any,list_field:boolean = false): string {
       }
   }
   isAccessoriesListSection(field:any):boolean{
-    if(2 != this.category){
+    if (2 != this.category) {
       return false;
     }
-    return 'image' == this.list_value;
+    // Accessories visualizer pages should show API-driven list fields as selects.
+    // The image-grid mode has no visible toggle here, so keeping it enabled hides
+    // the returned subfield options from the user.
+    return false;
   }
   showListViewButton():boolean{  
     if(2 == this.category){
