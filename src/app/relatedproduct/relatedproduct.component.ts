@@ -3,11 +3,12 @@ import { CommonModule } from '@angular/common';
 import { ApiService } from '../services/api.service';
 import { takeUntil } from 'rxjs/operators';
 import { Subject } from 'rxjs';
-import { MatButtonToggleModule } from '@angular/material/button-toggle';
+import { MatButtonToggleChange, MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatIconModule } from '@angular/material/icon';
 import { CarouselModule } from 'ngx-owl-carousel-o';
 import { environment } from '../../environments/environment';
+import { Router } from '@angular/router';
 
 @Component({
   selector: 'app-relatedproduct',
@@ -64,7 +65,8 @@ export class RelatedproductComponent implements OnInit, OnChanges, OnDestroy {
 
   constructor(
     private apiService: ApiService,
-    private cd: ChangeDetectorRef
+    private cd: ChangeDetectorRef,
+    private router: Router
   ) { }
 
   ngOnInit(): void {
@@ -74,7 +76,8 @@ export class RelatedproductComponent implements OnInit, OnChanges, OnDestroy {
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['relatedproducts'] && changes['relatedproducts'].currentValue) {
-      this.relatedframeimage = this.relatedproducts.relatedframeimage;
+      this.relatedframeimage = String(this.relatedproducts?.relatedframeimage || '').trim();
+      this.showframe = this.canShowFrameToggle();
       this.currencySymbol = this.relatedproducts?.currencySymbol || this.currencySymbol || '£';
       this.getRelatedProducts();
     }
@@ -118,11 +121,20 @@ export class RelatedproductComponent implements OnInit, OnChanges, OnDestroy {
     this.gridView = !this.gridView;
   }
 
-  showframeView() {
-    this.showframe = !this.showframe;
+  canShowFrameToggle(): boolean {
+    return this.relatedproducts?.showframe !== false && !!this.relatedframeimage;
+  }
+
+  showframeView(event: MatButtonToggleChange) {
+    if (!this.canShowFrameToggle()) {
+      this.showframe = false;
+      return;
+    }
+    this.showframe = event.value === 'withframe';
     if (this.showframe) {
       this.prepareThumbnails();
     }
+    this.cd.markForCheck();
   }
   checkDevice() {
     this.isDesktop = window.innerWidth >= 1024; // Desktop breakpoint
@@ -136,7 +148,8 @@ export class RelatedproductComponent implements OnInit, OnChanges, OnDestroy {
     img.src = 'assets/no-image.jpg';
   }
 
-  buildVisualizerUrl(product: any): string {
+  private buildVisualizerCommands(product: any): any[] {
+    const targetProductId = product?.productid ?? product?.pei_productid ?? this.relatedproducts?.product_id;
     const slug1 = (product.productname || '')
       .toLowerCase()
       .replace(/ /g, '-');
@@ -150,14 +163,39 @@ export class RelatedproductComponent implements OnInit, OnChanges, OnDestroy {
       .replace(/ /g, '-');
 
     const fdId = product.fd_id ?? 0;
+    return [
+      '/',
+      targetProductId,
+      slug1 || 'product',
+      slug2 || 'single_view',
+      fdId,
+      product.cd_id ?? 0,
+      product.groupid ?? product.pricegroupid ?? 0,
+      product.supplierid ?? product.supplier_id ?? 0
+    ];
+  }
 
-    return `${this.relatedproducts.siteurl}/visualizer/${this.relatedproducts.product_id}/${slug1}/${slug2}/${fdId}/${product.cd_id}/${product.groupid}/${product.supplierid}`;
+  buildVisualizerUrl(product: any): string {
+    return this.router.serializeUrl(this.router.createUrlTree(this.buildVisualizerCommands(product)));
+  }
+
+  navigateToRelatedProduct(product: any, event: Event): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.router.navigate(
+      this.buildVisualizerCommands(product),
+      {
+        state: {
+          listingReturnUrl: this.router.url
+        }
+      }
+    );
   }
 
   // Thumbnail composition helpers
   getRelatedImage(product: any): string {
     const colorUrl = this.imgpath + product.colorimage;
-    if (!this.showframe) return colorUrl;
+    if (!this.showframe || !this.canShowFrameToggle()) return colorUrl;
 
     const key = this.composeKey(this.relatedframeimage, colorUrl);
     return this.composedMap[key] || this.relatedframeimage || colorUrl;
@@ -168,7 +206,7 @@ export class RelatedproductComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   private prepareThumbnails(): void {
-    if (!this.showframe || !this.relatedframeimage || !this.related_products?.length) return;
+    if (!this.showframe || !this.canShowFrameToggle() || !this.relatedframeimage || !this.related_products?.length) return;
 
     for (const product of this.related_products) {
       const bgUrl = this.imgpath + product.colorimage;

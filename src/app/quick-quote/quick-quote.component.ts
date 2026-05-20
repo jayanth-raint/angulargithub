@@ -960,6 +960,9 @@ export class QuickQuoteComponent implements OnInit, OnDestroy {
       pricingGroup,
       supplier
     ], {
+      state: {
+        listingReturnUrl: this.router.url
+      },
       queryParams: this.selectedProductCategory === 2
         ? undefined
         : {
@@ -1936,6 +1939,9 @@ export class QuickQuoteComponent implements OnInit, OnDestroy {
       this.toNumber(item.pricingGroupId),
       this.toNumber(item.supplierId)
     ], {
+      state: {
+        listingReturnUrl: this.router.url
+      },
       queryParams: unit ? { unit, width: finalWidth, drop: finalDrop } : undefined
     });
     this.isWishlistPopupOpen = false;

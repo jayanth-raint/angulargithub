@@ -73,6 +73,7 @@
       <div class="overlay">
         <div class="banner-content">
           <h1>{{ productTitle }}</h1>
+          <p class="header-description" *ngIf="productDescription">{{ productDescription }}</p>
           <div class="banner-breadcrumb">
             <a [href]="homeUrl">Home</a>
             <span>/</span>
@@ -85,105 +86,134 @@
     <div class="listing-page-inner listing-main">
       <section class="listing-header">
         <div class="header-copy">
-          <h1>{{ productTitle }}</h1>
-          <div class="header-breadcrumb" *ngIf="!showListingBanner">
-            <a [href]="homeUrl">Home</a>
-            <span>/</span>
-            <span>{{ productTitle }}</span>
-          </div>
-          <p *ngIf="!isListLoading; else listingSummaryLoading">
-            Showing {{ visibleResultCount }} of {{ activeResultCount }}
-            {{ isFabricViewMode ? 'fabrics' : 'variants' }}
-          </p>
-          <ng-template #listingSummaryLoading>
-            <p>Loading {{ isFabricViewMode ? 'fabrics' : 'variants' }}...</p>
-          </ng-template>
-        </div>
-
-        <div class="header-tools">
-          <button
-            *ngIf="isMobileViewport && hasSidebar"
-            type="button"
-            class="mobile-filter-btn"
-            (click)="openMobileFilterDrawer($event)">
-            <mat-icon>tune</mat-icon>
-            <span>Filters</span>
-          </button>
-
-          <button
-            type="button"
-            class="wishlist-launch-btn"
-            *ngIf="enableWishlist"
-            [class.has-items]="wishlistCount > 0"
-            aria-haspopup="dialog"
-            [attr.aria-label]="'Open wishlist with ' + wishlistCount + ' items'"
-            (click)="openWishlistPopup($event)">
-            <mat-icon>favorite_border</mat-icon>
-            <span>Wishlist</span>
-            <span class="wishlist-launch-count" *ngIf="wishlistCount > 0">{{ wishlistCount }}</span>
-          </button>
-
-          <div class="sort-field" [class.open]="isSortMenuOpen" #sortDropdownRef>
-            <button
-              type="button"
-              class="sort-toggle-btn"
-              aria-haspopup="listbox"
-              [attr.aria-expanded]="isSortMenuOpen"
-              aria-label="Sort listing"
-              (click)="toggleSortMenu($event)">
-              <span class="sort-toggle-label">{{ getSortLabel(sortBy) }}</span>
-            </button>
-
-            <div class="sort-menu" role="listbox" aria-label="Sort options" *ngIf="isSortMenuOpen">
-              <button
-                type="button"
-                class="sort-menu-option"
-                *ngFor="let option of sortOptions; trackBy: trackSortOption"
-                [class.active]="sortBy === option.value"
-                [attr.aria-selected]="sortBy === option.value"
-                (click)="onSortOptionSelect(option.value, $event)">
-                <span>{{ option.label }}</span>
-                <mat-icon *ngIf="sortBy === option.value" aria-hidden="true">check</mat-icon>
-              </button>
+          <div
+            class="header-description-layout"
+            [class.has-inline-banner]="shouldShowHeaderInlineBanner"
+            *ngIf="shouldShowHeaderDescriptionLayout">
+            <div class="header-description-content">
+              <div class="header-breadcrumb header-breadcrumb-inline" *ngIf="shouldShowListingBreadcrumb">
+                <a [href]="homeUrl">Home</a>
+                <span>/</span>
+                <span>{{ productTitle }}</span>
+              </div>
+              <h1 class="header-title-inline">{{ listingHeaderDisplayTitle }}</h1>
+              <p class="header-description" *ngIf="productDescription">{{ productDescription }}</p>
+            </div>
+            <div class="header-inline-banner" *ngIf="shouldShowHeaderInlineBanner">
+              <img
+                [src]="inlineBannerUrl"
+                [alt]="productTitle || 'Product banner'"
+                (error)="inlineBannerUrl = 'assets/no-image.jpg'"
+                loading="lazy">
             </div>
           </div>
+        </div>
 
-          <div class="view-switch" role="group" aria-label="Listing view mode" *ngIf="showListGridViewToggle">
-            <button
-              type="button"
-              mat-icon-button
-              class="view-switch-btn"
-              [class.active]="gridColumns !== 1"
-              (click)="setGrid(3)"
-              aria-label="Grid view">
-              <mat-icon>apps</mat-icon>
-            </button>
-            <button
-              type="button"
-              mat-icon-button
-              class="view-switch-btn"
-              [class.active]="gridColumns === 1"
-              (click)="setGrid(1)"
-              aria-label="List view">
-              <mat-icon>lists</mat-icon>
-            </button>
+        <div class="header-meta-row">
+          <div class="header-summary-wrap">
+            <p class="header-summary" *ngIf="!isListLoading; else listingSummaryLoading">
+              Showing {{ visibleResultCount }} of {{ activeResultCount }}
+              {{ isFabricViewMode ? 'fabrics' : 'variants' }}
+            </p>
+            <ng-template #listingSummaryLoading>
+              <p class="header-summary">Loading {{ isFabricViewMode ? 'fabrics' : 'variants' }}...</p>
+            </ng-template>
           </div>
 
-          <div class="catalog-view-switch" role="group" aria-label="Catalog mode" *ngIf="canUseFabricView">
+          <div class="header-tools">
+            <button
+              *ngIf="isMobileViewport && hasSidebar"
+              type="button"
+              class="mobile-filter-btn"
+              (click)="openMobileFilterDrawer($event)">
+              <mat-icon>tune</mat-icon>
+              <span>Filters</span>
+            </button>
+
             <button
               type="button"
-              class="catalog-view-btn"
-              [class.active]="isFabricViewMode"
-              (click)="setCatalogViewMode('fabrics')">
-              Fabrics
+              class="wishlist-launch-btn"
+              *ngIf="enableWishlist"
+              [class.has-items]="wishlistCount > 0"
+              aria-haspopup="dialog"
+              [attr.aria-label]="'Open wishlist with ' + wishlistCount + ' items'"
+              (click)="openWishlistPopup($event)">
+              <mat-icon>favorite_border</mat-icon>
+              <span>Wishlist</span>
+              <span class="wishlist-launch-count" *ngIf="wishlistCount > 0">{{ wishlistCount }}</span>
             </button>
-            <button
-              type="button"
-              class="catalog-view-btn"
-              [class.active]="!isFabricViewMode"
-              (click)="setCatalogViewMode('products')">
-              Variants
-            </button>
+
+            <div class="sort-field" *ngIf="productCategory !== 2" [class.open]="isSortMenuOpen" #sortDropdownRef>
+              <button
+                type="button"
+                class="sort-toggle-btn"
+                aria-haspopup="listbox"
+                [attr.aria-expanded]="isSortMenuOpen"
+                aria-label="Sort listing"
+                (click)="toggleSortMenu($event)">
+                <span class="sort-toggle-label">{{ getSortLabel(sortBy) }}</span>
+              </button>
+
+              <div class="sort-menu" role="listbox" aria-label="Sort options" *ngIf="isSortMenuOpen">
+                <button
+                  type="button"
+                  class="sort-menu-option"
+                  *ngFor="let option of sortOptions; trackBy: trackSortOption"
+                  [class.active]="sortBy === option.value"
+                  [attr.aria-selected]="sortBy === option.value"
+                  (click)="onSortOptionSelect(option.value, $event)">
+                  <span>{{ option.label }}</span>
+                  <mat-icon *ngIf="sortBy === option.value" aria-hidden="true">check</mat-icon>
+                </button>
+              </div>
+            </div>
+
+            <div class="view-switch" role="group" aria-label="Listing view mode" *ngIf="showListGridViewToggle" style="display:none;">
+              <button
+                type="button"
+                mat-icon-button
+                class="view-switch-btn"
+                [class.active]="gridColumns === 4"
+                (click)="setGrid(4)"
+                aria-label="4-column grid view">
+                <mat-icon>grid_view</mat-icon>
+              </button>
+              <button
+                type="button"
+                mat-icon-button
+                class="view-switch-btn"
+                [class.active]="gridColumns === 3"
+                (click)="setGrid(3)"
+                aria-label="3-column grid view">
+                <mat-icon>apps</mat-icon>
+              </button>
+              <button
+                type="button"
+                mat-icon-button
+                class="view-switch-btn"
+                [class.active]="gridColumns === 1"
+                (click)="setGrid(1)"
+                aria-label="List view">
+                <mat-icon>lists</mat-icon>
+              </button>
+            </div>
+
+            <div class="catalog-view-switch" role="group" aria-label="Catalog mode" *ngIf="canUseFabricView">
+              <button
+                type="button"
+                class="catalog-view-btn"
+                [class.active]="isFabricViewMode"
+                (click)="setCatalogViewMode('fabrics')">
+                Fabrics
+              </button>
+              <button
+                type="button"
+                class="catalog-view-btn"
+                [class.active]="!isFabricViewMode"
+                (click)="setCatalogViewMode('products')">
+                Variants
+              </button>
+            </div>
           </div>
         </div>
       </section>
@@ -249,7 +279,7 @@
               (click)="toggleFilterGroup(categoryView.category)">
               <span class="filter-section-title">{{ categoryView.category.name }}</span>
               <span class="filter-section-meta">
-                <span class="filter-section-selected" *ngIf="categoryView.selectedOptionCount > 0">
+                <span class="filter-section-selected" *ngIf="shouldShowSelectedCount(categoryView.category) && categoryView.selectedOptionCount > 0">
                   {{ categoryView.selectedOptionCount }} selected
                 </span>
                 <span class="filter-section-count">
@@ -264,10 +294,33 @@
             </button>
 
             <div class="filter-section-body" *ngIf="!isFilterGroupCollapsed(categoryView.category)">
-              <div class="color-chip-group" *ngIf="isColorCategory(categoryView.category)">
+              <div class="visual-filter-grid" *ngIf="isVisualTileCategory(categoryView.category)">
+                <button
+                  type="button"
+                  class="visual-filter-tile"
+                  *ngFor="let value of categoryView.values; trackBy: trackCategoryValue"
+                  [class.selected]="isSelected(categoryView.category, value)"
+                  [attr.aria-label]="value.name"
+                  [title]="hasOptionCount(value) ? (value.name + ' (' + value.optionCount + ')') : value.name"
+                  (click)="toggleVisualTileFilter(categoryView.category, value)">
+                  <span
+                    class="visual-filter-media"
+                    [class.has-image]="!!getCategoryValueImageOrFallback(value)"
+                    [style.background-image]="'url(' + getCategoryValueImageOrFallback(value) + ')'">
+                  </span>
+                  <span class="visual-filter-copy">
+                    <span class="visual-filter-name">{{ value.name }}</span>
+                    <span class="visual-filter-count" *ngIf="hasOptionCount(value)">
+                      {{ value.optionCount }}
+                    </span>
+                  </span>
+                </button>
+              </div>
+
+              <div class="color-chip-group" *ngIf="isColorCategory(categoryView.category) && !isVisualTileCategory(categoryView.category)">
                 <ng-container *ngFor="let value of categoryView.values; trackBy: trackCategoryValue">
                   <button
-                    *ngIf="getCategoryValueImage(value) as colorImage"
+                    *ngIf="getCategoryValueImageOrFallback(value) as colorImage"
                     type="button"
                     class="color-chip"
                     [class.selected]="isSelected(categoryView.category, value)"
@@ -276,17 +329,49 @@
                     [title]="hasOptionCount(value) ? (value.name + ' (' + value.optionCount + ')') : value.name"
                     (click)="toggleColorFilter(categoryView.category, value)">
                   </button>
+                  <button
+                    *ngIf="!getCategoryValueImageOrFallback(value)"
+                    type="button"
+                    class="color-chip color-chip-text"
+                    [class.selected]="isSelected(categoryView.category, value)"
+                    [attr.aria-label]="value.name"
+                    [title]="hasOptionCount(value) ? (value.name + ' (' + value.optionCount + ')') : value.name"
+                    (click)="toggleColorFilter(categoryView.category, value)">
+                    <span class="color-chip-text-icon" aria-hidden="true">
+                      {{ (value.name || '?').charAt(0) }}
+                    </span>
+                    <span class="color-chip-text-label">{{ value.name }}</span>
+                    <span class="color-chip-text-count" *ngIf="hasOptionCount(value)">
+                      ({{ value.optionCount }})
+                    </span>
+                  </button>
                 </ng-container>
               </div>
 
-              <div class="filter-group" *ngIf="!isColorCategory(categoryView.category)">
+              <div class="filter-group accessories-filter-group" *ngIf="isAccessoriesCategory(categoryView.category)">
+                <div
+                  class="filter-option accessory-filter-option"
+                  [class.accessory-filter-parent]="value.id === 'all_accessories'"
+                  [class.accessory-filter-child]="value.id !== 'all_accessories'"
+                  [class.selected]="isSelected(categoryView.category, value)"
+                  [style.cursor]="'pointer'"
+                  *ngFor="let value of categoryView.values; trackBy: trackCategoryValue"
+                  (click)="onAccessorySelect(value)">
+                  <span>{{ value.name }}</span>
+                  <span class="filter-option-count" *ngIf="hasOptionCount(value)">
+                    ({{ value.optionCount }})
+                  </span>
+                </div>
+              </div>
+
+              <div class="filter-group" *ngIf="!isColorCategory(categoryView.category) && !isAccessoriesCategory(categoryView.category) && !isVisualTileCategory(categoryView.category)">
                 <mat-checkbox
                   class="filter-option"
                   *ngFor="let value of categoryView.values; trackBy: trackCategoryValue"
                   [checked]="isSelected(categoryView.category, value)"
                   (change)="onFilterToggle(categoryView.category, value, $event.checked)">
                   <img
-                    *ngIf="getCategoryValueImage(value) as valueImage"
+                    *ngIf="getCategoryValueImageOrFallback(value) as valueImage"
                     [src]="valueImage"
                     [alt]="value.name">
                   <span>{{ value.name }}</span>
@@ -306,7 +391,7 @@
         <mat-card class="sidebar-card">
           <div class="sidebar-head">
             <h2>Filters</h2>
-            <button mat-button type="button" (click)="clearAllFilters()">Clear all</button>
+            <button mat-button type="button" *ngif="productCategory != 2" (click)="clearAllFilters()">Clear all</button>
           </div>
           <ng-container *ngTemplateOutlet="filtersContent"></ng-container>
         </mat-card>
@@ -356,6 +441,7 @@
           *ngIf="!isListLoading && !isFabricViewMode && paginatedProducts.length > 0">
           <mat-card
             class="product-card"
+            [class.accessory-product-card]="productCategory == 2"
             *ngFor="let product of paginatedProducts; let cardIndex = index; trackBy: trackProduct">
               <div class="card-image">
                 <button
@@ -368,7 +454,7 @@
                 </span>
                 <img
                   class="product-frame"
-                  [src]="getListingCardImageForSlot(getListingCardSlotKeyForProduct(product, cardIndex), product)"
+                  [src]="getProductCardImageForSlot(getListingCardSlotKeyForProduct(product, cardIndex), product)"
                   [class.frame-loading]="isListingCardImageLoading(getListingCardSlotKeyForProduct(product, cardIndex))"
                   [alt]="getProductDisplayName(product)"
                   (load)="onListingCardImageLoad(getListingCardSlotKeyForProduct(product, cardIndex))"
@@ -398,20 +484,32 @@
                       {{ getProductDisplayName(product) }}
                     </button>
                   </h4>
-                  <p class="product-desc">{{ getProductDescription(product) }}</p>
                 </div>
 
-                <div class="swatch-wrap" *ngIf="getProductSwatchName(product) as swatchName">
+                <div class="swatch-wrap" *ngIf="getProductSwatchName(product) as swatchName" [ngClass]="{ 'hide-swatch-wrap': productCategory == 2 }">
                   <div class="swatch-tile">
                     <img
                       class="swatch-img"
                       [src]="getProductImage(product)"
-                      [alt]="swatchName">
+                      [alt]="swatchName"
+                      (mouseenter)="onProductSwatchHover(getListingCardSlotKeyForProduct(product, cardIndex), true)"
+                      (mouseleave)="onProductSwatchHover(getListingCardSlotKeyForProduct(product, cardIndex), false)"
+                      (focus)="onProductSwatchHover(getListingCardSlotKeyForProduct(product, cardIndex), true)"
+                      (blur)="onProductSwatchHover(getListingCardSlotKeyForProduct(product, cardIndex), false)">
                     <span class="swatch-eyelet" aria-hidden="true"></span>
                     <span class="swatch-hole" aria-hidden="true"></span>
                   </div>
                 </div>
               </div>
+
+              <p
+                *ngIf="productCategory == 2 && hasAnyProductDescription(paginatedProducts)"
+                class="product-desc"
+                [class.product-desc-accessories]="productCategory == 2"
+                [class.product-desc-empty]="!getProductDescription(product)"
+                [style.visibility]="getProductDescription(product) ? 'visible' : 'hidden'">
+                {{ getProductDescription(product) || '\u00A0' }}
+              </p>
 
               <div
                 class="price-block"
@@ -419,7 +517,7 @@
                 [class.has-extra-price]="hasExtraOffer(product)"
                 [class.no-extra-price]="!hasExtraOffer(product)">
                 <div class="price-label">
-                  {{ hasExtraOffer(product) ? 'Offer price' : 'Starting from' }}
+                  {{ getPriceLabel(product) }}
                 </div>
                 <div class="price-wrap">
                   <span class="price">
@@ -434,15 +532,38 @@
                 </div>
               </div>
 
-              <div class="card-actions" [class.single-action]="!canShowFreeSample(product)">
-                <button
-                  mat-stroked-button
-                  type="button"
-                  class="customize-btn"
-                  (click)="onCustomizeClick(product, $event)">
-                  <span class="btn-label">Customize</span>
-                  <mat-icon aria-hidden="true">arrow_forward</mat-icon>
-                </button>
+              <div
+                class="card-actions"
+                [class.single-action]="!canShowFreeSample(product)"
+                [class.accessories-card-actions]="productCategory == 2">
+                <ng-container *ngIf="productCategory == 2; else defaultProductCardAction">
+                  <button
+                    mat-stroked-button
+                    type="button"
+                    class="customize-btn"
+                    (click)="onAccessoryAddToCartClick(product, $event)">
+                    <mat-icon aria-hidden="true">shopping_cart</mat-icon>
+                    <span class="btn-label">{{ isAccessoryCartLoading(product) ? 'Adding...' : 'Add to Cart' }}</span>
+                  </button>
+                  <button
+                    mat-stroked-button
+                    type="button"
+                    class="customize-btn accessory-view-btn"
+                    (click)="onCustomizeClick(product, $event)">
+                    <span class="btn-label">View Product</span>
+                    <mat-icon aria-hidden="true" style="display:none">arrow_forward</mat-icon>
+                  </button>
+                </ng-container>
+                <ng-template #defaultProductCardAction>
+                  <button
+                    mat-stroked-button
+                    type="button"
+                    class="customize-btn"
+                    (click)="onCustomizeClick(product, $event)">
+                    <span class="btn-label">Start Customizing</span>
+                    <mat-icon aria-hidden="true" style="display:none">arrow_forward</mat-icon>
+                  </button>
+                </ng-template>
                 <app-freesample
                   class="sample-action"
                   *ngIf="canShowFreeSample(product)"
@@ -477,7 +598,7 @@
                 </span>
                 <img
                   class="product-frame"
-                  [src]="getListingCardImageForSlot(getListingCardSlotKeyForGroup(group), group.activeVariant)"
+                  [src]="getListingCardImageForSlot(getListingCardSlotKeyForGroup(group), getDisplayedFabricVariant(group))"
                   [class.frame-loading]="isListingCardImageLoading(getListingCardSlotKeyForGroup(group))"
                   [alt]="group.fabricName"
                   (load)="onListingCardImageLoad(getListingCardSlotKeyForGroup(group))"
@@ -508,9 +629,17 @@
                     </button>
                   </h4>
                   <div class="fabric-group-meta">{{ group.variants.length }} available colors</div>
-                  <p class="product-desc">{{ getProductDescription(group.activeVariant) }}</p>
                 </div>
               </div>
+
+              <p
+                *ngIf="productCategory == 2 && hasAnyProductDescription(group.variants)"
+                class="product-desc"
+                [class.product-desc-accessories]="productCategory == 2"
+                [class.product-desc-empty]="!getProductDescription(group.activeVariant)"
+                [style.visibility]="getProductDescription(group.activeVariant) ? 'visible' : 'hidden'">
+                {{ getProductDescription(group.activeVariant) || '\u00A0' }}
+              </p>
 
               <div class="fabric-color-row">
                 <button
@@ -521,6 +650,10 @@
                   [style.background-image]="'url(' + getProductImage(variant) + ')'"
                   [attr.aria-label]="getFabricColorName(variant)"
                   [title]="getFabricColorName(variant)"
+                  (mouseenter)="onFabricColorHover(group, variant)"
+                  (mouseleave)="onFabricColorHover(group, null)"
+                  (focus)="onFabricColorHover(group, variant)"
+                  (blur)="onFabricColorHover(group, null)"
                   (click)="onFabricColorSelect(group, variant, $event)">
                 </button>
                 <button
@@ -544,7 +677,7 @@
                 [class.has-extra-price]="hasExtraOffer(group.activeVariant)"
                 [class.no-extra-price]="!hasExtraOffer(group.activeVariant)">
                 <div class="price-label">
-                  {{ hasExtraOffer(group.activeVariant) ? 'Offer price' : 'Starting from' }}
+                  {{ getPriceLabel(group.activeVariant) }}
                 </div>
                 <div class="price-wrap">
                   <span class="price">
@@ -559,15 +692,38 @@
                 </div>
               </div>
 
-              <div class="card-actions" [class.single-action]="!canShowFreeSample(group.activeVariant)">
-                <button
-                  mat-stroked-button
-                  type="button"
-                  class="customize-btn"
-                  (click)="onCustomizeClick(group.activeVariant, $event)">
-                  <span class="btn-label">Customize</span>
-                  <mat-icon aria-hidden="true">arrow_forward</mat-icon>
-                </button>
+              <div
+                class="card-actions"
+                [class.single-action]="!canShowFreeSample(group.activeVariant)"
+                [class.accessories-card-actions]="productCategory == 2">
+                <ng-container *ngIf="productCategory == 2; else defaultFabricCardAction">
+                  <button
+                    mat-stroked-button
+                    type="button"
+                    class="customize-btn"
+                    (click)="onAccessoryAddToCartClick(group.activeVariant, $event)">
+                    <mat-icon aria-hidden="true">shopping_cart</mat-icon>
+                    <span class="btn-label">{{ isAccessoryCartLoading(group.activeVariant) ? 'Adding...' : 'Add to Cart' }}</span>
+                  </button>
+                  <button
+                    mat-stroked-button
+                    type="button"
+                    class="customize-btn accessory-view-btn"
+                    (click)="onCustomizeClick(group.activeVariant, $event)">
+                    <span class="btn-label">View Product</span>
+                    <mat-icon aria-hidden="true" style="display:none">arrow_forward</mat-icon>
+                  </button>
+                </ng-container>
+                <ng-template #defaultFabricCardAction>
+                  <button
+                    mat-stroked-button
+                    type="button"
+                    class="customize-btn"
+                    (click)="onCustomizeClick(group.activeVariant, $event)">
+                    <span class="btn-label">Start Customizing</span>
+                    <mat-icon aria-hidden="true" style="display:none">arrow_forward</mat-icon>
+                  </button>
+                </ng-template>
                 <app-freesample
                   class="sample-action"
                   *ngIf="canShowFreeSample(group.activeVariant)"
@@ -737,7 +893,7 @@
           </div>
         </div>
 
-        <nav class="listing-pagination" *ngIf="!isListLoading && activeResultCount > 0 && totalPages > 1" aria-label="Pagination">
+        <nav class="listing-pagination" *ngIf="shouldShowListingPagination" aria-label="Pagination">
           <button
             type="button"
             class="listing-page-chip listing-page-chip-next"

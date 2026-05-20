@@ -142,6 +142,14 @@ export class ApiService {
     const passData = 'getproducts';
     return this.callApi('GET', passData, null, false, false, api_url, api_key, api_name);
   }
+
+  getProductGroups(params: ApiCommonParams): Observable<ApiResponse> {
+    const { api_url, api_key, api_name, ...payload } = params;
+    const passData = 'getproductgroup';
+    const key = this.cacheKey('productGroups', { passData, payload });
+    return this.fromCacheOr(key, () => this.callApi('GET', passData, payload, false, false, api_url, api_key, api_name));
+  }
+
   getAllProductData(params: ApiCommonParams): Observable<ApiResponse> {
     const { api_url, api_key, api_name, product_id, ...payload } = params;
     const passData = `getproductsdetails`;
@@ -396,7 +404,9 @@ export class ApiService {
     fabriccolor: number = 0,
     fieldid: number,
     filter: any,
-    recipeId: number
+    recipeId: number,
+    page: number = 1,
+    perpage: number = 2000
   ): Observable<ApiResponse> {
     const { api_url, api_key, api_name, product_id, ...rest } = params;
 
@@ -413,7 +423,9 @@ export class ApiService {
 
 
 
-    const passData = `products/get/fabric/options/list/${recipeId}/${level}/0/${fieldtype}/${fabriccolor}/${fieldid}/?page=1&perpage=2000`;
+    const safePage = Math.max(Number(page) || 1, 1);
+    const safePerPage = Math.max(Number(perpage) || 2000, 1);
+    const passData = `products/get/fabric/options/list/${recipeId}/${level}/0/${fieldtype}/${fabriccolor}/${fieldid}/?page=${safePage}&perpage=${safePerPage}`;
 
     return this.callApi('POST', passData, payload, true, false, api_url, api_key, api_name);
   }
@@ -579,5 +591,34 @@ export class ApiService {
     const safeQuery = encodeURIComponent(query.trim());
     const passData = `products/search/${safeQuery}`;
     return this.callApi('GET', passData, null, true, false, api_url, api_key, api_name);
+  }
+
+  getAllCategoryList(params: ApiCommonParams, productIds: number[]): Observable<ApiResponse> {
+    const { api_url, api_key, api_name } = params;
+    return this.callApi('POST', 'allgetCategoryList', { productIds }, false, false, api_url, api_key, api_name);
+  }
+
+  getProductFabricMaterialGrid(
+    params: ApiCommonParams,
+    productIds: number[],
+    filterData: Record<string, string[]> = {},
+    sort: string = '',
+    page: number = 1,
+    perpage: number = 24,
+    includeFilters: boolean = false,
+    includeProductMeta: boolean = false,
+    enableFacetedFilters?: boolean
+  ): Observable<ApiResponse> {
+    const { api_url, api_key, api_name } = params;
+    return this.callApi('POST', 'productbasedfabricviewmaterialgrid', {
+      productIds,
+      filter_data: filterData,
+      sort,
+      page,
+      perpage,
+      include_filters: includeFilters,
+      include_product_meta: includeProductMeta,
+      enable_faceted_filters: enableFacetedFilters
+    }, false, false, api_url, api_key, api_name);
   }
 }
