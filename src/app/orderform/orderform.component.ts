@@ -4209,6 +4209,10 @@ hasDescriptionContent = false;
     return this.parameters_data.map(t => {
       const isSpecialType = isForRulesCalculation && [34, 17, 13].includes(+t.fieldtypeid);
       var valueint = isSpecialType ? t.valuename || null : t.value || null;
+      const isQuantityField = +t.fieldtypeid === 14;
+      if (isQuantityField) {
+        valueint = String(this.getMainQuantity());
+      }
       if (freesample) {
         if ([7, 8, 11, 31, 9, 10, 12, 32].includes(+t.fieldtypeid)) {
           valueint = "0";
@@ -4251,12 +4255,12 @@ hasDescriptionContent = false;
         fieldname: t.fieldname
       } as any;;
       if (isForRulesCalculation) {
-        i.quantity = t.optionquantity || null;
+        i.quantity = isQuantityField ? this.getMainQuantity() : (t.optionquantity || null);
         i.fractionValue = 0;
       }
       i.subchild = this.cleanSubchild(i.subchild);
       return i;
-    }).filter(item => Number(item?.type ?? item?.fieldtypeid) !== 14);
+    });
   }	 
 getClassNameAccessories(field: any,list_field:boolean = false): string {
     if('single_view' != this.routeParams?.fabric && list_field && 2 == this.category && field.fieldid == this.chosenAccessoriesFieldId){
