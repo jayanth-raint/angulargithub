@@ -159,6 +159,9 @@ interface ProductOption {
   optionquantity?: any;
   unitcost?: any;
   ecom_unitcost?: string | number | null;
+  ecomprice?: string | number | null;
+  ecom_price?: string | number | null;
+  unit_cost?: string | number | null;
   hasprice?: any;
   forchildfieldoptionlinkid?: string;
 }
@@ -2906,10 +2909,14 @@ hasDescriptionContent = false;
       )
       : of(null);
 
-    const options$: Observable<any> = existingResponseOptions.length > 0
-      ? this.useExistingSubfieldOptions(params, subfieldForState, existingResponseOptions)
-      : subfieldForState.field_has_sub_option
+    const shouldRefreshExistingOptions = existingResponseOptions.length > 0
+      && this.shouldRefreshSubfieldOptionsForPrices(existingResponseOptions);
+
+    const options$: Observable<any> = subfieldForState.field_has_sub_option
+      && (existingResponseOptions.length === 0 || shouldRefreshExistingOptions)
       ? this.loadSubfieldOptions(params, subfieldForState)
+      : existingResponseOptions.length > 0
+      ? this.useExistingSubfieldOptions(params, subfieldForState, existingResponseOptions)
       : of(null);
 
     return children$.pipe(
@@ -2968,6 +2975,12 @@ hasDescriptionContent = false;
 
     this.cd.markForCheck();
     return of(filteredOptions);
+  }
+
+  private shouldRefreshSubfieldOptionsForPrices(responseOptions: ProductOption[]): boolean {
+    return responseOptions.some(option =>
+      Number(option?.hasprice) === 1 && this.getPositiveOptionPrice(option) === null
+    );
   }
 
   /**
@@ -3289,7 +3302,7 @@ hasDescriptionContent = false;
           optionqty: field.optionquantity || 1,
           fieldoptionlinkid: opt.fieldoptionlinkid,
           fieldid: field.fieldid,
-          hasprice: opt?.hasprice
+          hasprice: this.optionHasPrice(opt) ? 1 : 0
         };
 
         const index = this.selected_option_data.findIndex(
@@ -4094,16 +4107,16 @@ hasDescriptionContent = false;
     return index;
   }
 
-  optionHasPrice(option: { hasprice?: any } | null | undefined): boolean {
-    return Number(option?.hasprice) === 1;
+  optionHasPrice(option: ProductOption | null | undefined): boolean {
+    return !!option && (Number(option.hasprice) === 1 || this.getPositiveOptionPrice(option) !== null);
   }
 
   getOptionDisplayPrice(option: ProductOption | null | undefined): number | null {
-    if (!option || !this.optionHasPrice(option)) {
+    if (!option) {
       return null;
     }
 
-    return this.parsePositivePrice(option.ecom_unitcost) ?? this.parsePositivePrice(option.unitcost);
+    return this.getPositiveOptionPrice(option);
   }
 
   getOptionFallbackPrice(option: ProductOption | null | undefined): number | null {
@@ -4111,7 +4124,17 @@ hasDescriptionContent = false;
       return null;
     }
 
-    return this.parsePositivePrice(option.ecom_unitcost);
+    return this.parsePositivePrice(option.ecom_unitcost)
+      ?? this.parsePositivePrice(option.ecomprice)
+      ?? this.parsePositivePrice(option.ecom_price);
+  }
+
+  private getPositiveOptionPrice(option: ProductOption): number | null {
+    return this.parsePositivePrice(option.ecom_unitcost)
+      ?? this.parsePositivePrice(option.ecomprice)
+      ?? this.parsePositivePrice(option.ecom_price)
+      ?? this.parsePositivePrice(option.unitcost)
+      ?? this.parsePositivePrice(option.unit_cost);
   }
 
   private parsePositivePrice(value: unknown): number | null {
