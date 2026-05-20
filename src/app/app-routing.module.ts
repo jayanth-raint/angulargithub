@@ -1,7 +1,6 @@
 import { NgModule } from '@angular/core';
 import { ExtraOptions, RouterModule, Routes } from '@angular/router';
 import { NotFoundComponent } from './not-found/not-found.component';
-import { OrderformComponent } from './orderform/orderform.component';
 import { ProductListingComponent } from './product-listing/product-listing.component';
 import { QuickQuoteComponent } from './quick-quote/quick-quote.component';
 
@@ -12,16 +11,16 @@ const routes: Routes = [
   { path: 'product-grouping', loadComponent: () => import('./product-grouping/product-grouping.component').then(m => m.ProductGroupingComponent) },
   { path: 'product-listing/:product_id/:product/:cart_productid', component: ProductListingComponent },
   { path: 'product-listing/:product_id/:product', component: ProductListingComponent },
-  { path: 'visualizer/:product_id/:product/:fabric/:fabric_id/:color_id/:pricing_group/:supplier/:cart_productid', component: OrderformComponent },
-  { path: 'visualizer/:product_id/:product/:fabric/:fabric_id/:color_id/:pricing_group/:supplier', component: OrderformComponent },
-  { path: 'visualizer/:product_id/:fabric_id/:cart_productid', component: OrderformComponent },
-  { path: 'visualizer/:product_id/:fabric_id', component: OrderformComponent },
+  { path: 'visualizer/:product_id/:product/:fabric/:fabric_id/:color_id/:pricing_group/:supplier/:cart_productid', loadComponent: () => import('./orderform/orderform.component').then(m => m.OrderformComponent) },
+  { path: 'visualizer/:product_id/:product/:fabric/:fabric_id/:color_id/:pricing_group/:supplier', loadComponent: () => import('./orderform/orderform.component').then(m => m.OrderformComponent) },
+  { path: 'visualizer/:product_id/:fabric_id/:cart_productid', loadComponent: () => import('./orderform/orderform.component').then(m => m.OrderformComponent) },
+  { path: 'visualizer/:product_id/:fabric_id', loadComponent: () => import('./orderform/orderform.component').then(m => m.OrderformComponent) },
   { path: 'chat', loadComponent: () => import('./components/ai-chat/ai-chat.component').then(m => m.AiChatComponent) },
-  { path: '', component: OrderformComponent },
-  { path: ':product_id/:product/:fabric/:fabric_id/:color_id/:pricing_group/:supplier/:cart_productid', component: OrderformComponent },
-  { path: ':product_id/:product/:fabric/:fabric_id/:color_id/:pricing_group/:supplier', component: OrderformComponent },
-  { path: ':product_id/:fabric_id/:cart_productid', component: OrderformComponent },
-  { path: ':product_id/:fabric_id', component: OrderformComponent },
+  { path: '', loadComponent: () => import('./orderform/orderform.component').then(m => m.OrderformComponent) },
+  { path: ':product_id/:product/:fabric/:fabric_id/:color_id/:pricing_group/:supplier/:cart_productid', loadComponent: () => import('./orderform/orderform.component').then(m => m.OrderformComponent) },
+  { path: ':product_id/:product/:fabric/:fabric_id/:color_id/:pricing_group/:supplier', loadComponent: () => import('./orderform/orderform.component').then(m => m.OrderformComponent) },
+  { path: ':product_id/:fabric_id/:cart_productid', loadComponent: () => import('./orderform/orderform.component').then(m => m.OrderformComponent) },
+  { path: ':product_id/:fabric_id', loadComponent: () => import('./orderform/orderform.component').then(m => m.OrderformComponent) },
   { path: '404', component: NotFoundComponent },
   { path: '**', redirectTo: '404' }
 ];
