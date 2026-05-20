@@ -260,10 +260,12 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     { slug: 'diy-roller-garage-door-kits', label: 'DIY Roller Garage Door Kits' },
     { slug: 'single-roller-garage-doors', label: 'Single Roller Garage Doors' },
     { slug: 'double-roller-garage-doors', label: 'Double Roller Garage Doors' },
+    { slug: 'large-roller-garage-doors', label: 'Large Roller Garage Doors' },
     { slug: 'insulated-roller-garage-doors', label: 'Insulated Roller Garage Doors' },
     { slug: 'aluminium-roller-garage-doors', label: 'Aluminium Roller Garage Doors' },
     { slug: 'electric-roller-garage-doors', label: 'Electric Roller Garage Doors' },
     { slug: 'rd55-fixed-size-roller-garage-doors', label: 'RD55 Fixed Size Roller Garage Doors' }
+   
   ];
   private readonly visibleProductGroupSlugs = new Set(this.visibleProductGroupConfig.map((group) => group.slug));
   private readonly visibleProductGroupOrder = new Map(this.visibleProductGroupConfig.map((group, index) => [group.slug, index]));
