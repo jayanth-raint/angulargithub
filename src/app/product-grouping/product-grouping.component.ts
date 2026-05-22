@@ -216,6 +216,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   totalPages = 0;
   currentPage = 1;
   readonly pageSize = 24;
+  readonly eagerCardImageCount = 3;
 
   sortBy: SortKey = 'defaultsorting';
   isSortMenuOpen = false;
@@ -231,6 +232,8 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
 
   // When false, product cards show only the color image without the frame overlay.
   readonly showFrameInGrid = true;
+  // Keep hidden swatch thumbnails out of the DOM so they do not compete with main card images.
+  readonly showProductSwatches = false;
 
   // Toggle wishlist visibility/behavior for the product-grouping page.
   readonly wishlistEnabledByDefault = true;
