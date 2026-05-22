@@ -213,6 +213,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   totalPages = 0;
   currentPage = 1;
   readonly pageSize = 24;
+  readonly eagerCardImageCount = 3;
 
   sortBy: SortKey = 'defaultsorting';
   isSortMenuOpen = false;

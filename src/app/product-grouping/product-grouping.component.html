@@ -79,7 +79,9 @@
                 [src]="productScopedHeaderInlineBannerUrl"
                 [alt]="pageTitle || 'Product banner'"
                 (error)="onHeaderInlineBannerError($event)"
-                loading="lazy">
+                loading="eager"
+                fetchpriority="high"
+                decoding="async">
             </div>
           </div>
 
@@ -245,7 +247,11 @@
                     [alt]="getProductDisplayName(product)"
                     (load)="onCardImageLoad(getCardImageSlotKey(product, cardIndex))"
                     (error)="onCardImageLoad(getCardImageSlotKey(product, cardIndex))"
-                    loading="lazy">
+                    width="360"
+                    height="252"
+                    [attr.loading]="cardIndex < eagerCardImageCount ? 'eager' : 'lazy'"
+                    [attr.fetchpriority]="cardIndex < eagerCardImageCount ? 'high' : 'low'"
+                    decoding="async">
                 </div>
 
                 <div class="card-primary-copy">
@@ -279,7 +285,12 @@
                         (mouseenter)="onProductSwatchHover(getCardImageSlotKey(product, cardIndex), true)"
                         (mouseleave)="onProductSwatchHover(getCardImageSlotKey(product, cardIndex), false)"
                         (focus)="onProductSwatchHover(getCardImageSlotKey(product, cardIndex), true)"
-                        (blur)="onProductSwatchHover(getCardImageSlotKey(product, cardIndex), false)">
+                        (blur)="onProductSwatchHover(getCardImageSlotKey(product, cardIndex), false)"
+                        width="68"
+                        height="68"
+                        loading="lazy"
+                        fetchpriority="low"
+                        decoding="async">
                       <span class="swatch-eyelet" aria-hidden="true"></span>
                       <span class="swatch-hole" aria-hidden="true"></span>
                     </div>
@@ -461,7 +472,9 @@
               (click)="openWishlistItem(item, $event)">
               <img
                 [src]="item.imageUrl || 'assets/no-image.jpg'"
-                [alt]="item.displayName || item.productName || 'Wishlist item'">
+                [alt]="item.displayName || item.productName || 'Wishlist item'"
+                loading="lazy"
+                decoding="async">
             </button>
 
             <div class="wishlist-item-copy">
