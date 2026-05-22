@@ -7,9 +7,9 @@
 // or environment variables to manage these settings securely.
 export const environment = {
   production: false,
-  apiUrl: 'https://blindmatrix.software',
-  apiKey: '0d5b2abe-d707-4eb3-a7cb-3f05a5e5d3fb',
-  apiName: 'ECOMMERCE',
+  apiUrl: 'https://curtainmatrix.co.uk/devsource',
+  apiKey: '736e789f-aa3c-459c-a5f0-848689f18de7',
+  apiName: 'TRADEDOR',
   site: 'https://template3.blindssoftware.com',
   cart_productid: '3787',
   loaderMode: 'topbar' as 'overlay' | 'topbar',

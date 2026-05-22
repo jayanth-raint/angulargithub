@@ -315,6 +315,10 @@ hasDescriptionContent = false;
   hinge_color_field_names:any[] = ['hingecolors','hingecolour','hingecolours'];
   color_field_names:any[] = ['colours','colour','color'];
   enableSelectSearch: boolean = true;
+  autoSelectOptionOnQuantityChange: boolean = true;
+  //disable auto-selecting options when quantity changes if user has manually selected an option (to avoid disrupting their selection)
+  singleSelectQuantityUsesLastChangedOption: boolean = true;
+  showOptionPrices: boolean = true;
   showDimensionsToggle: boolean = false;
   dimensionMode: 'on' | 'off' = 'on'; 
   isFullscreen: boolean = false;
@@ -1179,6 +1183,11 @@ hasDescriptionContent = false;
     return Number.isFinite(numericValue) ? numericValue : rawValue;
   }
 
+  private getAccessoriesRouteOptionQuantity(): number {
+    const qty = Number(this.routeParams?.optionqty ?? this.route.snapshot.queryParams?.['optionqty']);
+    return Math.max(Number.isFinite(qty) && qty > 0 ? Math.floor(qty) : 1, 1);
+  }
+
   private initializeAccessoriesRouteSelections(params: any): void {
     const isAccessoriesRoute =
       Number(this.category) === 2 &&
@@ -1866,10 +1875,16 @@ hasDescriptionContent = false;
               control.enable();
             }
             if (control && this.qtyField && field.fieldid === this.qtyField.fieldid) {
-              this.updateFieldValues(this.qtyField, 1, 'fetchInitialDataqty');
-              control.setValue(1, { emitEvent: false });
+              const initialQty = Number(this.category) === 2
+                ? this.getAccessoriesRouteOptionQuantity()
+                : 1;
+              this.updateFieldValues(this.qtyField, initialQty, 'fetchInitialDataqty');
+              control.setValue(initialQty, { emitEvent: false });
             }
           });
+          if (Number(this.category) === 2) {
+            this.orderForm.get('qty')?.setValue(this.getAccessoriesRouteOptionQuantity(), { emitEvent: false });
+          }
 
           const minmaxdata = results.minMaxData?.data;
           this.min_width = minmaxdata?.widthminmax?.min ?? null;
@@ -4270,6 +4285,19 @@ hasDescriptionContent = false;
   }
 
   getOptionQuantity(field: ProductField, option: any): number {
+    if (
+      Number(this.category) === 2 &&
+      this.isAccessoriesRouteDrivenSelection(field) &&
+      String(option?.optionid || '') === String(this.chosenAccessoriesOptionId || '')
+    ) {
+      const routeQty = this.getAccessoriesRouteOptionQuantity();
+      const key = this.getOptionQuantityKey(field, option);
+      this.optionQuantityValues[key] = routeQty;
+      option.optionqty = routeQty;
+      option.optionquantity = routeQty;
+      return routeQty;
+    }
+
     const key = this.getOptionQuantityKey(field, option);
     const storedQty = this.optionQuantityValues[key];
     if (storedQty) {
@@ -4310,6 +4338,25 @@ hasDescriptionContent = false;
     const fieldValue = control?.value;
     const selectedValues = Array.isArray(fieldValue) ? fieldValue : [fieldValue];
     const isSelected = selectedValues.some(value => `${value}` === `${option.optionid}`);
+
+    if (!isSelected && this.selectOptionAfterQuantityChange(field, option)) {
+      this.cd.markForCheck();
+      return;
+    }
+
+    if (
+      isSelected &&
+      field.selection != 1 &&
+      this.autoSelectOptionOnQuantityChange &&
+      this.singleSelectQuantityUsesLastChangedOption &&
+      control &&
+      `${fieldValue}` !== `${option.optionid}`
+    ) {
+      control.setValue(option.optionid);
+      this.cd.markForCheck();
+      return;
+    }
+
     if (isSelected) {
       const selectedOption = Array.isArray(fieldValue)
         ? selectedValues
@@ -4324,6 +4371,33 @@ hasDescriptionContent = false;
     }
 
     this.cd.markForCheck();
+  }
+
+  private selectOptionAfterQuantityChange(field: ProductField, option: any): boolean {
+    if (!this.autoSelectOptionOnQuantityChange || !option) {
+      return false;
+    }
+
+    const control = this.orderForm.get(`field_${field.fieldid}`);
+    if (!control) {
+      return false;
+    }
+
+    if (field.selection == 1) {
+      const currentValue = Array.isArray(control.value) ? control.value : [];
+      const alreadySelected = currentValue.some(value => `${value}` === `${option.optionid}`);
+      if (!alreadySelected) {
+        control.setValue([...currentValue, option.optionid]);
+      }
+      return !alreadySelected;
+    }
+
+    if (!this.singleSelectQuantityUsesLastChangedOption) {
+      return false;
+    }
+
+    control.setValue(option.optionid);
+    return true;
   }
 
   resetCamera(): void {

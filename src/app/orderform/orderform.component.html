@@ -392,10 +392,10 @@
                               style="vertical-align: middle; margin-right: 8px; border-radius: 3px;">
                           </ng-container>
                           <span class="option-select-row__name">{{ option.optionname }}</span>
-                            <span class="option-select-row__price" *ngIf="optionHasPrice(option) && option.unitcost > 0">
+                            <span class="option-select-row__price" *ngIf="showOptionPrices && optionHasPrice(option) && option.unitcost > 0">
                                 — {{currencySymbol}}{{ option.unitcost }}
                               </span>
-                          <span class="option-select-row__price" *ngIf="getOptionFallbackPrice(option) as optionPrice">
+                          <span class="option-select-row__price" *ngIf="showOptionPrices && getOptionFallbackPrice(option) as optionPrice">
                             - {{ currencySymbol }}{{ optionPrice | number:'1.0-2' }}
                           </span>
                             </span>
@@ -674,22 +674,6 @@
             </ng-container>
 
 
-
-            <div class="price_wrapper accessories-price" *ngIf="category == 2 && grossPricenum != 0 && isCalculatingPrice">
-              <div class="price_text">Your Price</div>
-              <div class="showprice_wrapper">
-                <span class="price">{{ grossPrice }}</span>
-              </div>
-            </div>
-
-            <div class="variations_button accessories-actions" *ngIf="category == 2">
-              <button mat-raised-button color="primary" type="submit"
-                [disabled]="orderForm.invalid || isSubmitting || !isCalculatingPrice || grossPricenum === 0">
-                <mat-icon>shopping_cart</mat-icon>
-                <span *ngIf="isCalculatingPrice">{{ isSubmitting ? 'Adding...' : 'Add to Cart' }}</span>
-                <span *ngIf="!isCalculatingPrice">Calculating price...</span>
-              </button>
-            </div>
 
             <div class="price_wrapper" *ngIf="category != 2 && grossPricenum != 0 && isCalculatingPrice">
               <div class="price_text">Your Price</div>

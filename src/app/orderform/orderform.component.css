@@ -9,6 +9,13 @@
   --heading-color: #004e78;
   --background-color: #f4f8fb;
   --card-bg: #ffffff;
+  --option-row-bg: #ffffff;
+  --option-row-bg-alt: #fafbfc;
+  --option-row-bg-hover: #f5f1f5;
+  --option-row-bg-selected: #e9ecef;
+  --option-row-border: #e1e8f0;
+  --option-row-border-hover: #adb5bd;
+  --option-row-border-selected: #868e96;
 
   --border-radius: 0.5rem;
   --box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.1);
@@ -423,6 +430,50 @@ textarea {
 ::ng-deep .mat-mdc-option.option-with-qty {
     padding-right: 12px !important;
     min-height: 44px;
+}
+
+::ng-deep .option-select-panel {
+    padding: 6px !important;
+    overflow-x: hidden !important;
+}
+
+::ng-deep .option-select-panel .mat-option,
+::ng-deep .option-select-panel .mat-mdc-option {
+    margin: 2px 0;
+    border: 1px solid var(--option-row-border);
+    border-radius: 5px;
+    background: var(--option-row-bg);
+    box-sizing: border-box;
+    width: 100%;
+}
+
+::ng-deep .option-select-panel .mat-option:nth-child(even),
+::ng-deep .option-select-panel .mat-mdc-option:nth-child(even) {
+    background: var(--option-row-bg-alt);
+}
+
+::ng-deep .option-select-panel .mat-option:hover:not(.mat-option-disabled),
+::ng-deep .option-select-panel .mat-option.mat-active:not(.mat-option-disabled),
+::ng-deep .option-select-panel .mat-mdc-option:hover:not(.mdc-list-item--disabled) {
+    border-color: #adb5bd;
+    background: #f1f3f5;
+}
+
+::ng-deep .option-select-panel .mat-option.mat-selected,
+::ng-deep .option-select-panel .mat-mdc-option.mdc-list-item--selected {
+    border-color: #868e96;
+    background: #e9ecef;
+}
+
+::ng-deep .option-select-panel .mat-mdc-option:hover:not(.mdc-list-item--disabled) .mdc-list-item__primary-text,
+::ng-deep .option-select-panel .mat-mdc-option.mdc-list-item--selected .mdc-list-item__primary-text {
+    color: #1e293b;
+}
+
+::ng-deep .option-select-panel .mat-mdc-option:hover:not(.mdc-list-item--disabled)::before,
+::ng-deep .option-select-panel .mat-mdc-option.mdc-list-item--selected::before {
+    background: transparent;
+    opacity: 0;
 }
 
 ::ng-deep .mat-mdc-option.option-with-qty .mdc-list-item__primary-text {
@@ -2975,12 +3026,40 @@ mat-button-toggle-group:disabled {
     margin-right: 0;
   }
 
+  ::ng-deep .option-select-panel--multiple .mat-option.option-with-qty,
   ::ng-deep .option-select-panel--multiple .mat-mdc-option.option-with-qty {
-    padding-right: 36px !important;
+    padding-right: 6px !important;
   }
 
   ::ng-deep .option-select-panel--multiple .option-select-row {
     padding-right: 18px;
+  }
+
+
+
+  ::ng-deep .option-select-panel--multiple .mat-mdc-option.option-with-qty .mdc-list-item__primary-text,
+  ::ng-deep .option-select-panel--multiple .mat-option.option-with-qty .mat-option-text {
+    width: auto;
+    min-width: 0;
+  }
+
+  ::ng-deep .option-select-panel--multiple .option-select-row {
+    grid-template-columns: minmax(0, 1fr) 80px;
+    gap: 4px;
+    padding-right: 0;
+    min-width: 0;
+  }
+
+  ::ng-deep .option-select-panel--multiple .option-select-row__label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  ::ng-deep .option-select-panel--multiple .option-select-row__name,
+  ::ng-deep .option-select-panel--multiple .option-select-row__price,
+  ::ng-deep .option-select-panel--multiple .option-select-row__label > span:first-of-type {
+    white-space: nowrap;
   }
 
   ::ng-deep .option-qty-stepper button {
@@ -2995,6 +3074,27 @@ mat-button-toggle-group:disabled {
     height: 30px !important;
     min-height: 30px !important;
     line-height: 30px !important;
+  }
+
+  ::ng-deep .option-select-panel--multiple .option-qty-stepper {
+    grid-template-columns: 24px 30px 24px;
+    width: 78px;
+    min-width: 78px;
+  }
+
+  ::ng-deep .option-select-panel--multiple .option-qty-stepper button {
+    width: 24px;
+    min-width: 24px;
+  }
+
+  ::ng-deep .option-select-panel--multiple .option-qty-input {
+    width: 30px !important;
+  }
+
+  ::ng-deep .mat-select-panel.option-select-panel--multiple {
+    width: calc(100vw - 16px) !important;
+    min-width: calc(100vw - 16px) !important;
+    max-width: calc(100vw - 16px) !important;
   }
 
   

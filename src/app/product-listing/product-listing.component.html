@@ -535,10 +535,27 @@
                 [class.single-action]="!canShowFreeSample(product)"
                 [class.accessories-card-actions]="productCategory == 2">
                 <ng-container *ngIf="productCategory == 2; else defaultProductCardAction">
+                  <div class="accessory-qty-control" role="group" [attr.aria-label]="'Quantity for ' + getProductDisplayName(product)">
+                    <button type="button" class="accessory-qty-btn" (click)="decrementAccessoryQuantity(product, $event)" [disabled]="getAccessoryQuantity(product) <= 1" aria-label="Decrease quantity">
+                      <mat-icon aria-hidden="true">remove</mat-icon>
+                    </button>
+                    <input
+                      class="accessory-qty-input"
+                      type="number"
+                      min="1"
+                      inputmode="numeric"
+                      [value]="getAccessoryQuantity(product)"
+                      (click)="$event.stopPropagation()"
+                      (input)="onAccessoryQuantityInput(product, $event)"
+                      aria-label="Quantity">
+                    <button type="button" class="accessory-qty-btn" (click)="incrementAccessoryQuantity(product, $event)" aria-label="Increase quantity">
+                      <mat-icon aria-hidden="true">add</mat-icon>
+                    </button>
+                  </div>
                   <button
                     mat-stroked-button
                     type="button"
-                    class="customize-btn"
+                    class="customize-btn accessory-add-cart-btn"
                     (click)="onAccessoryAddToCartClick(product, $event)">
                     <mat-icon aria-hidden="true">shopping_cart</mat-icon>
                     <span class="btn-label">{{ isAccessoryCartLoading(product) ? 'Adding...' : 'Add to Cart' }}</span>
@@ -695,10 +712,27 @@
                 [class.single-action]="!canShowFreeSample(group.activeVariant)"
                 [class.accessories-card-actions]="productCategory == 2">
                 <ng-container *ngIf="productCategory == 2; else defaultFabricCardAction">
+                  <div class="accessory-qty-control" role="group" [attr.aria-label]="'Quantity for ' + getProductDisplayName(group.activeVariant)">
+                    <button type="button" class="accessory-qty-btn" (click)="decrementAccessoryQuantity(group.activeVariant, $event)" [disabled]="getAccessoryQuantity(group.activeVariant) <= 1" aria-label="Decrease quantity">
+                      <mat-icon aria-hidden="true">remove</mat-icon>
+                    </button>
+                    <input
+                      class="accessory-qty-input"
+                      type="number"
+                      min="1"
+                      inputmode="numeric"
+                      [value]="getAccessoryQuantity(group.activeVariant)"
+                      (click)="$event.stopPropagation()"
+                      (input)="onAccessoryQuantityInput(group.activeVariant, $event)"
+                      aria-label="Quantity">
+                    <button type="button" class="accessory-qty-btn" (click)="incrementAccessoryQuantity(group.activeVariant, $event)" aria-label="Increase quantity">
+                      <mat-icon aria-hidden="true">add</mat-icon>
+                    </button>
+                  </div>
                   <button
                     mat-stroked-button
                     type="button"
-                    class="customize-btn"
+                    class="customize-btn accessory-add-cart-btn"
                     (click)="onAccessoryAddToCartClick(group.activeVariant, $event)">
                     <mat-icon aria-hidden="true">shopping_cart</mat-icon>
                     <span class="btn-label">{{ isAccessoryCartLoading(group.activeVariant) ? 'Adding...' : 'Add to Cart' }}</span>

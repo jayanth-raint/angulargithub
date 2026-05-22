@@ -171,6 +171,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
   private accessoryFormulaCount = 0;
   private accessoryNetPriceComesFrom = '';
   private accessoryCostPriceComesFrom = '';
+  private accessoryQuantityByKey: Record<string, number> = {};
 
   isLoading = false;
   isListLoading = false;
@@ -2302,6 +2303,9 @@ export class ProductListingComponent implements OnInit, OnDestroy {
           supplier
         ],
         {
+          queryParams: {
+            optionqty: this.getAccessoryQuantity(product)
+          },
           state: {
             listingReturnUrl: this.router.url
           }
@@ -2337,6 +2341,9 @@ export class ProductListingComponent implements OnInit, OnDestroy {
         supplier
       ],
       {
+        queryParams: this.isAccessoriesListing
+          ? { optionqty: this.getAccessoryQuantity(product) }
+          : undefined,
         state: {
           listingReturnUrl: this.router.url
         }
@@ -2474,6 +2481,37 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     return this.isAddingAccessoryToCart && this.addingAccessoryCartKey === this.getAccessoryCartLoadingKey(product);
   }
 
+  getAccessoryQuantity(product: ListingProductItem): number {
+    const key = this.getAccessoryCartLoadingKey(product);
+    const qty = Number(this.accessoryQuantityByKey[key]);
+    return Math.max(Number.isFinite(qty) && qty > 0 ? Math.floor(qty) : 1, 1);
+  }
+
+  incrementAccessoryQuantity(product: ListingProductItem, event?: Event): void {
+    event?.preventDefault();
+    event?.stopPropagation();
+    this.setAccessoryQuantity(product, this.getAccessoryQuantity(product) + 1);
+  }
+
+  decrementAccessoryQuantity(product: ListingProductItem, event?: Event): void {
+    event?.preventDefault();
+    event?.stopPropagation();
+    this.setAccessoryQuantity(product, this.getAccessoryQuantity(product) - 1);
+  }
+
+  onAccessoryQuantityInput(product: ListingProductItem, event: Event): void {
+    event.preventDefault();
+    event.stopPropagation();
+    const input = event.target as HTMLInputElement;
+    this.setAccessoryQuantity(product, Number(input.value));
+  }
+
+  private setAccessoryQuantity(product: ListingProductItem, value: number): void {
+    const normalized = Math.max(Number.isFinite(value) ? Math.floor(value) : 1, 1);
+    this.accessoryQuantityByKey[this.getAccessoryCartLoadingKey(product)] = normalized;
+    this.cd.markForCheck();
+  }
+
   private getAccessoryCartLoadingKey(product: ListingProductItem): string {
     const productId = this.toNumber(product?.pei_productid || product?.['productid'] || this.productId);
     const optionId = this.toNumber(product?.['optionid'] || product?.groupid || product?.pricegroupid);
@@ -2596,6 +2634,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     const selectedAccessoryOptionId = this.toNumber(product['optionid'] || product.groupid || product.pricegroupid);
     const selectedAccessoryOptionName = String(product.fabricname || product.fabric_name || product.productname || '').trim();
     const selectedAccessoryFieldOptionLinkId = this.toNumber(product['fieldoptionlinkid']);
+    const selectedAccessoryQuantity = this.getAccessoryQuantity(product);
 
     return this.parameters_data.map((field) => {
       const fieldOptions = this.getPayloadFieldOptions(field);
@@ -2651,7 +2690,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
         item.valueid = selectedAccessoryOption.fieldoptionlinkid ? String(selectedAccessoryOption.fieldoptionlinkid) : null;
         item.optionid = String(selectedAccessoryOption.optionid || selectedAccessoryOptionId || '');
         item.optionvalue = [selectedAccessoryOption];
-        item.optionquantity = String(selectedAccessoryOption.optionqty || selectedAccessoryOption.optionquantity || 1);
+        item.optionquantity = String(selectedAccessoryQuantity);
         item.optiondefault = String(selectedAccessoryOption.optionid || selectedAccessoryOptionId || '');
       } else if ([18, 29].includes(+field.fieldtypeid)) {
         item.value = null;
@@ -2670,6 +2709,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     const accessoryOptionId = this.toNumber(product['optionid'] || product.groupid || product.pricegroupid);
     const accessoryOptionName = String(product.fabricname || product.fabric_name || product.productname || '').trim();
     const accessoryFieldOptionLinkId = this.toNumber(product['fieldoptionlinkid']);
+    const accessoryQuantity = this.getAccessoryQuantity(product);
     const unitField = this.parameters_data.find((field: any) => +field.fieldtypeid === 34);
     const qtyField = this.parameters_data.find((field: any) => +field.fieldtypeid === 14);
     const priceGroupField = this.parameters_data.find((field: any) => +field.fieldtypeid === 13);
@@ -2700,7 +2740,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
       qtyField ? this.buildSyntheticSelectedOptionPayload(qtyField, 1, 1) : null,
       priceGroupField && pricingOption ? this.buildSelectedOptionPayload(priceGroupField, pricingOption) : null,
       supplierField && supplierOption ? this.buildSelectedOptionPayload(supplierField, supplierOption) : null,
-      accessoryField && accessoryOption ? this.buildSelectedOptionPayload(accessoryField, accessoryOption) : null
+      accessoryField && accessoryOption ? this.buildSelectedOptionPayload(accessoryField, { ...accessoryOption, optionqty: accessoryQuantity, optionquantity: accessoryQuantity }) : null
     ].filter((item): item is any => !!item);
   }
 
@@ -4994,6 +5034,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     const selectedAccessoryFieldOptionLinkId = this.toNumber(product['fieldoptionlinkid']);
     const accessoryPricingValue = this.toNumber(product['actualPriceGroupId'] || product.groupid || product.pricegroupid);
     const accessorySupplierValue = this.toNumber(product.supplierid || product.supplier_id);
+    const accessoryQuantity = this.getAccessoryQuantity(product);
 
     return this.parameters_data.map(t => {
       const fieldOptions = this.getPayloadFieldOptions(t);
@@ -5092,8 +5133,8 @@ export class ProductListingComponent implements OnInit, OnDestroy {
         i.valueid = selectedAccessoryOption.fieldoptionlinkid ? String(selectedAccessoryOption.fieldoptionlinkid) : (i.valueid || '');
         i.optionid = String(selectedAccessoryOption.optionid || selectedAccessoryOptionId || '');
         i.optiondefault = String(selectedAccessoryOption.optionid || selectedAccessoryOptionId || '');
-        i.optionquantity = String(selectedAccessoryOption.optionqty || selectedAccessoryOption.optionquantity || 1);
-        i.optionvalue = [selectedAccessoryOption];
+        i.optionquantity = String(accessoryQuantity);
+        i.optionvalue = [{ ...selectedAccessoryOption, optionqty: accessoryQuantity, optionquantity: accessoryQuantity }];
         i.valuename = String(selectedAccessoryOption.optionname || selectedAccessoryOptionName || '');
       }
 
