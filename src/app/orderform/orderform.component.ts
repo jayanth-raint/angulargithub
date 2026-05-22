@@ -1213,7 +1213,6 @@ hasDescriptionContent = false;
   private shouldUseCurtainColorFallbackWhenMaterialHidden(field: ProductField | null | undefined, params: any): boolean {
     if (
       !this.enableCurtainColorFallbackWhenMaterialHidden ||
-      this.isTwoDOnlyProduct(this.product_id) ||
       Number(field?.fieldtypeid) !== 3 ||
       Number(field?.showfieldecomonjob) !== 1 ||
       this.normalizeFieldName(field?.fieldname) !== this.curtainColorKey ||
@@ -1376,6 +1375,12 @@ hasDescriptionContent = false;
       ((fieldTypeId === 5 || fieldTypeId === 21) && (level === 1 || level === 2));
   }
 
+  private isTwoDOnlyCurtainColorDriverField(field: ProductField | null | undefined): boolean {
+    return this.isTwoDOnlyProduct(this.product_id) &&
+      Number(field?.fieldtypeid) === 3 &&
+      this.normalizeFieldName(field?.fieldname) === this.curtainColorKey;
+  }
+
   private resolveOptionImageUrl(option?: ProductOption | null | undefined): string {
     const optionImage = String(option?.optionimage || '').trim();
     return optionImage ? `${this.apiUrl}/api/public${optionImage}` : '';
@@ -1422,6 +1427,30 @@ hasDescriptionContent = false;
     return options.find((option: any) => `${option?.optionid ?? ''}` === normalizedSelectedValue) || null;
   }
 
+  private getActiveTwoDOnlyCurtainColorOption(): ProductOption | null {
+    if (!this.isTwoDOnlyProduct(this.product_id)) {
+      return null;
+    }
+
+    const curtainColorFields = (this.parameters_data || []).filter((field) =>
+      Number(field?.showfieldecomonjob) === 1 &&
+      this.isTwoDOnlyCurtainColorDriverField(field)
+    );
+
+    for (const field of curtainColorFields) {
+      const selectedOption = this.getSelectedOptionForField(field);
+      if (selectedOption?.optionimage) {
+        return selectedOption;
+      }
+    }
+
+    return null;
+  }
+
+  private getActiveTwoDOnlyVisualizerOption(): ProductOption | null {
+    return this.getActiveTwoDOnlyCurtainColorOption() || this.getActiveTwoDOnlyMaterialOption();
+  }
+
   private getActiveTwoDOnlyMaterialOption(): ProductOption | null {
     if (!this.isTwoDOnlyProduct(this.product_id)) {
       return null;
@@ -1452,11 +1481,11 @@ hasDescriptionContent = false;
     if (!this.isTwoDOnlyProduct(this.product_id)) {
       return;
     }
-    this.background_color_image_url = this.resolveOptionImageUrl(this.getActiveTwoDOnlyMaterialOption()) || '';
+    this.background_color_image_url = this.resolveOptionImageUrl(this.getActiveTwoDOnlyVisualizerOption()) || '';
   }
 
   private getTwoDOnlyVisualizerImageUrl(): string {
-    return this.resolveOptionImageUrl(this.getActiveTwoDOnlyMaterialOption()) ||
+    return this.resolveOptionImageUrl(this.getActiveTwoDOnlyVisualizerOption()) ||
       String(this.background_color_image_url || '').trim() ||
       String(this.mainframe || '').trim();
   }
@@ -2443,9 +2472,13 @@ hasDescriptionContent = false;
 
       if (field.fieldtypeid === 3 && normalizedFieldName === this.curtainColorKey) {
         this.curtainTextureOverrideUrlFor3D = '';
+        if (isTwoDOnly) {
+          this.selected_curtain_option = 0;
+          this.selected_curtaincolor_option = null;
+        }
       }
 
-      if (isTwoDOnly && this.isTwoDOnlyMaterialDriverField(field)) {
+      if (isTwoDOnly && (this.isTwoDOnlyMaterialDriverField(field) || this.isTwoDOnlyCurtainColorDriverField(field))) {
         this.syncTwoDOnlyVisualizerImageFromMaterial();
         this.update2DTexturesForSelection();
       }
@@ -2474,9 +2507,15 @@ hasDescriptionContent = false;
         takeUntil(this.destroy$)
       ).subscribe(() => {
         this.updateAccessoriesPreviewImage();
+        const chosenOptions = selectedOptions.length ? selectedOptions[selectedOptions.length - 1] : null;
         if(this.category == 5){
-          const chosenOptions = selectedOptions.length ? selectedOptions[selectedOptions.length - 1] : null;
           this.setShutterObject(field,chosenOptions);
+        }
+        if (isTwoDOnly && this.isTwoDOnlyCurtainColorDriverField(field) && chosenOptions?.optionimage) {
+          this.selected_curtain_option = Number(chosenOptions.optionid) || 0;
+          this.background_color_image_url = this.resolveOptionImageUrl(chosenOptions);
+          this.curtainTextureOverrideUrlFor3D = '';
+          this.update2DTexturesForSelection();
         }
         this.updateFieldValues(field, selectedOptions, 'Array.isArrayOptions');
         this.cd.markForCheck();
@@ -2566,7 +2605,12 @@ hasDescriptionContent = false;
       if (canUpdate && field.fieldtypeid === 3 && normalizedFieldName === this.curtainColorKey && selectedOption.optionimage) {
         this.selected_curtain_option = Number(selectedOption.optionid) || 0;
         const curtainImageUrl = this.resolveOptionImageUrl(selectedOption);
-        if (!isTwoDOnly) {
+        if (isTwoDOnly) {
+          this.background_color_image_url = curtainImageUrl;
+          this.curtainTextureOverrideUrlFor3D = '';
+          this.get_freesample();
+          this.update2DTexturesForSelection();
+        } else {
           this.curtainTextureOverrideUrlFor3D = curtainImageUrl;
           this.threeService.updateTextures(this.getActiveThreeTextureUrl(curtainImageUrl));
         }
@@ -2649,7 +2693,7 @@ hasDescriptionContent = false;
              this.setShutterObject(field,selectedOption);
              this.setShutterImage();
           }
-          if (isTwoDOnly && this.isTwoDOnlyMaterialDriverField(field)) {
+          if (isTwoDOnly && (this.isTwoDOnlyMaterialDriverField(field) || this.isTwoDOnlyCurtainColorDriverField(field))) {
             this.syncTwoDOnlyVisualizerImageFromMaterial();
             this.update2DTexturesForSelection();
           }
