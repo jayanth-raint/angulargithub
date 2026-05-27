@@ -1149,6 +1149,10 @@
   min-height: 260px;
 }
 
+.products-wrapper.filters-active {
+  min-height: min(640px, 65vh);
+}
+
 .list-loading-overlay {
   position: relative;
   width: 100%;

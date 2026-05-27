@@ -1231,6 +1231,45 @@ hasDescriptionContent = false;
       (Number(field?.fieldtypeid) === 20 || (Number(field?.fieldtypeid) === 5 && level === 2));
   }
 
+  private isRouteDrivenMaterialColorField(field: ProductField | null | undefined): boolean {
+    const level = this.resolveFieldLevel(field);
+    return Number(field?.fieldtypeid) === 20 ||
+      ((Number(field?.fieldtypeid) === 5 || Number(field?.fieldtypeid) === 21) && level === 2);
+  }
+
+  private isRouteDrivenMaterialField(field: ProductField | null | undefined): boolean {
+    const level = this.resolveFieldLevel(field);
+    return (Number(field?.fieldtypeid) === 5 || Number(field?.fieldtypeid) === 21) && level === 1;
+  }
+
+  private getInitialOptionValueForField(field: ProductField | null | undefined, params: any): any {
+    if (!field) {
+      return '';
+    }
+
+    if (this.isAccessoriesRouteDrivenSelection(field)) {
+      return this.getAccessoriesRouteOptionValue();
+    }
+
+    if (this.isShutterColorSelectionField(field) || this.isRouteDrivenMaterialColorField(field)) {
+      return +params.color_id || '';
+    }
+
+    if (field.fieldtypeid === 3 && field.selection == 1) {
+      return field.optiondefault
+        ? field.optiondefault.toString().split(',').filter((val: string) => val !== '').map(Number)
+        : [];
+    }
+
+    if (this.isRouteDrivenMaterialField(field)) {
+      return +params.fabric_id || '';
+    }
+
+    return (field.optiondefault !== undefined && field.optiondefault !== null && field.optiondefault !== '')
+      ? Number(field.optiondefault)
+      : '';
+  }
+
   private getActiveThreeTextureUrl(fallbackUrl: string = ''): string {
     return String(this.curtainTextureOverrideUrlFor3D || '').trim() ||
       String(fallbackUrl || '').trim() ||
@@ -2231,28 +2270,11 @@ hasDescriptionContent = false;
           const control = this.orderForm.get(`field_${field.fieldid}`);
 
           if (control) {
-            let valueToSet: any;
             // Set option default in Accessories type on page load.
             if (this.isAccessoriesRouteDrivenSelection(field)) {
               field.optiondefault = String(this.chosenAccessoriesOptionId);
             }
-            if (this.isAccessoriesRouteDrivenSelection(field)) {
-              valueToSet = this.getAccessoriesRouteOptionValue();
-            } else if (this.isShutterColorSelectionField(field)) {
-              valueToSet = +params.color_id || '';
-            } else if (field.fieldtypeid === 3 && field.selection == 1) {
-              valueToSet = field.optiondefault
-                ? field.optiondefault.toString().split(',').filter((val: string) => val !== '').map(Number)
-                : [];
-            } else if (field.fieldtypeid === 20) {
-              valueToSet = +params.color_id || '';
-            } else if (field.fieldtypeid === 5 || field.fieldtypeid === 21) {
-              valueToSet = +params.fabric_id || '';
-            } else {
-              valueToSet = (field.optiondefault !== undefined && field.optiondefault !== null && field.optiondefault !== '')
-                ? Number(field.optiondefault)
-                : '';
-            }
+            const valueToSet = this.getInitialOptionValueForField(field, params);
             control.setValue(valueToSet, { emitEvent: false });
             if (valueToSet !== null && valueToSet !== '' && valueToSet !== undefined) {
               setTimeout(() => this.handleOptionSelectionChange(params, field, valueToSet, true), 0);
@@ -2356,7 +2378,14 @@ hasDescriptionContent = false;
       if (!selectedOption) return;
       
 
-      const canUpdate = !isInitial || ((field.optiondefault && params.color_id) || (this.isShutterColorSelectionField(field) && params.color_id));
+      const canUpdate = !isInitial || (
+        !!params.color_id &&
+        (
+          !!field.optiondefault ||
+          this.isShutterColorSelectionField(field) ||
+          this.isRouteDrivenMaterialColorField(field)
+        )
+      );
       const normalizedFieldName = this.normalizeFieldName(field.fieldname);
 
       if (
@@ -2975,16 +3004,7 @@ hasDescriptionContent = false;
 
     const control = this.orderForm.get(`field_${subfield.fieldid}`);
     if (control) {
-      let valueToSet: any = '';
-      if (this.isShutterColorSelectionField(subfield)) {
-        valueToSet = +params.color_id || '';
-      } else if (subfield.fieldtypeid === 3 && subfield.selection == 1) {
-        valueToSet = subfield.optiondefault
-          ? subfield.optiondefault.toString().split(',').filter((val: string) => val !== '').map(Number)
-          : [];
-      } else if (subfield.optiondefault !== undefined && subfield.optiondefault !== null && subfield.optiondefault !== '') {
-        valueToSet = Number(subfield.optiondefault);
-      }
+      const valueToSet = this.getInitialOptionValueForField(subfield, params);
 
       control.setValue(valueToSet, { emitEvent: false });
 
@@ -3089,20 +3109,7 @@ hasDescriptionContent = false;
               // set default value safely (without emitting)
               const control = this.orderForm.get(`field_${subfield.fieldid}`);
               if (control) {
-                let valueToSet: any;
-                if (this.isShutterColorSelectionField(subfield)) {
-                  valueToSet = +params.color_id || '';
-                } else if (subfield.fieldtypeid === 3 && subfield.selection == 1) {
-                  valueToSet = subfield.optiondefault
-                    ? subfield.optiondefault.toString().split(',').filter((val: string) => val !== '').map(Number)
-                    : [];
-                } else if (subfield.fieldtypeid === 5 && subfield.level == 2) {
-                  valueToSet = +params.color_id || '';
-                } else {
-                  valueToSet = (subfield.optiondefault !== undefined && subfield.optiondefault !== null && subfield.optiondefault !== '')
-                    ? Number(subfield.optiondefault)
-                    : '';
-                }
+                const valueToSet = this.getInitialOptionValueForField(subfield, params);
 
                 control.setValue(valueToSet, { emitEvent: false });
 
