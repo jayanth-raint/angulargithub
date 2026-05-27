@@ -1203,6 +1203,217 @@ hasDescriptionContent = false;
       .replace(/[\s_-]+/g, '');
   }
 
+  private setRuleFormulaContextValue(context: Record<string, any>, key: string, value: any): void {
+    if (!key) {
+      return;
+    }
+
+    const hasExistingValue = context[key] !== undefined && context[key] !== null && context[key] !== '';
+    if (hasExistingValue && (value === undefined || value === null || value === '')) {
+      return;
+    }
+
+    context[key] = value;
+  }
+
+  private getRuleFormulaFieldValue(field: ProductField): any {
+    const rawValue = field?.value ?? field?.optionid ?? '';
+
+    if (rawValue === null || rawValue === undefined || rawValue === '') {
+      return '';
+    }
+
+    if (Array.isArray(rawValue)) {
+      return rawValue.map(value => this.normalizeOptionMatchValue(value)).join(',');
+    }
+
+    const normalizedString = String(rawValue).trim();
+    if (normalizedString === '') {
+      return '';
+    }
+
+    const numericValue = Number(normalizedString);
+    if (Number.isFinite(numericValue) && /^-?\d+(\.\d+)?$/.test(normalizedString)) {
+      return numericValue;
+    }
+
+    return this.normalizeOptionMatchValue(normalizedString);
+  }
+
+  private buildRuleFormulaContext(): Record<string, any> {
+    const context: Record<string, any> = {};
+
+    (this.parameters_data || []).forEach((field) => {
+      const normalizedFieldName = this.normalizeFieldName(field?.fieldname);
+      const normalizedLabelCode = this.normalizeFieldName(field?.labelnamecode);
+      const fieldValue = this.getRuleFormulaFieldValue(field);
+      const optionId = Number(field?.optionid);
+      const valueId = Number(field?.valueid);
+
+      this.setRuleFormulaContextValue(context, normalizedFieldName, fieldValue);
+      this.setRuleFormulaContextValue(context, normalizedLabelCode, fieldValue);
+
+      if (normalizedFieldName) {
+        if (Number.isFinite(optionId) && optionId > 0) {
+          this.setRuleFormulaContextValue(context, `${normalizedFieldName}id`, optionId);
+        }
+        if (Number.isFinite(valueId) && valueId > 0) {
+          this.setRuleFormulaContextValue(context, `${normalizedFieldName}valueid`, valueId);
+        }
+      }
+
+      if (normalizedLabelCode) {
+        if (Number.isFinite(optionId) && optionId > 0) {
+          this.setRuleFormulaContextValue(context, `${normalizedLabelCode}id`, optionId);
+        }
+        if (Number.isFinite(valueId) && valueId > 0) {
+          this.setRuleFormulaContextValue(context, `${normalizedLabelCode}valueid`, valueId);
+        }
+      }
+    });
+
+    return context;
+  }
+
+  private evaluateRuleFormula(jsformula: any): any {
+    const expression = String(jsformula || '').trim();
+    if (!expression) {
+      return null;
+    }
+
+    try {
+      const context = this.buildRuleFormulaContext();
+      return new Function('ctx', `with (ctx) { return (${expression}); }`)(context);
+    } catch (error) {
+      console.warn('Unable to evaluate rule formula on frontend', { jsformula, error });
+      return null;
+    }
+  }
+
+  private findRuleResultOption(field: ProductField, value: any): ProductOption | null {
+    const options = this.option_data[field.fieldid] || field.optionsvalue || [];
+    if (!Array.isArray(options) || options.length === 0 || value === null || value === undefined || value === '') {
+      return null;
+    }
+
+    const rawValue = String(value).trim();
+    const normalizedValue = this.normalizeOptionMatchValue(value);
+
+    return options.find((option: any) =>
+      rawValue !== '' && (
+        String(option?.optionid ?? '').trim() === rawValue ||
+        String(option?.id ?? '').trim() === rawValue
+      )
+    ) || options.find((option: any) =>
+      [option?.optionname, option?.optioncode, option?.label, option?.value]
+        .some(candidate => normalizedValue !== '' && this.normalizeOptionMatchValue(candidate) === normalizedValue)
+    ) || null;
+  }
+
+  private fieldHasRenderedSubfields(field: ProductField): boolean {
+    const fieldPath = field.allparentFieldId || String(field.fieldid);
+
+    return (this.parameters_data || []).some((candidate) => {
+      if (!candidate?.allparentFieldId) {
+        return false;
+      }
+
+      if (!candidate.parentFieldId) {
+        return false;
+      }
+
+      const candidatePath = String(candidate.allparentFieldId);
+      return candidatePath === fieldPath || candidatePath.startsWith(`${fieldPath},`);
+    });
+  }
+
+  private shouldHandleRuleDrivenSelection(
+    field: ProductField,
+    currentValue: any,
+    nextValue: any,
+    selectedOption: ProductOption | null
+  ): boolean {
+    const normalizedCurrent = Array.isArray(currentValue)
+      ? currentValue.map(value => String(value)).join(',')
+      : String(currentValue ?? '');
+    const normalizedNext = Array.isArray(nextValue)
+      ? nextValue.map(value => String(value)).join(',')
+      : String(nextValue ?? '');
+
+    if (normalizedCurrent !== normalizedNext) {
+      return true;
+    }
+
+    const expectsSubfields = Number(selectedOption?.subdatacount) > 0;
+    const hasRenderedSubfields = this.fieldHasRenderedSubfields(field);
+
+    if (expectsSubfields && !hasRenderedSubfields) {
+      return true;
+    }
+
+    if (!expectsSubfields && hasRenderedSubfields) {
+      return true;
+    }
+
+    return false;
+  }
+
+  private applyResolvedRuleValue(field: ProductField, control: any, value: any, source: string): boolean {
+    const selectedOption = this.findRuleResultOption(field, value);
+
+    if (selectedOption) {
+      const numericOptionId = Number(selectedOption.optionid);
+      const resolvedValue = Number.isFinite(numericOptionId) ? numericOptionId : selectedOption.optionid;
+      const currentValue = control.value;
+
+      if (currentValue !== resolvedValue) {
+        control.setValue(resolvedValue, { emitEvent: false });
+      }
+
+      if ([3, 5, 20, 21].includes(Number(field.fieldtypeid))) {
+        if (this.shouldHandleRuleDrivenSelection(field, currentValue, resolvedValue, selectedOption)) {
+          this.handleOptionSelectionChange(this.routeParams, field, resolvedValue, false);
+        } else {
+          this.updateFieldValues(field, selectedOption, source);
+        }
+        return true;
+      }
+
+      this.updateFieldValues(field, selectedOption, source);
+      this.syncDimensionTotalsFromField(field);
+      return true;
+    }
+
+    if (value === null || value === undefined || value === '' || field.fieldtypeid === 3) {
+      return false;
+    }
+
+    control.setValue(value, { emitEvent: false });
+    this.updateFieldValues(field, value, source);
+    this.syncDimensionTotalsFromField(field);
+    return true;
+  }
+
+  private applyRuleResultToField(field: ProductField, control: any, rule: any): boolean {
+    const optionIdValue = rule?.optionid;
+    const optionValue = rule?.optionvalue;
+
+    if (optionIdValue && optionValue && this.option_data[field.fieldid]) {
+      return this.applyResolvedRuleValue(field, control, optionIdValue, 'rules update select');
+    }
+
+    if (optionValue && optionIdValue !== 0) {
+      return this.applyResolvedRuleValue(field, control, optionValue, 'rules update text');
+    }
+
+    const evaluatedValue = this.evaluateRuleFormula(rule?.jsformula);
+    if (evaluatedValue === null || evaluatedValue === undefined || evaluatedValue === '' || evaluatedValue === 0 || evaluatedValue === false) {
+      return false;
+    }
+
+    return this.applyResolvedRuleValue(field, control, evaluatedValue, 'rules update jsformula');
+  }
+
   private hasVisibleMaterialField(): boolean {
     return (this.parameters_data || []).some((field) =>
       Number(field?.showfieldecomonjob) === 1 &&
@@ -4136,30 +4347,12 @@ hasDescriptionContent = false;
                   const ruleArray = ruleObj[fieldid];
 
                   ruleArray.forEach((rule: any) => {
-                    const { optionid, optionvalue } = rule;
-
                     const control = this.orderForm.get(`field_${fieldid}`);
                     const field = this.parameters_data.find(f => f.fieldid === fieldid);
 
                     if (!control || !field) return;
 
-                    if (optionid && optionvalue && this.option_data[field.fieldid]) {
-                      const numericOptionId = Number(optionid);
-                      const options = this.option_data[field.fieldid] || field.optionsvalue || [];
-                      const selectedOption = options.find(
-                        (opt: any) => Number(opt.optionid) === numericOptionId
-                      );
-
-                      if (selectedOption) {
-                        control.setValue(numericOptionId, { emitEvent: false });
-                        this.updateFieldValues(field, selectedOption, 'rules update select');
-                        this.syncDimensionTotalsFromField(field);
-                      }
-                    } else if (optionvalue && optionid !== 0) {
-                      control.setValue(optionid, { emitEvent: false });
-                      this.updateFieldValues(field, optionvalue, 'rules update text');
-                      this.syncDimensionTotalsFromField(field);
-                    }
+                    this.applyRuleResultToField(field, control, rule);
                   });
                 });
                 this.rulesorderitem = this.orderitemdata(true);
