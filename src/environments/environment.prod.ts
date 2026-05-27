@@ -9,6 +9,7 @@ export const environment = {
   apiName: 'ECOMMERCE',
   site: 'https://template3.blindssoftware.com',
   cart_productid: '3787',
+  wooproduct:false,
   loaderMode: 'topbar' as 'overlay' | 'topbar',
   loaderEnabled: true
 };

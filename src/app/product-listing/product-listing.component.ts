@@ -2273,6 +2273,31 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     }
   }
 
+  private getOrderFormRoutePrefix(): any[] {
+    return environment.wooproduct ? ['/', 'product'] : ['/'];
+  }
+
+  private buildOrderFormRouteCommands(
+    productId: number,
+    productSlug: string,
+    selectionSlug: string,
+    fabricId: number,
+    colorId: number,
+    pricingGroup: number,
+    supplier: number
+  ): any[] {
+    return [
+      ...this.getOrderFormRoutePrefix(),
+      productId,
+      productSlug,
+      selectionSlug,
+      fabricId,
+      colorId,
+      pricingGroup,
+      supplier
+    ];
+  }
+
   openOrderForm(product: ListingProductItem): void {
     if (!this.productId) {
       return;
@@ -2291,8 +2316,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
 
       this.saveListingScrollPosition();
       this.router.navigate(
-        [
-          '/',
+        this.buildOrderFormRouteCommands(
           targetProductId,
           productSlug,
           selectionSlug,
@@ -2300,7 +2324,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
           colorId,
           pricingGroup,
           supplier
-        ],
+        ),
         {
           state: {
             listingReturnUrl: this.router.url
@@ -2322,12 +2346,10 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     const colorId = this.toNumber(product.cd_id || product.colorid);
     const pricingGroup = this.toNumber(product.groupid || product.pricegroupid);
     const supplier = this.toNumber(product.supplierid || product.supplier_id);
-    const cartProductId = this.getEffectiveCartProductId();
 
     this.saveListingScrollPosition();
     this.router.navigate(
-      [
-        '/',
+      this.buildOrderFormRouteCommands(
         this.productId,
         productSlug,
         selectionSlug,
@@ -2335,7 +2357,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
         colorId,
         pricingGroup,
         supplier
-      ],
+      ),
       {
         state: {
           listingReturnUrl: this.router.url
@@ -2853,8 +2875,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     this.isWishlistPopupOpen = false;
     this.saveListingScrollPosition();
     this.router.navigate(
-      [
-        '/',
+      this.buildOrderFormRouteCommands(
         productId,
         productSlug || 'product',
         selectionSlug || 'single-view',
@@ -2862,7 +2883,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
         ids.colorId,
         ids.pricingGroupId,
         ids.supplierId
-      ],
+      ),
       {
         state: {
           listingReturnUrl: this.router.url

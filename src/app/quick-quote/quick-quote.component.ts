@@ -950,8 +950,7 @@ export class QuickQuoteComponent implements OnInit, OnDestroy {
     const finalWidth = unit === 'inches' ? width + widthFraction : width;
     const finalDrop = unit === 'inches' ? drop + dropFraction : drop;
 
-    this.router.navigate([
-      '/',
+    this.router.navigate(this.buildOrderFormRouteCommands(
       rootProductId,
       productSlug || 'product',
       selectionSlug,
@@ -959,7 +958,7 @@ export class QuickQuoteComponent implements OnInit, OnDestroy {
       colorId,
       pricingGroup,
       supplier
-    ], {
+    ), {
       state: {
         listingReturnUrl: this.router.url
       },
@@ -1915,6 +1914,31 @@ export class QuickQuoteComponent implements OnInit, OnDestroy {
     this.wishlistService.clear();
   }
 
+  private getOrderFormRoutePrefix(): any[] {
+    return environment.wooproduct ? ['/', 'product'] : ['/'];
+  }
+
+  private buildOrderFormRouteCommands(
+    productId: number,
+    productSlug: string,
+    selectionSlug: string,
+    fabricId: number,
+    colorId: number,
+    pricingGroup: number,
+    supplierId: number
+  ): any[] {
+    return [
+      ...this.getOrderFormRoutePrefix(),
+      productId,
+      productSlug,
+      selectionSlug,
+      fabricId,
+      colorId,
+      pricingGroup,
+      supplierId
+    ];
+  }
+
   openWishlistItem(item: WishlistItem, event?: Event): void {
     event?.preventDefault();
     event?.stopPropagation();
@@ -1929,8 +1953,7 @@ export class QuickQuoteComponent implements OnInit, OnDestroy {
     const finalWidth = unit === 'inches' ? width + widthFraction : width;
     const finalDrop = unit === 'inches' ? height + heightFraction : height;
 
-    this.router.navigate([
-      '/',
+    this.router.navigate(this.buildOrderFormRouteCommands(
       this.toNumber(item.productId),
       this.slugify(item.productName || 'product'),
       item.selectionSlug || this.slugify(item.displayName || 'single_view'),
@@ -1938,7 +1961,7 @@ export class QuickQuoteComponent implements OnInit, OnDestroy {
       this.toNumber(item.colorId),
       this.toNumber(item.pricingGroupId),
       this.toNumber(item.supplierId)
-    ], {
+    ), {
       state: {
         listingReturnUrl: this.router.url
       },

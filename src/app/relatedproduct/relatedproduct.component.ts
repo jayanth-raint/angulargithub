@@ -164,7 +164,7 @@ export class RelatedproductComponent implements OnInit, OnChanges, OnDestroy {
 
     const fdId = product.fd_id ?? 0;
     return [
-      '/',
+      ...(environment.wooproduct ? ['/', 'product'] : ['/']),
       targetProductId,
       slug1 || 'product',
       slug2 || 'single_view',
