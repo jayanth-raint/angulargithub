@@ -98,7 +98,7 @@
         </div>
       </section>
 
-      <div class="header-meta-row">
+      <div class="header-meta-row" #listingResultsRef>
         <div class="header-summary-wrap">
           <p class="header-summary" *ngIf="!isListLoading; else listingSummaryLoading">
             Showing {{ groupProducts.length }} of {{ totalProducts }} products
@@ -206,7 +206,7 @@
         </aside>
 
         <!-- Products wrapper -->
-        <div class="products-wrapper">
+        <div class="products-wrapper" [class.filters-active]="activeFilterCount > 0">
 
           <!-- List loading overlay -->
           <div class="list-loading-overlay" *ngIf="isListLoading" aria-hidden="true">

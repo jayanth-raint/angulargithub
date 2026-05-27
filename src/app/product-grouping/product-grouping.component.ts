@@ -156,6 +156,7 @@ interface WishlistRefreshProductData {
 })
 export class ProductGroupingComponent implements OnInit, OnDestroy {
   @ViewChild('sortDropdownRef') sortDropdownRef?: ElementRef<HTMLElement>;
+  @ViewChild('listingResultsRef') listingResultsRef?: ElementRef<HTMLElement>;
   private readonly localProductFilterKey = '__products';
   private readonly filterQueryParamPrefix = 'f_';
   private readonly sortQueryParamKey = 'sort';
@@ -664,6 +665,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     this.refreshDerivedFilterState();
     this.currentPage = 1;
     this.syncListingStateToUrl();
+    this.scrollToListingResults();
     this.queueGroupProductsLoad(true, this.filterRequestDebounceMs);
   }
 
@@ -692,6 +694,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     this.refreshDerivedFilterState();
     this.currentPage = 1;
     this.syncListingStateToUrl();
+    this.scrollToListingResults();
     this.queueGroupProductsLoad(true);
   }
 
@@ -760,6 +763,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     this.currentPage = 1;
     this.refreshDerivedFilterState();
     this.syncListingStateToUrl();
+    this.scrollToListingResults(280);
     this.queueGroupProductsLoad(true);
   }
 
@@ -1087,6 +1091,21 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     });
 
     return uniqueParts;
+  }
+
+  private scrollToListingResults(delay = 0): void {
+    if (typeof window === 'undefined') { return; }
+    const doScroll = () => {
+      const el = this.listingResultsRef?.nativeElement;
+      if (!el) { return; }
+      const rect = el.getBoundingClientRect();
+      window.scrollTo({ top: Math.max(0, window.scrollY + rect.top - 20), behavior: 'smooth' });
+    };
+    if (delay > 0) {
+      setTimeout(doScroll, delay);
+    } else {
+      doScroll();
+    }
   }
 
   private loadProductGroups(): void {
