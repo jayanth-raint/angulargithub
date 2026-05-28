@@ -633,8 +633,9 @@ export class ProductListingComponent implements OnInit, OnDestroy {
         '';
       this.listingParametersData = this.extractParametersData(result?.parametersData);
       this.parameters_data = this.listingParametersData;
-      this.accessoryNetPriceComesFrom = String(result?.parametersData?.netpricecomesfrom || '');
-      this.accessoryCostPriceComesFrom = String(result?.parametersData?.costpricecomesfrom || '');
+      const pricingSourceConfig = this.extractPricingSourceConfig(result?.parametersData);
+      this.accessoryNetPriceComesFrom = pricingSourceConfig.netpricecomesfrom;
+      this.accessoryCostPriceComesFrom = pricingSourceConfig.costpricecomesfrom;
       this.accessoryRulesCount = this.toNumber(result?.recipeList?.[0]?.data?.[0]?.rulescount);
       this.accessoryFormulaCount = this.toNumber(result?.recipeList?.[0]?.data?.[0]?.formulacount);
       this.accessoriesCatalogProducts = this.toArray(result?.accessoriesProducts);
@@ -1568,6 +1569,28 @@ export class ProductListingComponent implements OnInit, OnDestroy {
       return response.result.data;
     }
     return [];
+  }
+
+  private extractPricingSourceConfig(response: any): {
+    netpricecomesfrom: string;
+    costpricecomesfrom: string;
+  } {
+    const root = Array.isArray(response) ? response[0] : response;
+
+    return {
+      netpricecomesfrom: String(
+        root?.netpricecomesfrom ??
+        root?.data?.netpricecomesfrom ??
+        root?.result?.netpricecomesfrom ??
+        ''
+      ),
+      costpricecomesfrom: String(
+        root?.costpricecomesfrom ??
+        root?.data?.costpricecomesfrom ??
+        root?.result?.costpricecomesfrom ??
+        ''
+      )
+    };
   }
 
   private extractFieldLevel(field: any): number {
