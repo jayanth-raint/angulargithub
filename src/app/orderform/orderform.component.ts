@@ -1188,6 +1188,10 @@ hasDescriptionContent = false;
     return Math.max(Number.isFinite(qty) && qty > 0 ? Math.floor(qty) : 1, 1);
   }
 
+  private getSubmittedOrderItemQuantity(): number {
+    return Number(this.category) === 2 ? 1 : this.getMainQuantity();
+  }
+
   private initializeAccessoriesRouteSelections(params: any): void {
     const isAccessoriesRoute =
       Number(this.category) === 2 &&
@@ -3854,7 +3858,7 @@ hasDescriptionContent = false;
       'add_to_cart',
       this.colorid,
       this.fabricid,
-      this.getMainQuantity()
+      this.getSubmittedOrderItemQuantity()
     ).pipe(
       takeUntil(this.destroy$),
       finalize(() => {
@@ -3973,7 +3977,7 @@ hasDescriptionContent = false;
             formulaResponse?.productionmaterialnetprice,
             formulaResponse?.productionmaterialnetpricewithdiscount,
             this.fabricFieldType,
-            this.getMainQuantity()
+            this.getSubmittedOrderItemQuantity()
           );
         };
 
@@ -3995,7 +3999,7 @@ hasDescriptionContent = false;
             0,
             this.fabricFieldType,
             this.recipeid,
-            this.getMainQuantity()
+            this.getSubmittedOrderItemQuantity()
           ).pipe(
             switchMap(rulesResponse => {
               const rulesresponse = rulesResponse as any;
@@ -4055,7 +4059,7 @@ hasDescriptionContent = false;
                     1,
                     this.fabricFieldType,
                     this.recipeid,
-                    this.getMainQuantity()
+                    this.getSubmittedOrderItemQuantity()
                   ).pipe(
                   switchMap(formulaResponse => fetchPrice(rulesResponse, formulaResponse))
                 );
@@ -4084,7 +4088,7 @@ hasDescriptionContent = false;
             1,
             this.fabricFieldType,
             this.recipeid,
-            this.getMainQuantity()
+            this.getSubmittedOrderItemQuantity()
           ).pipe(
             switchMap(formulaResponse => fetchPrice(undefined, formulaResponse))
           );
@@ -4251,11 +4255,37 @@ hasDescriptionContent = false;
 
     if (this.qtyField) {
       const fieldControl = this.orderForm.get(`field_${this.qtyField.fieldid}`);
-      if (fieldControl && Number(fieldControl.value) !== normalized) {
-        fieldControl.setValue(normalized, { emitEvent: false });
-        this.updateFieldValues(this.qtyField, normalized, 'main quantity');
+      const submittedQty = this.getSubmittedOrderItemQuantity();
+      if (fieldControl && Number(fieldControl.value) !== submittedQty) {
+        fieldControl.setValue(submittedQty, { emitEvent: false });
+        this.updateFieldValues(this.qtyField, submittedQty, 'main quantity');
       }
     }
+
+    if (Number(this.category) === 2) {
+      this.syncAccessoriesQuantityToSelectedOption(normalized);
+    }
+  }
+
+  private syncAccessoriesQuantityToSelectedOption(qty: number): void {
+    const field = this.parameters_data.find(parameter => this.isAccessoriesRouteDrivenSelection(parameter));
+    if (!field) {
+      return;
+    }
+
+    const options = this.option_data[field.fieldid] || field.optionsvalue || [];
+    const selectedOption = options.find(
+      (option: any) => String(option?.optionid || '') === String(this.chosenAccessoriesOptionId || '')
+    );
+
+    if (!selectedOption) {
+      return;
+    }
+
+    const key = this.getOptionQuantityKey(field, selectedOption);
+    this.optionQuantityValues[key] = qty;
+    (selectedOption as any).optionquantity = qty;
+    this.updateFieldValues(field, selectedOption, 'accessories cart quantity');
   }
 
   private getOptionQuantityKey(field: ProductField, option: any): string {
@@ -4292,23 +4322,22 @@ hasDescriptionContent = false;
   }
 
   getOptionQuantity(field: ProductField, option: any): number {
+    const key = this.getOptionQuantityKey(field, option);
+    const storedQty = this.optionQuantityValues[key];
+    if (storedQty) {
+      return storedQty;
+    }
+
     if (
       Number(this.category) === 2 &&
       this.isAccessoriesRouteDrivenSelection(field) &&
       String(option?.optionid || '') === String(this.chosenAccessoriesOptionId || '')
     ) {
       const routeQty = this.getAccessoriesRouteOptionQuantity();
-      const key = this.getOptionQuantityKey(field, option);
       this.optionQuantityValues[key] = routeQty;
       option.optionqty = routeQty;
       option.optionquantity = routeQty;
       return routeQty;
-    }
-
-    const key = this.getOptionQuantityKey(field, option);
-    const storedQty = this.optionQuantityValues[key];
-    if (storedQty) {
-      return storedQty;
     }
 
     const apiQty = Number(option?.optionqty ?? option?.optionquantity);
@@ -4505,7 +4534,7 @@ hasDescriptionContent = false;
       var valueint = isSpecialType ? t.valuename || null : t.value || null;
       const isQuantityField = +t.fieldtypeid === 14;
       if (isQuantityField) {
-        valueint = String(this.getMainQuantity());
+        valueint = String(this.getSubmittedOrderItemQuantity());
       }
       if (freesample) {
         if ([7, 8, 11, 31, 9, 10, 12, 32].includes(+t.fieldtypeid)) {
@@ -4549,7 +4578,7 @@ hasDescriptionContent = false;
         fieldname: t.fieldname
       } as any;;
       if (isForRulesCalculation) {
-        i.quantity = isQuantityField ? this.getMainQuantity() : (t.optionquantity || null);
+        i.quantity = isQuantityField ? this.getSubmittedOrderItemQuantity() : (t.optionquantity || null);
         i.fractionValue = 0;
       }
       i.subchild = this.cleanSubchild(i.subchild);
