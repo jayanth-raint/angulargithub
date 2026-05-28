@@ -598,6 +598,7 @@ hasDescriptionContent = false;
   matmapid = 0;
   rulescount = 0;
   formulacount = 0;
+  private ruleAssignedFieldIds = new Set<number>();
   pricegroup_id = 0;
   supplier_id: number | null = null;
   currencySymbol: string = '£';
@@ -1394,7 +1395,20 @@ hasDescriptionContent = false;
     return true;
   }
 
+  private isRuleAssignedField(field: ProductField): boolean {
+    return this.ruleAssignedFieldIds.has(field.fieldid);
+  }
+
+  private markEditRuleOverrideIfAssigned(field: ProductField): void {
+    if (this.ruleAssignedFieldIds.has(field.fieldid)) {
+      field.editruleoverride = 1;
+    }
+  }
+
   private applyRuleResultToField(field: ProductField, control: any, rule: any): boolean {
+    if (Number(field.editruleoverride) === 1) {
+      return false;
+    }
     const optionIdValue = rule?.optionid;
     const optionValue = rule?.optionvalue;
 
@@ -3899,7 +3913,11 @@ hasDescriptionContent = false;
       if (values[key] !== this.previousFormValue[key]) {
         const fieldId = parseInt(key.replace('field_', ''), 10);
         const field = this.parameters_data.find(f => f.fieldid === fieldId);
-   
+
+        if (field) {
+          this.markEditRuleOverrideIfAssigned(field);
+        }
+
         if (field && [3, 5, 20, 21].includes(field.fieldtypeid)) {
           // Trigger selection change handler
           this.handleOptionSelectionChange(params, field, values[key], false);
@@ -4344,6 +4362,7 @@ hasDescriptionContent = false;
               if (rulesresponse?.ruleresults?.length) {
                 rulesresponse.ruleresults.forEach((ruleObj: any) => {
                   const fieldid = +Object.keys(ruleObj)[0];
+                  this.ruleAssignedFieldIds.add(fieldid);
                   const ruleArray = ruleObj[fieldid];
 
                   ruleArray.forEach((rule: any) => {
@@ -4668,7 +4687,7 @@ hasDescriptionContent = false;
         ruleoverride: t.ruleoverride,
         optiondefault: t.optiondefault || t.optionid || null,
         optionsvalue: t.optionvalue || [],
-        editruleoverride: 1 === t.editruleoverride ? 1 : 0,
+        editruleoverride: this.isRuleAssignedField(t) && Number(t.editruleoverride) === 1 ? 1 : 0,
         fieldtypeid: t.fieldtypeid,
         fieldid: t.fieldid,
         fieldname: t.fieldname
