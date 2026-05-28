@@ -1855,13 +1855,13 @@
   flex-direction: column;
 }
 
-.price-block.no-extra-price {
+/* .price-block.no-extra-price {
   min-height: 0;
   flex-direction: row;
   align-items: baseline;
   gap: 8px;
   justify-content: flex-start;
-}
+} */
 
 .price {
   margin: 0;

@@ -945,19 +945,46 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     return Number(product?.extraoffer ?? product?.extra_offer ?? 0) > 0 && this.getPrice(product) > 0;
   }
 
+  private getOrderFormRoutePrefix(): any[] {
+    return environment.wooproduct ? ['/', 'product'] : ['/'];
+  }
+
+  private buildOrderFormRouteCommands(
+    productId: number,
+    productSlug: string,
+    selectionSlug: string,
+    fabricId: number,
+    colorId: number,
+    pricingGroup: number,
+    supplierId: number
+  ): any[] {
+    return [
+      ...this.getOrderFormRoutePrefix(),
+      productId,
+      productSlug,
+      selectionSlug,
+      fabricId,
+      colorId,
+      pricingGroup,
+      supplierId
+    ];
+  }
+
   openCustomize(product: GroupedProduct): void {
     const productId = this.getRootProductId(product);
     if (!productId) { return; }
     const productSlug = this.slugify(this.getProductTitle(product)) || 'product';
     const selectionSlug = this.slugify(this.getProductDisplayName(product)) || 'single-view';
     this.router.navigate(
-      [
-        '/', productId, productSlug, selectionSlug,
+      this.buildOrderFormRouteCommands(
+        productId,
+        productSlug,
+        selectionSlug,
         this.toNumber(product.fd_id),
         this.toNumber(product.cd_id),
         this.toNumber(product.groupid),
         this.toNumber(product.supplierid)
-      ],
+      ),
       {
         state: {
           listingReturnUrl: this.router.url
@@ -1036,7 +1063,15 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     ) || 'single-view';
 
     this.router.navigate(
-      ['/', productId, slug, selectionSlug, ids.fabricId, ids.colorId, ids.pricingGroupId, ids.supplierId],
+      this.buildOrderFormRouteCommands(
+        productId,
+        slug,
+        selectionSlug,
+        ids.fabricId,
+        ids.colorId,
+        ids.pricingGroupId,
+        ids.supplierId
+      ),
       {
         state: {
           listingReturnUrl: this.router.url
