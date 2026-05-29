@@ -208,7 +208,7 @@ export class ApiService {
     const payload = { ...extraPayload };
     return this.callApi('POST', passData, payload, false, false, api_url, api_key, api_name);
   }
-  getminandmax(params: ApiCommonParams, colorid: string, unittype: number, pricegroup: number, fabricFieldType: number): Observable<ApiResponse> {
+  getminandmax(params: ApiCommonParams, colorid: string, unittype: number, pricegroup: number, fabricFieldType: number | string): Observable<ApiResponse> {
     const { api_url, api_key, api_name, product_id, category } = params;
     const payload = {
       width: "0",

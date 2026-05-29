@@ -2610,7 +2610,8 @@ hasDescriptionContent = false;
     } else {
       var colorid = "";
     }
-    this.apiService.getminandmax(this.routeParams, colorid, this.unittype, Number(this.pricegroup), this.fabricFieldType)
+    const fieldTypeIdForMinMax: number | string = colorid === '0' ? '' : this.fabricFieldType;
+    this.apiService.getminandmax(this.routeParams, colorid, this.unittype, Number(this.pricegroup), fieldTypeIdForMinMax)
       .pipe(takeUntil(this.destroy$))
       .subscribe(minmaxdata => {
         const data = minmaxdata?.data;
