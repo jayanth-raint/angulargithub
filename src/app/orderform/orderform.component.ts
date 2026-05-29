@@ -599,6 +599,7 @@ hasDescriptionContent = false;
   rulescount = 0;
   formulacount = 0;
   private ruleAssignedFieldIds = new Set<number>();
+  private isApplyingRules = false;
   pricegroup_id = 0;
   supplier_id: number | null = null;
   currencySymbol: string = '£';
@@ -3889,6 +3890,9 @@ hasDescriptionContent = false;
       this.previousFormValue = { ...values };
       return;
     }
+    if (this.isApplyingRules) {
+      return;
+    }
     if (values['widthfraction'] !== this.previousFormValue['widthfraction'] && this.widthField) {
       let mainWidth = Number(this.orderForm.get('field_' + this.widthField.fieldid)?.value) || 0;
       let fractionValue = Number(values['widthfraction']) || 0;
@@ -4360,20 +4364,25 @@ hasDescriptionContent = false;
               const rulesresponse = rulesResponse as any;
 
               if (rulesresponse?.ruleresults?.length) {
-                rulesresponse.ruleresults.forEach((ruleObj: any) => {
-                  const fieldid = +Object.keys(ruleObj)[0];
-                  this.ruleAssignedFieldIds.add(fieldid);
-                  const ruleArray = ruleObj[fieldid];
+                this.isApplyingRules = true;
+                try {
+                  rulesresponse.ruleresults.forEach((ruleObj: any) => {
+                    const fieldid = +Object.keys(ruleObj)[0];
+                    this.ruleAssignedFieldIds.add(fieldid);
+                    const ruleArray = ruleObj[fieldid];
 
-                  ruleArray.forEach((rule: any) => {
-                    const control = this.orderForm.get(`field_${fieldid}`);
-                    const field = this.parameters_data.find(f => f.fieldid === fieldid);
+                    ruleArray.forEach((rule: any) => {
+                      const control = this.orderForm.get(`field_${fieldid}`);
+                      const field = this.parameters_data.find(f => f.fieldid === fieldid);
 
-                    if (!control || !field) return;
+                      if (!control || !field) return;
 
-                    this.applyRuleResultToField(field, control, rule);
+                      this.applyRuleResultToField(field, control, rule);
+                    });
                   });
-                });
+                } finally {
+                  this.isApplyingRules = false;
+                }
                 this.rulesorderitem = this.orderitemdata(true);
                 this.previousFormValue = { ...this.orderForm.getRawValue() };
                 this.updateAccordionData();
