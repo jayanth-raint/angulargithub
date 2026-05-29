@@ -2183,7 +2183,7 @@ mat-button-toggle-group:disabled {
 }
 .show-order-details-contents tr {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   background: var(--primary-color);
   margin: 2px 0;
   overflow: hidden;
