@@ -602,6 +602,8 @@ hasDescriptionContent = false;
   matmapid = 0;
   rulescount = 0;
   formulacount = 0;
+  private ruleAssignedFieldIds = new Set<number>();
+  private isApplyingRules = false;
   pricegroup_id = 0;
   supplier_id: number | null = null;
   currencySymbol: string = '£';
@@ -3524,6 +3526,9 @@ hasDescriptionContent = false;
       this.previousFormValue = { ...values };
       return;
     }
+    if (this.isApplyingRules) {
+      return;
+    }
     if (values['widthfraction'] !== this.previousFormValue['widthfraction'] && this.widthField) {
       let mainWidth = Number(this.orderForm.get('field_' + this.widthField.fieldid)?.value) || 0;
       let fractionValue = Number(values['widthfraction']) || 0;
@@ -3548,7 +3553,11 @@ hasDescriptionContent = false;
       if (values[key] !== this.previousFormValue[key]) {
         const fieldId = parseInt(key.replace('field_', ''), 10);
         const field = this.parameters_data.find(f => f.fieldid === fieldId);
-   
+
+        if (field) {
+          this.markEditRuleOverrideIfAssigned(field);
+        }
+
         if (field && [3, 5, 20, 21, 25].includes(field.fieldtypeid)) {
           // Trigger selection change handler
           this.handleOptionSelectionChange(params, field, values[key], false);
@@ -4016,7 +4025,20 @@ hasDescriptionContent = false;
     return this.isRuleSelectableWorkflowOutOfSync(field, selectedOptions);
   }
 
+  private isRuleAssignedField(field: ProductField): boolean {
+    return this.ruleAssignedFieldIds.has(field.fieldid);
+  }
+
+  private markEditRuleOverrideIfAssigned(field: ProductField): void {
+    if (this.ruleAssignedFieldIds.has(field.fieldid)) {
+      field.editruleoverride = 1;
+    }
+  }
+
   private applyResolvedRuleValue(params: any, field: ProductField, rule: any): Observable<any> {
+    if (Number(field.editruleoverride) === 1) {
+      return of(null);
+    }
     const control = this.orderForm.get(`field_${field.fieldid}`);
     if (!control) {
       return of(null);
@@ -4085,6 +4107,7 @@ hasDescriptionContent = false;
         return;
       }
 
+      this.ruleAssignedFieldIds.add(fieldid);
       ruleArray.forEach((rule: any) => {
         ruleUpdates.push({ fieldid, rule });
       });
@@ -4094,6 +4117,7 @@ hasDescriptionContent = false;
       return of(null);
     }
 
+    this.isApplyingRules = true;
     return from(ruleUpdates).pipe(
       concatMap(({ fieldid, rule }) => {
         const field = this.parameters_data.find(item => Number(item.fieldid) === fieldid);
@@ -4105,6 +4129,7 @@ hasDescriptionContent = false;
       }),
       toArray(),
       tap(() => {
+        this.isApplyingRules = false;
         this.rulesorderitem = this.orderitemdata(true);
         this.previousFormValue = { ...this.orderForm.getRawValue() };
         this.updateAccordionData();
@@ -4709,7 +4734,7 @@ hasDescriptionContent = false;
         ruleoverride: t.ruleoverride,
         optiondefault: t.optiondefault || t.optionid || null,
         optionsvalue: t.optionvalue || [],
-        editruleoverride: 1 === t.editruleoverride ? 1 : 0,
+        editruleoverride: Number(t.editruleoverride) === 1 ? 1 : 0,
         fieldtypeid: t.fieldtypeid,
         fieldid: t.fieldid,
         fieldname: t.fieldname
