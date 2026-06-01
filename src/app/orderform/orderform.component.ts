@@ -4717,6 +4717,10 @@ hasDescriptionContent = false;
   }
 
   shouldShowOptionQuantity(field: ProductField, option?: any): boolean {
+    if (this.isShutterColorSelectionField(field)) {
+      return false;
+    }
+
     return field.fieldtypeid === 3 && this.hasQuantityColumn(option?.optionsselectedcolumns ?? field.optionsselectedcolumns);
   }
 
