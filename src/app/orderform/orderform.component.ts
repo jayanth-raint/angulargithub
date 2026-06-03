@@ -3299,6 +3299,24 @@ hasDescriptionContent = false;
     this.parameters_data.forEach(cleanSubchild);
   }
 
+  private syncCalculationContextFromField(field: ProductField): void {
+    const rawOptionId = field.optionid ?? field.optiondefault;
+    if (rawOptionId === null || rawOptionId === undefined || rawOptionId === '') {
+      return;
+    }
+
+    const numericOptionId = Number(rawOptionId);
+    const optionId = Number.isFinite(numericOptionId) ? numericOptionId : rawOptionId;
+
+    if (Number(field.fieldtypeid) === 13) {
+      this.pricegroup = optionId;
+    } else if (Number(field.fieldtypeid) === 17) {
+      this.supplier_id = optionId;
+    } else if (Number(field.fieldtypeid) === 34) {
+      this.unittype = optionId;
+    }
+  }
+
   /**
    * Update field's value, valueid and optionsvalue, used after selection processing.
    */
@@ -3515,6 +3533,7 @@ hasDescriptionContent = false;
      if(field.fieldtypeid == 3 && this.category == 2){
         this.selected_list_data[field.fieldid] = this.accessoriesImageSelectedData(field,targetField);
      }
+    this.syncCalculationContextFromField(targetField);
     this.get_freesample()
   }
 
@@ -4062,6 +4081,14 @@ hasDescriptionContent = false;
       );
 
       control.setValue(resolvedSelection.controlValue, { emitEvent: false });
+      const selectedRuleValue = field.selection == 1
+        ? resolvedSelection.selectedOptions
+        : resolvedSelection.selectedOptions[0];
+      this.updateFieldValues(
+        field,
+        selectedRuleValue,
+        shouldRerunWorkflow ? 'rules update select' : 'rules update select stable'
+      );
 
       if (shouldRerunWorkflow) {
         return this.handleOptionSelectionChange$(params, field, resolvedSelection.controlValue, false).pipe(
@@ -4069,11 +4096,6 @@ hasDescriptionContent = false;
         );
       }
 
-      this.updateFieldValues(
-        field,
-        field.selection == 1 ? resolvedSelection.selectedOptions : resolvedSelection.selectedOptions[0],
-        'rules update select stable'
-      );
       this.syncDimensionTotalsFromField(field);
       return of(null);
     }
