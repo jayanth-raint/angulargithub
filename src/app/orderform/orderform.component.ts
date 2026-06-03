@@ -1373,10 +1373,9 @@ hasDescriptionContent = false;
       }
 
       if ([3, 5, 20, 21].includes(Number(field.fieldtypeid))) {
+        this.updateFieldValues(field, selectedOption, source);
         if (this.shouldHandleRuleDrivenSelection(field, currentValue, resolvedValue, selectedOption)) {
           this.handleOptionSelectionChange(this.routeParams, field, resolvedValue, false);
-        } else {
-          this.updateFieldValues(field, selectedOption, source);
         }
         return true;
       }
@@ -1412,12 +1411,14 @@ hasDescriptionContent = false;
     }
     const optionIdValue = rule?.optionid;
     const optionValue = rule?.optionvalue;
+    const hasOptionId = optionIdValue !== null && optionIdValue !== undefined && optionIdValue !== '';
+    const hasOptionValue = optionValue !== null && optionValue !== undefined && optionValue !== '';
 
-    if (optionIdValue && optionValue && this.option_data[field.fieldid]) {
+    if (hasOptionId && Number(optionIdValue) !== 0) {
       return this.applyResolvedRuleValue(field, control, optionIdValue, 'rules update select');
     }
 
-    if (optionValue && optionIdValue !== 0) {
+    if (hasOptionValue) {
       return this.applyResolvedRuleValue(field, control, optionValue, 'rules update text');
     }
 
@@ -3662,6 +3663,24 @@ hasDescriptionContent = false;
     this.parameters_data.forEach(cleanSubchild);
   }
 
+  private syncCalculationContextFromField(field: ProductField): void {
+    const rawOptionId = field.optionid ?? field.optiondefault;
+    if (rawOptionId === null || rawOptionId === undefined || rawOptionId === '') {
+      return;
+    }
+
+    const numericOptionId = Number(rawOptionId);
+    const optionId = Number.isFinite(numericOptionId) ? numericOptionId : rawOptionId;
+
+    if (Number(field.fieldtypeid) === 13) {
+      this.pricegroup = optionId;
+    } else if (Number(field.fieldtypeid) === 17) {
+      this.supplier_id = optionId;
+    } else if (Number(field.fieldtypeid) === 34) {
+      this.unittype = optionId;
+    }
+  }
+
   /**
    * Update field's value, valueid and optionsvalue, used after selection processing.
    */
@@ -3878,6 +3897,7 @@ hasDescriptionContent = false;
      if(field.fieldtypeid == 3 && this.category == 2){
         this.selected_list_data[field.fieldid] = this.accessoriesImageSelectedData(field,targetField);
      }
+    this.syncCalculationContextFromField(targetField);
     this.get_freesample()
   }
 

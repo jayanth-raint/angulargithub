@@ -331,6 +331,7 @@ export class ApiService {
     const payload = {
       vatpercentage: vatprice,
       blindopeningwidth: [],
+      blindopeningdrop: [],
       recipeid: recipeId,
       productid: product_id,
       orderitemdata: orderitemdata,
