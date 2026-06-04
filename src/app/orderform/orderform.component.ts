@@ -300,6 +300,7 @@ hasDescriptionContent = false;
   selected_framecolor_option: any = null;
   selected_curtaincolor_option: any = null;
   selected_list_data:any = {};
+  private accessorySelectionOrderByField: Record<number, any[]> = {};
   shutter_selected_img_options:any={};
   list_value:string = "list";
   shutter_color_list_value:string="list";
@@ -575,6 +576,7 @@ hasDescriptionContent = false;
   fabricname = '';
   colorname = '';
   frame_default_url = "";
+  private defaultBackgroundVisualizerImage = "";
   hide_frame = false;
   product_img_array: any[] = [];
   product_deafultimage: Record<string, any> = {};
@@ -1614,6 +1616,8 @@ hasDescriptionContent = false;
           const defaultImageSettings = productDefaultImage?.defaultimage || {};
           const defaultFrameFilename = defaultImageSettings?.backgrounddefault || '';
           const frameDefaultFilename = defaultImageSettings?.framedefault || '';
+          this.product_deafultimage = productDefaultImage;
+          this.defaultBackgroundVisualizerImage = '';
           let frameFullUrl = '';
           frameImages.forEach(imgPath => {
             const isDefault = frameDefaultFilename && imgPath.includes(frameDefaultFilename);
@@ -1641,6 +1645,7 @@ hasDescriptionContent = false;
             if (isDefault) {
               this.frame_default_url = imageUrl;
               this.mainframe = imageUrl;
+              this.defaultBackgroundVisualizerImage = imageUrl;
             }
             return { image_url: imageUrl, is_default: isDefault };
           });
@@ -1649,6 +1654,7 @@ hasDescriptionContent = false;
             const firstImage = this.product_img_array[0];
             this.frame_default_url = firstImage.image_url;
             this.mainframe = firstImage.image_url;
+            this.defaultBackgroundVisualizerImage = firstImage.image_url;
             firstImage.is_default = true;
           }
 
@@ -2032,7 +2038,7 @@ hasDescriptionContent = false;
    * Called whenever a field's option selection changes (top-level or subfield).
    * Responsible for clearing existing subfields and re-loading as necessary.
    */
-  private handleOptionSelectionChange(params: any, field: ProductField, value: any, isInitial: boolean = false): void {
+  private handleOptionSelectionChange(params: any, field: ProductField, value: any, isInitial: boolean = false, previousValue: any = undefined): void {
 
     if (!field) return;
     this.removeSelectedOptionData([field]);
@@ -2058,6 +2064,9 @@ hasDescriptionContent = false;
         this.get_relatedproduct_data();
       }
       this.updateFieldValues(field, null, 'valueChangedToEmpty');
+      if (Number(this.category) === 2 && Number(field.fieldtypeid) === 3) {
+        this.accessorySelectionOrderByField[field.fieldid] = [];
+      }
       this.clearExistingSubfields(field.fieldid, field.allparentFieldId);
       this.get_freesample();
       this.setShutterObject(field,null);
@@ -2071,29 +2080,23 @@ hasDescriptionContent = false;
     if (!options || options.length === 0) return;
 
     if (Array.isArray(value)) {
-      const selectedOptions = options.filter(opt => value.includes(opt.optionid));
-      if (selectedOptions.length === 0) return;
+      const selectedOptions = value
+        .map((selectedValue: any) => options.find(opt => `${opt.optionid}` === `${selectedValue}`))
+        .filter((opt: ProductOption | undefined): opt is ProductOption => !!opt);
+      if (selectedOptions.length === 0) {
+        if (Number(this.category) === 2 && Number(field.fieldtypeid) === 3) {
+          this.accessorySelectionOrderByField[field.fieldid] = [];
+        }
+        return;
+      }
+      const accessoryPreviewOptions = this.orderedAccessoryPreviewOptions(field, value, previousValue, options);
+      this.updateAccessory2DPreview(field, accessoryPreviewOptions.length ? accessoryPreviewOptions : selectedOptions);
 
       from(selectedOptions).pipe(
         mergeMap(option => this.processSelectedOption(params, field, option)),
         toArray(),
         takeUntil(this.destroy$)
       ).subscribe(() => {
-        // Accessories Type.
-        if('single_view' != this.routeParams?.fabric && 2 == this.category){
-            const selected_accessories_data = this.option_data[this.chosenAccessoriesFieldId];
-            if(selected_accessories_data.length > 0){
-                var chosen_accessories_list:any = [];
-                if(selected_accessories_data){
-                  chosen_accessories_list = selected_accessories_data.filter(opt => opt.optionid == this.chosenAccessoriesOptionId);
-                }
-                if(chosen_accessories_list[0].optionimage){
-                  this.threeService.updateTextures2d(this.apiUrl + '/api/public' + chosen_accessories_list[0].optionimage, ""); 
-                }else{
-                  this.threeService.updateTextures2d("assets/no-image.jpg", "");
-                }
-          }
-      }
         if(this.category == 5){
           const chosenOptions = selectedOptions.length ? selectedOptions[selectedOptions.length - 1] : null;
           this.setShutterObject(field,chosenOptions);
@@ -2153,21 +2156,7 @@ hasDescriptionContent = false;
         this.threeService.updateFrame(this.apiUrl + '/api/public' + selectedOption.optionimage);
         this.FrameLabelName = field.fieldname;
       }
-      // Accessories Type.
-      if('single_view' != this.routeParams?.fabric && 2 == this.category){
-            const selected_accessories_data = this.option_data[this.chosenAccessoriesFieldId];
-            if(selected_accessories_data.length > 0){
-                var chosen_accessories_list:any = [];
-                if(selected_accessories_data){
-                  chosen_accessories_list = selected_accessories_data.filter(opt => opt.optionid == this.chosenAccessoriesOptionId);
-                }
-                if(chosen_accessories_list[0].optionimage){
-                  this.threeService.updateTextures2d(this.apiUrl + '/api/public' + chosen_accessories_list[0].optionimage, ""); 
-                }else{
-                  this.threeService.updateTextures2d("assets/no-image.jpg", "");
-                }
-          }
-      }
+      this.updateAccessory2DPreview(field, selectedOption);
       const shouldUpdatePriceGroup = (field.fieldtypeid === 5 && field.level == 1 && selectedOption.pricegroupid) || field.fieldtypeid === 20 || (field.fieldtypeid === 21 && field.level == 1);
       let preSublist$ = of(null);
 
@@ -2540,6 +2529,104 @@ hasDescriptionContent = false;
       ...img,
       is_default: img?.image_url === fallback
     }));
+  }
+
+  private isAccessoryOrderProduct(): boolean {
+    return Number(this.category) === 2;
+  }
+
+  private isAccessorySingleViewProduct(): boolean {
+    return this.isAccessoryOrderProduct() && this.routeParams?.fabric === 'single_view';
+  }
+
+  private getVisualizerImageForCart(): string | undefined {
+    if (this.category === 5) {
+      return (document.getElementById('previewImageField') as HTMLInputElement)?.value;
+    }
+
+    if (this.isAccessorySingleViewProduct()) {
+      return this.defaultBackgroundVisualizerImage || this.frame_default_url || this.mainframe;
+    }
+
+    return this.threeService.getCanvasDataURL();
+  }
+
+  private toOptionIdArray(value: any): any[] {
+    if (Array.isArray(value)) {
+      return value.filter(optionid => optionid !== undefined && optionid !== null && optionid !== '');
+    }
+
+    if (value !== undefined && value !== null && value !== '') {
+      return [value];
+    }
+
+    return [];
+  }
+
+  private sameOptionId(a: any, b: any): boolean {
+    return `${a}` === `${b}`;
+  }
+
+  private orderedAccessoryPreviewOptions(
+    field: ProductField,
+    currentValue: any,
+    previousValue: any,
+    options: ProductOption[]
+  ): ProductOption[] {
+    if (!this.isAccessoryOrderProduct() || Number(field?.fieldtypeid) !== 3) {
+      return [];
+    }
+
+    const currentIds = this.toOptionIdArray(currentValue);
+    const previousIds = this.toOptionIdArray(previousValue);
+    const existingOrder = this.accessorySelectionOrderByField[field.fieldid] || previousIds;
+    const retainedOrder = existingOrder.filter(id =>
+      currentIds.some(currentId => this.sameOptionId(currentId, id))
+    );
+    const addedIds = currentIds.filter(id =>
+      !previousIds.some(previousId => this.sameOptionId(previousId, id)) &&
+      !retainedOrder.some(retainedId => this.sameOptionId(retainedId, id))
+    );
+    const nextOrder = [...retainedOrder, ...addedIds];
+
+    this.accessorySelectionOrderByField[field.fieldid] = nextOrder;
+
+    return nextOrder
+      .map(id => options.find(option => this.sameOptionId(option.optionid, id)))
+      .filter((option: ProductOption | undefined): option is ProductOption => !!option);
+  }
+
+  private selectedOptionIds(selectedOption: any): any[] {
+    if (Array.isArray(selectedOption)) {
+      return selectedOption
+        .map(option => option?.optionid)
+        .filter(optionid => optionid !== undefined && optionid !== null && optionid !== '');
+    }
+
+    if (selectedOption?.optionid !== undefined && selectedOption?.optionid !== null && selectedOption?.optionid !== '') {
+      return [selectedOption.optionid];
+    }
+
+    return [];
+  }
+
+  private updateAccessory2DPreview(field: ProductField, selectedOption: any): void {
+    if (!this.isAccessoryOrderProduct() || Number(field?.fieldtypeid) !== 3) return;
+
+    const selectedOptions = Array.isArray(selectedOption)
+      ? selectedOption
+      : selectedOption
+        ? [selectedOption]
+        : [];
+    const previewOption = [...selectedOptions]
+      .reverse()
+      .find(option => typeof option?.optionimage === 'string' && option.optionimage.trim() !== '');
+
+    if (!previewOption) return;
+
+    this.threeService.updateTextures2d(this.apiUrl + '/api/public' + previewOption.optionimage, '');
+    this.update2DContainerHeightFromFrame();
+    setTimeout(() => this.threeService.refit2d(), 0);
   }
 
   private update2DTexturesForSelection(): void {
@@ -3177,7 +3264,7 @@ hasDescriptionContent = false;
     }
      // Accessories
      if(field.fieldtypeid == 3 && this.category == 2){
-        this.selected_list_data[field.fieldid] = this.accessoriesImageSelectedData(field,targetField);
+        this.selected_list_data[field.fieldid] = this.selectedOptionIds(selectedOption);
      }
     this.get_freesample()
   }
@@ -3218,7 +3305,7 @@ hasDescriptionContent = false;
    
         if (field && [3, 5, 20, 21].includes(field.fieldtypeid)) {
           // Trigger selection change handler
-          this.handleOptionSelectionChange(params, field, values[key], false);
+          this.handleOptionSelectionChange(params, field, values[key], false, this.previousFormValue[key]);
         } else if (field && field.fieldtypeid === 34) {
           this.handleUnitTypeChange(values[key], params);
           this.handleRestOptionChange(params, field, values[key]);
@@ -3467,12 +3554,7 @@ hasDescriptionContent = false;
 
     this.isSubmitting = true;
     this.errorMessage = null;
-    let visualizerImage: string | undefined;
-    if (this.category === 5) {
-      visualizerImage = (document.getElementById('previewImageField') as HTMLInputElement).value;
-    } else {
-      visualizerImage = this.threeService.getCanvasDataURL(); // string already
-    }
+    const visualizerImage = this.getVisualizerImageForCart();
 
     this.apiService.addToCart(this.jsondata, cartProductId,Number(this.product_id), environment.site,
       this.buildProductTitle(this.ecomproductname, this.fabricname, this.colorname),
