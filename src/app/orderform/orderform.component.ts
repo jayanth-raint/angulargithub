@@ -4,7 +4,7 @@ import { environment } from '../../environments/environment';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatRadioModule } from '@angular/material/radio';
-import { MatSelectModule } from '@angular/material/select';
+import { MAT_SELECT_CONFIG, MatSelectModule } from '@angular/material/select';
 import { MatExpansionModule } from '@angular/material/expansion';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
@@ -205,6 +205,15 @@ interface FractionOption {
     CarouselModule,
     RelatedproductComponent,
     NgxMatSelectSearchModule
+  ],
+  providers: [
+    {
+      provide: MAT_SELECT_CONFIG,
+      useValue: {
+        disableOptionCentering: true,
+        overlayPanelClass: 'orderform-select-overlay-pane'
+      }
+    }
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

@@ -94,3 +94,13 @@ body { margin: 0; font-family: 'Poppins', sans-serif!important; }
 .header-tools .mat-form-field-infix {
   padding: .5em 0!important;
 }
+
+.orderform-select-overlay-pane {
+  transform: none !important;
+}
+
+.orderform-select-overlay-pane .mat-select-panel {
+  min-width: 100% !important;
+  width: 100% !important;
+  max-width: 100% !important;
+}
