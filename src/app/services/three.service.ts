@@ -139,6 +139,10 @@ export class ThreeService implements OnDestroy {
   // Monotonic token used to ignore stale async GLTF completions.
   private modelLoadRequestId = 0;
 
+  public setBlindType(type: BlindType | null | undefined): void {
+    this.type = type || 'generic';
+  }
+
   // Canvas mouse handlers (for cursor style)
   private readonly onCanvasMouseDown = () => {
     this.canvasEl?.classList.remove('grab');
@@ -1560,9 +1564,12 @@ public enableDimensions(on: boolean): void {
         (this.frameMesh.material as THREE.Material).dispose();
       }
 
+      const displayFrameTexture = backgroundUrl
+        ? frameTexture
+        : this.createHorizontalBandTexture(frameTexture);
       const frameGeometry = new THREE.PlaneGeometry(viewWidth, viewHeight);
       const frameMaterial = new THREE.MeshBasicMaterial({
-        map: frameTexture,
+        map: displayFrameTexture,
         transparent: true,
         alphaTest: 0.1,
         depthWrite: false
@@ -1583,6 +1590,7 @@ public enableDimensions(on: boolean): void {
           } else {
             bgTexture.repeat.set(1, 1);
           }
+          const displayBgTexture = this.createHorizontalBandTexture(bgTexture);
 
           if (this.backgroundMesh) {
             this.scene.remove(this.backgroundMesh);
@@ -1592,7 +1600,7 @@ public enableDimensions(on: boolean): void {
 
           const bgGeometry = new THREE.PlaneGeometry(viewWidth, viewHeight);
           const bgMaterial = new THREE.MeshBasicMaterial({
-            map: bgTexture,
+            map: displayBgTexture,
             transparent: false
           });
           this.backgroundMesh = new THREE.Mesh(bgGeometry, bgMaterial);
@@ -1722,6 +1730,71 @@ public enableDimensions(on: boolean): void {
     return new THREE.Color(r / count / 255, g / count / 255, b / count / 255);
   }
 
+  private shouldEnhanceHorizontalBands(): boolean {
+    return (
+      this.type === 'daynight' ||
+      this.type === 'zebrashades' ||
+      this.type === 'trippleshade'
+    );
+  }
+
+  private createHorizontalBandTexture(source: THREE.Texture): THREE.Texture {
+    if (!this.shouldEnhanceHorizontalBands()) {
+      return source;
+    }
+
+    const img = source.image as CanvasImageSource & { width?: number; height?: number };
+    const sourceWidth = Number(img?.width) || 512;
+    const sourceHeight = Number(img?.height) || 512;
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+
+    if (!ctx) {
+      return source;
+    }
+
+    canvas.width = Math.max(256, sourceWidth);
+    canvas.height = Math.max(256, sourceHeight);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+    const bandHeight = Math.max(18, Math.round(canvas.height / 10));
+    const lightHeight = Math.round(bandHeight * 0.45);
+    const darkHeight = bandHeight - lightHeight;
+
+    for (let y = -bandHeight; y < canvas.height + bandHeight; y += bandHeight) {
+      const darkY = y + lightHeight;
+      const gradient = ctx.createLinearGradient(0, darkY, 0, darkY + darkHeight);
+      gradient.addColorStop(0, 'rgba(20, 24, 24, 0.42)');
+      gradient.addColorStop(0.5, 'rgba(20, 24, 24, 0.58)');
+      gradient.addColorStop(1, 'rgba(20, 24, 24, 0.42)');
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+      ctx.fillRect(0, y, canvas.width, lightHeight);
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, darkY, canvas.width, darkHeight);
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+      ctx.fillRect(0, y, canvas.width, 1);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.18)';
+      ctx.fillRect(0, darkY, canvas.width, 1);
+    }
+
+    const enhanced = new THREE.CanvasTexture(canvas);
+    enhanced.colorSpace = THREE.SRGBColorSpace;
+    enhanced.wrapS = source.wrapS;
+    enhanced.wrapT = source.wrapT;
+    enhanced.repeat.copy(source.repeat);
+    enhanced.offset.copy(source.offset);
+    enhanced.center.copy(source.center);
+    enhanced.rotation = source.rotation;
+    enhanced.minFilter = source.minFilter;
+    enhanced.magFilter = source.magFilter;
+    enhanced.anisotropy = source.anisotropy;
+    enhanced.needsUpdate = true;
+
+    return enhanced;
+  }
+
   // Extracts the dominant door/panel color from a product image.
   // Samples the center 60% of the image and ignores very dark (shadows),
   // very light (background/sky), and unsaturated (gray walls) pixels so that
@@ -1811,6 +1884,7 @@ public enableDimensions(on: boolean): void {
           texture.repeat.set(1, 1);
         }
         texture.needsUpdate = true;
+        const displayTexture = this.createHorizontalBandTexture(texture);
 
         // Pattern-based blind types
         if (
@@ -1870,7 +1944,7 @@ public enableDimensions(on: boolean): void {
                   return;
                 }
                 this.applyPatternToVenetian(
-                  texture,
+                  displayTexture,
                   this.patternRepeatEnabled ? this.patternRepeatScale : 1,
                   isRoller
                 );
@@ -1882,7 +1956,7 @@ public enableDimensions(on: boolean): void {
               return;
             }
             this.applyPatternToVenetian(
-              texture,
+              displayTexture,
               this.patternRepeatEnabled ? this.patternRepeatScale : 1,
               isRoller
             );

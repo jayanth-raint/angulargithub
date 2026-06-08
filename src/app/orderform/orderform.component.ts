@@ -936,6 +936,7 @@ hasDescriptionContent = false;
 
   private setup2DVisualizer(): void {
     this.threeService.initialize2d(this.canvasRef, this.containerRef.nativeElement);
+    this.threeService.setBlindType(this.currentVisualizerType);
     this.applyPatternRepeatSettings();
     this.update2DTexturesForSelection();
     if (this.pendingAccessoriesPreviewUpdate) {
@@ -1043,7 +1044,7 @@ hasDescriptionContent = false;
       return { url: 'assets/daynight.glb', type: 'daynight' };
     }
     if (name.includes('zebra shade') || name.includes('zebra shades')) {
-      return { url: 'assets/daynight.glb', type: 'zebrashades' };
+      return { url: 'assets/zebrashades.glb', type: 'zebrashades' };
     }
     if (name.includes('tripple shade') || name.includes('tripple shades')) {
       return { url: 'assets/trippleshade.glb', type: 'trippleshade' };
