@@ -12,6 +12,7 @@ export const environment = {
   apiName: 'VISTABLINDSCANADA',
   site: 'https://vistablindscanada.com',
   cart_productid: '17710',
+  wooproduct:false,
   loaderMode: 'topbar' as 'overlay' | 'topbar',
   loaderEnabled: true
 };

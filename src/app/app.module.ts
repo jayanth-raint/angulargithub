@@ -5,7 +5,6 @@ import { HTTP_INTERCEPTORS, HttpClientModule } from '@angular/common/http';
 import { RouterModule } from '@angular/router';
 
 import { AppComponent } from './app.component';
-import { OrderformComponent } from './orderform/orderform.component';
 import { ApiService } from './services/api.service';
 import { AppRoutingModule } from './app-routing.module';
 import { BrowserAnimationsModule } from '@angular/platform-browser/animations';
@@ -33,7 +32,6 @@ import { FreesampleComponent } from './freesample/freesample.component';
     HttpClientModule,
     RouterModule,
     AppRoutingModule,
-    OrderformComponent,
     ProductListingComponent,
     NotFoundComponent,
     BrowserAnimationsModule,
