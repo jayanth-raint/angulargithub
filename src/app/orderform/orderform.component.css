@@ -3123,20 +3123,28 @@ mat-button-toggle-group:disabled {
 
   ::ng-deep .option-select-panel--multiple .option-select-row {
     grid-template-columns: minmax(0, 1fr) 80px;
-    gap: 4px;
+    align-items: start;
+    gap: 8px;
     padding-right: 0;
     min-width: 0;
   }
 
   ::ng-deep .option-select-panel--multiple .option-select-row__label {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+    word-break: normal;
   }
 
   ::ng-deep .option-select-panel--multiple .option-select-row__name,
-  ::ng-deep .option-select-panel--multiple .option-select-row__price,
   ::ng-deep .option-select-panel--multiple .option-select-row__label > span:first-of-type {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  ::ng-deep .option-select-panel--multiple .option-select-row__price {
     white-space: nowrap;
   }
 

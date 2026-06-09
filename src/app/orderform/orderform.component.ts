@@ -784,8 +784,9 @@ hasDescriptionContent = false;
     ).subscribe(res => {
       if (res && res.fullpriceobject) {
         this.isCalculatingPrice = true;
-        const { grossprice } = res.fullpriceobject;
-        this.pricedata = res.fullpriceobject;
+        const priceData = this.applyAccessoryOrderQuantityToGrossPrice(res.fullpriceobject);
+        const { grossprice } = priceData;
+        this.pricedata = priceData;
         this.grossPrice = `${this.currencySymbol}${Number(grossprice).toFixed(2)}`;
         this.grossPricenum = Number(grossprice);
       } else {
@@ -797,6 +798,33 @@ hasDescriptionContent = false;
       this.cd.markForCheck();
     });
     this.get_freesample();
+  }
+
+  private getPriceCalculationOrderItemQuantity(): number {
+    return Number(this.category) === 2 ? 1 : this.getSubmittedOrderItemQuantity();
+  }
+
+  private applyAccessoryOrderQuantityToGrossPrice(fullPriceObject: any): any {
+    if (Number(this.category) !== 2 || !fullPriceObject || typeof fullPriceObject !== 'object') {
+      return fullPriceObject;
+    }
+
+    const orderQty = this.getSubmittedOrderItemQuantity();
+    const adjusted = { ...fullPriceObject, orderitemqty: orderQty };
+    const grossPrice = Number(
+      typeof fullPriceObject.grossprice === 'string'
+        ? fullPriceObject.grossprice.replace(/,/g, '')
+        : fullPriceObject.grossprice
+    );
+
+    if (Number.isFinite(grossPrice)) {
+      const totalGrossPrice = grossPrice * orderQty;
+      adjusted.grossprice = typeof fullPriceObject.grossprice === 'string'
+        ? totalGrossPrice.toFixed(2)
+        : totalGrossPrice;
+    }
+
+    return adjusted;
   }
 
   ngOnDestroy(): void {
@@ -1276,12 +1304,16 @@ hasDescriptionContent = false;
   }
 
   private getSubmittedOrderItemQuantity(): number {
-    return Number(this.category) === 2 ? 1 : this.getMainQuantity();
+    return this.getMainQuantity();
+  }
+
+  useAccessoryDetailLayout(): boolean {
+    return Number(this.category) === 2 &&
+      String(this.routeParams?.fabric || '').trim().toLowerCase() !== 'single_view';
   }
 
   private initializeAccessoriesRouteSelections(params: any): void {
-    const isAccessoriesRoute =
-      Number(this.category) === 2 &&
+    const isAccessoriesRoute = Number(this.category) === 2 &&
       String(params?.fabric || '').trim().toLowerCase() !== 'single_view';
 
     if (!isAccessoriesRoute) {
@@ -2011,15 +2043,13 @@ hasDescriptionContent = false;
               control.enable();
             }
             if (control && this.qtyField && field.fieldid === this.qtyField.fieldid) {
-              const initialQty = Number(this.category) === 2
-                ? this.getAccessoriesRouteOptionQuantity()
-                : 1;
+              const initialQty = 1;
               this.updateFieldValues(this.qtyField, initialQty, 'fetchInitialDataqty');
               control.setValue(initialQty, { emitEvent: false });
             }
           });
           if (Number(this.category) === 2) {
-            this.orderForm.get('qty')?.setValue(this.getAccessoriesRouteOptionQuantity(), { emitEvent: false });
+            this.orderForm.get('qty')?.setValue(1, { emitEvent: false });
           }
 
           const minmaxdata = results.minMaxData?.data;
@@ -3581,7 +3611,7 @@ hasDescriptionContent = false;
     };
 
     resetDefaults();
-    if (selectedOption) {
+    if (this.hasSelectableOptionValue(selectedOption)) {
       const processOption = (opt: any) => {
         const optionQty = this.getOptionQuantity(field, opt);
 
@@ -3595,7 +3625,7 @@ hasDescriptionContent = false;
         };
 
         const index = this.selected_option_data.findIndex(
-          o => o.fieldoptionlinkid === transformedOption.fieldoptionlinkid
+          o => this.sameSelectedOptionDataItem(o, transformedOption)
         );
 
         if (index > -1) {
@@ -3762,6 +3792,23 @@ hasDescriptionContent = false;
         this.selected_list_data[field.fieldid] = this.selectedOptionIds(selectedOption);
      }
     this.get_freesample()
+  }
+
+  private hasSelectableOptionValue(selectedOption: any): boolean {
+    if (Array.isArray(selectedOption)) {
+      return selectedOption.some(option => option && typeof option === 'object' && option.optionid !== undefined);
+    }
+
+    return selectedOption && typeof selectedOption === 'object' && selectedOption.optionid !== undefined;
+  }
+
+  private sameSelectedOptionDataItem(current: SelectProductOption, next: SelectProductOption): boolean {
+    if (current.fieldoptionlinkid || next.fieldoptionlinkid) {
+      return String(current.fieldoptionlinkid || '') === String(next.fieldoptionlinkid || '');
+    }
+
+    return Number(current.fieldid) === Number(next.fieldid) &&
+      Number(current.optionvalue) === Number(next.optionvalue);
   }
 
   /**
@@ -4635,7 +4682,7 @@ hasDescriptionContent = false;
             formulaResponse?.productionmaterialnetprice,
             formulaResponse?.productionmaterialnetpricewithdiscount,
             this.fabricFieldType,
-            this.getSubmittedOrderItemQuantity()
+            this.getPriceCalculationOrderItemQuantity()
           );
         };
 
@@ -4657,7 +4704,7 @@ hasDescriptionContent = false;
             0,
             this.fabricFieldType,
             this.recipeid,
-            this.getSubmittedOrderItemQuantity()
+            this.getPriceCalculationOrderItemQuantity()
           ).pipe(
             switchMap(rulesResponse => {
               const rulesresponse = rulesResponse as any;
@@ -4681,7 +4728,7 @@ hasDescriptionContent = false;
                       1,
                       this.fabricFieldType,
                       this.recipeid,
-                      this.getSubmittedOrderItemQuantity()
+                      this.getPriceCalculationOrderItemQuantity()
                     ).pipe(
                       switchMap(formulaResponse => fetchPrice(rulesResponse, formulaResponse))
                     );
@@ -4712,7 +4759,7 @@ hasDescriptionContent = false;
             1,
             this.fabricFieldType,
             this.recipeid,
-            this.getSubmittedOrderItemQuantity()
+            this.getPriceCalculationOrderItemQuantity()
           ).pipe(
             switchMap(formulaResponse => fetchPrice(undefined, formulaResponse))
           );
@@ -4886,30 +4933,6 @@ hasDescriptionContent = false;
       }
     }
 
-    if (Number(this.category) === 2) {
-      this.syncAccessoriesQuantityToSelectedOption(normalized);
-    }
-  }
-
-  private syncAccessoriesQuantityToSelectedOption(qty: number): void {
-    const field = this.parameters_data.find(parameter => this.isAccessoriesRouteDrivenSelection(parameter));
-    if (!field) {
-      return;
-    }
-
-    const options = this.option_data[field.fieldid] || field.optionsvalue || [];
-    const selectedOption = options.find(
-      (option: any) => String(option?.optionid || '') === String(this.chosenAccessoriesOptionId || '')
-    );
-
-    if (!selectedOption) {
-      return;
-    }
-
-    const key = this.getOptionQuantityKey(field, selectedOption);
-    this.optionQuantityValues[key] = qty;
-    (selectedOption as any).optionquantity = qty;
-    this.updateFieldValues(field, selectedOption, 'accessories cart quantity');
   }
 
   private getOptionQuantityKey(field: ProductField, option: any): string {

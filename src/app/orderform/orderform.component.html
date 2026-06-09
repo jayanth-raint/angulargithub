@@ -1,4 +1,4 @@
-<form [formGroup]="orderForm" (ngSubmit)="onSubmit()" class="tooltip-container blindmatrix-v4-parameters-form cart angularbody" [class.accessories-visualizer-form]="category == 2">
+<form [formGroup]="orderForm" (ngSubmit)="onSubmit()" class="tooltip-container blindmatrix-v4-parameters-form cart angularbody" [class.accessories-visualizer-form]="useAccessoryDetailLayout()">
   <div class="blinds container">
     <div *ngIf="loaderEnabled && loaderMode === 'overlay' && (loading.isLoading$ | async) && !isLoading" class="loading-overlay" role="dialog" aria-live="polite" aria-busy="true">
       <div class="loading-card">
@@ -17,14 +17,14 @@
       {{ errorMessage }}
     </div>
 
-    <div id="configurator-root" class="product_visualizer_wrapper" [class.fullscreen]="isFullscreen" [class.accessories-visualizer-wrapper]="category == 2">
+    <div id="configurator-root" class="product_visualizer_wrapper" [class.fullscreen]="isFullscreen" [class.accessories-visualizer-wrapper]="useAccessoryDetailLayout()">
 
-      <div class="visualizer-container" [class.is-loading]="showSkeleton" [class.accessories-orderform]="category == 2">
+      <div class="visualizer-container" [class.is-loading]="showSkeleton" [class.accessories-orderform]="useAccessoryDetailLayout()">
 
         <div class="visualizer-main">
 
           <div #stickyEl class="sticky-container" [class.scrolled]="isScrolled">
-            <div class="product-header" *ngIf="category != 2">
+            <div class="product-header" *ngIf="!useAccessoryDetailLayout()">
               <div class="productaname">
                 <button
                   type="button"
@@ -39,7 +39,7 @@
                   <span>{{ productTitle }}</span>
                 </h1>
               </div>
-              <div class="price-box" *ngIf="grossPricenum != 0 && isCalculatingPrice && this.category != 2">
+              <div class="price-box" *ngIf="grossPricenum != 0 && isCalculatingPrice && !useAccessoryDetailLayout()">
                 <label class="price-label">Estimated Price:</label>
                 <span class="price">{{ grossPrice }}</span>
               </div>
@@ -51,13 +51,13 @@
               <div id="main-img"  #mainImg [ngClass]="{ 'view3d': is3DOn }" class="configuratorpreviewimage" (click)="onVisualizerClick($event)">
 
                 <img
-                  *ngIf="category == 2"
+                  *ngIf="useAccessoryDetailLayout()"
                   class="accessory-preview-image"
                   [src]="accessoriesPreviewImageUrl"
                   [alt]="productTitle || 'Accessory preview'"
                   (error)="onImageError($event)">
                 <canvas #visualizerCanvas></canvas>
-                <div *ngIf="!is3DOn && category != 5 && category != 2 && !shouldHideFrameForCurrentProduct && product_img_array.length > 1" class="frame-nav">
+                <div *ngIf="!is3DOn && category != 5 && !useAccessoryDetailLayout() && !shouldHideFrameForCurrentProduct && product_img_array.length > 1" class="frame-nav">
                   <button type="button" class="frame-nav-button left" (click)="onPrevFrameClick($event)" aria-label="Previous frame">
                     <mat-icon>chevron_left</mat-icon>
                   </button>
@@ -207,7 +207,7 @@
                 <span>These are 3D renderings. Actual fabric and aluminum may vary. Please order free samples to ensure accuracy.</span>
               </div>
             </div>
-            <div *ngIf="!is3DOn && category != 5 && category != 2 && !shouldHideFrameForCurrentProduct && product_img_array.length > 1" class="slider-container" [class.has-bg]="background_color_image_url">
+            <div *ngIf="!is3DOn && category != 5 && !useAccessoryDetailLayout() && !shouldHideFrameForCurrentProduct && product_img_array.length > 1" class="slider-container" [class.has-bg]="background_color_image_url">
               <owl-carousel-o [options]="customOptions">
                 <ng-template carouselSlide *ngFor="let product_img of product_img_array; trackBy: trackByProductImage">
                   <div 
