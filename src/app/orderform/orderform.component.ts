@@ -804,6 +804,17 @@ hasDescriptionContent = false;
     return Number(this.category) === 2 ? 1 : this.getSubmittedOrderItemQuantity();
   }
 
+  private getRulesOptionData(): SelectProductOption[] {
+    if (Number(this.category) !== 2) {
+      return this.selected_option_data;
+    }
+
+    return this.selected_option_data.map(option => ({
+      ...option,
+      optionqty: 1
+    }));
+  }
+
   private applyAccessoryOrderQuantityToGrossPrice(fullPriceObject: any): any {
     if (Number(this.category) !== 2 || !fullPriceObject || typeof fullPriceObject !== 'object') {
       return fullPriceObject;
@@ -4687,6 +4698,7 @@ hasDescriptionContent = false;
         };
 
         if (this.rulescount > 0) {
+          const rulesOptionData = this.getRulesOptionData();
           return this.apiService.calculateRules(
             this.routeParams,
             this.width,
@@ -4697,7 +4709,7 @@ hasDescriptionContent = false;
             this.dropField?.fieldtypeid ?? "",
             this.pricegroup,
             vatPercentage,
-            this.selected_option_data,
+            rulesOptionData,
             this.fabricid,
             this.colorid,
             this.rulesorderitem,
@@ -4721,7 +4733,7 @@ hasDescriptionContent = false;
                       this.dropField?.fieldtypeid ?? "",
                       this.pricegroup,
                       vatPercentage,
-                      this.selected_option_data,
+                      rulesOptionData,
                       this.fabricid,
                       this.colorid,
                       this.rulesorderitem,
@@ -4742,6 +4754,7 @@ hasDescriptionContent = false;
         }
 
         else if (this.formulacount > 0) {
+          const rulesOptionData = this.getRulesOptionData();
           return this.apiService.calculateRules(
             this.routeParams,
             this.width,
@@ -4752,7 +4765,7 @@ hasDescriptionContent = false;
             this.dropField?.fieldtypeid ?? "",
             this.pricegroup,
             vatPercentage,
-            this.selected_option_data,
+            rulesOptionData,
             this.fabricid,
             this.colorid,
             this.rulesorderitem,
