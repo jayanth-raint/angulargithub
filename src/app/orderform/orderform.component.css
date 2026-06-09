@@ -2182,12 +2182,14 @@ mat-button-toggle-group:disabled {
 .color-image-field-wrapper .color-item img,
 .list-image-field-wrapper .color-item img {
   width: 80px;
-  height: 80px;
-  object-fit: cover;
+  height: auto;
+  object-fit: "";
   transition: border-color 0.25s ease;
   cursor: pointer;
   border: 1px solid #d4d3cf;
 }
+
+
 .list_view_name_section{
   width: 85px;
 }
@@ -3091,7 +3093,7 @@ mat-button-toggle-group:disabled {
   }
 
   ::ng-deep .option-select-row {
-    gap: 8px;
+    gap: 10px;
   }
 
   ::ng-deep .option-select-row__label {
@@ -3106,7 +3108,8 @@ mat-button-toggle-group:disabled {
 
   ::ng-deep .option-select-panel--multiple .mat-option.option-with-qty,
   ::ng-deep .option-select-panel--multiple .mat-mdc-option.option-with-qty {
-    padding-right: 6px !important;
+    min-height: 56px;
+    padding: 8px 12px !important;
   }
 
   ::ng-deep .option-select-panel--multiple .option-select-row {
@@ -3122,9 +3125,9 @@ mat-button-toggle-group:disabled {
   }
 
   ::ng-deep .option-select-panel--multiple .option-select-row {
-    grid-template-columns: minmax(0, 1fr) 80px;
-    align-items: start;
-    gap: 8px;
+    grid-template-columns: minmax(0, 1fr) max-content;
+    align-items: center;
+    gap: 10px;
     padding-right: 0;
     min-width: 0;
   }
@@ -3166,6 +3169,8 @@ mat-button-toggle-group:disabled {
     grid-template-columns: 24px 30px 24px;
     width: 78px;
     min-width: 78px;
+    justify-self: end;
+    margin-right: 2px;
   }
 
   ::ng-deep .option-select-panel--multiple .option-qty-stepper button {
@@ -3204,4 +3209,8 @@ mat-button-toggle-group:disabled {
   .tabsproduct {
     padding: 12px;
   }
+}
+
+.accessory-grid-option-qty input[type=number] {
+    width: 30px !important;
 }
