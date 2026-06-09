@@ -292,84 +292,14 @@
             </button>
 
             <div class="filter-section-body" *ngIf="!isFilterGroupCollapsed(categoryView.category)">
-              <div class="visual-filter-grid" *ngIf="isVisualTileCategory(categoryView.category)">
-                <button
-                  type="button"
-                  class="visual-filter-tile"
-                  *ngFor="let value of categoryView.values; trackBy: trackCategoryValue"
-                  [class.selected]="isSelected(categoryView.category, value)"
-                  [attr.aria-label]="value.name"
-                  [title]="hasOptionCount(value) ? (value.name + ' (' + value.optionCount + ')') : value.name"
-                  (click)="toggleVisualTileFilter(categoryView.category, value)">
-                  <span
-                    class="visual-filter-media"
-                    [class.has-image]="!!getCategoryValueImageOrFallback(value)"
-                    [style.background-image]="'url(' + getCategoryValueImageOrFallback(value) + ')'">
-                  </span>
-                  <span class="visual-filter-copy">
-                    <span class="visual-filter-name">{{ value.name }}</span>
-                    <span class="visual-filter-count" *ngIf="hasOptionCount(value)">
-                      {{ value.optionCount }}
-                    </span>
-                  </span>
-                </button>
-              </div>
-
-              <div class="color-chip-group" *ngIf="isColorCategory(categoryView.category) && !isVisualTileCategory(categoryView.category)">
-                <ng-container *ngFor="let value of categoryView.values; trackBy: trackCategoryValue">
-                  <button
-                    *ngIf="getCategoryValueImageOrFallback(value) as colorImage"
-                    type="button"
-                    class="color-chip"
-                    [class.selected]="isSelected(categoryView.category, value)"
-                    [style.background-image]="'url(' + colorImage + ')'"
-                    [attr.aria-label]="value.name"
-                    [title]="hasOptionCount(value) ? (value.name + ' (' + value.optionCount + ')') : value.name"
-                    (click)="toggleColorFilter(categoryView.category, value)">
-                  </button>
-                  <button
-                    *ngIf="!getCategoryValueImageOrFallback(value)"
-                    type="button"
-                    class="color-chip color-chip-text"
-                    [class.selected]="isSelected(categoryView.category, value)"
-                    [attr.aria-label]="value.name"
-                    [title]="hasOptionCount(value) ? (value.name + ' (' + value.optionCount + ')') : value.name"
-                    (click)="toggleColorFilter(categoryView.category, value)">
-                    <span class="color-chip-text-icon" aria-hidden="true">
-                      {{ (value.name || '?').charAt(0) }}
-                    </span>
-                    <span class="color-chip-text-label">{{ value.name }}</span>
-                    <span class="color-chip-text-count" *ngIf="hasOptionCount(value)">
-                      ({{ value.optionCount }})
-                    </span>
-                  </button>
-                </ng-container>
-              </div>
-
-              <div class="filter-group accessories-filter-group" *ngIf="isAccessoriesCategory(categoryView.category)">
-                <div
-                  class="filter-option accessory-filter-option"
-                  [class.accessory-filter-parent]="value.id === 'all_accessories'"
-                  [class.accessory-filter-child]="value.id !== 'all_accessories'"
-                  [class.selected]="isSelected(categoryView.category, value)"
-                  [style.cursor]="'pointer'"
-                  *ngFor="let value of categoryView.values; trackBy: trackCategoryValue"
-                  (click)="onAccessorySelect(value)">
-                  <span>{{ value.name }}</span>
-                  <span class="filter-option-count" *ngIf="hasOptionCount(value)">
-                    ({{ value.optionCount }})
-                  </span>
-                </div>
-              </div>
-
-              <div class="filter-group" *ngIf="!isColorCategory(categoryView.category) && !isAccessoriesCategory(categoryView.category) && !isVisualTileCategory(categoryView.category)">
+              <div class="filter-group">
                 <mat-checkbox
                   class="filter-option"
                   *ngFor="let value of categoryView.values; trackBy: trackCategoryValue"
                   [checked]="isSelected(categoryView.category, value)"
-                  (change)="onFilterToggle(categoryView.category, value, $event.checked)">
+                  (change)="isAccessoriesCategory(categoryView.category) ? onAccessorySelect(value) : onFilterToggle(categoryView.category, value, $event.checked)">
                   <img
-                    *ngIf="getCategoryValueImageOrFallback(value) as valueImage"
+                    *ngIf="getCategoryValueImage(value) as valueImage"
                     [src]="valueImage"
                     [alt]="value.name">
                   <span>{{ value.name }}</span>

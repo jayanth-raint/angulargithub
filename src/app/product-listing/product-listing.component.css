@@ -637,12 +637,6 @@
   padding: 0 4px;
 }
 
-.wishlist-launch-btn,
-.wishlist-btn,
-.wishlist-popup-backdrop {
-  display: none !important;
-}
-
 .sort-field {
   width: 198px;
   min-width: 198px;
@@ -1331,6 +1325,10 @@
 :host ::ng-deep .filter-option .mdc-label {
   font-size: 14px !important;
   line-height: 1.2;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 :host ::ng-deep .filter-option .mdc-checkbox {
@@ -1342,8 +1340,8 @@
   height: 20px;
   border-radius: 4px;
   object-fit: cover;
-  margin-right: 8px;
   vertical-align: middle;
+  flex: 0 0 auto;
 }
 
 .products-wrapper {
