@@ -63,6 +63,13 @@ body { margin: 0; font-family: 'Poppins', sans-serif!important; }
 /* Mobile breakpoint */
 @media (max-width: 767.98px) {
   :root { --app-action-icon-size: var(--app-action-icon-size-mobile); }
+
+ .mat-select-panel .mat-optgroup-label, .mat-select-panel .mat-option {
+    font-size: inherit;
+    line-height: 3em;
+    height: auto !important;
+    margin-bottom: 5px;
+}
 }
 
 /* Apply the size to the targeted icon areas */
@@ -103,4 +110,5 @@ body { margin: 0; font-family: 'Poppins', sans-serif!important; }
   min-width: 100% !important;
   width: 100% !important;
   max-width: 100% !important;
-}
+} 
+

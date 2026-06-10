@@ -1273,7 +1273,7 @@ canvas {
 }
 
 .accessories-orderform .accessory-grid-option-qty .option-qty-input {
-  width: 30px !important;
+  width: 40px !important;
   height: 20px !important;
   min-height: 20px !important;
   line-height: 20px !important;
@@ -3214,3 +3214,4 @@ mat-button-toggle-group:disabled {
 .accessory-grid-option-qty input[type=number] {
     width: 30px !important;
 }
+
