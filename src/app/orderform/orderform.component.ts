@@ -334,6 +334,7 @@ hasDescriptionContent = false;
   //disable auto-selecting options when quantity changes if user has manually selected an option (to avoid disrupting their selection)
   singleSelectQuantityUsesLastChangedOption: boolean = true;
   showOptionPrices: boolean = true;
+  showOrderQtyButton: boolean = false;
   showDimensionsToggle: boolean = false;
   dimensionMode: 'on' | 'off' = 'on'; 
   isFullscreen: boolean = false;

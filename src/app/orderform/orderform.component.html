@@ -654,7 +654,7 @@
             </div>
 
             <div class="variations_button">
-              <div class="quantity product-quantity">
+              <div class="quantity product-quantity" *ngIf="showOrderQtyButton">
                 <button type="button" class="minus" (click)="decrementQty()" aria-label="Decrease product quantity">
                   <mat-icon>remove</mat-icon>
                 </button>
