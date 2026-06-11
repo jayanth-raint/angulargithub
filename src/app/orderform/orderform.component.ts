@@ -810,7 +810,10 @@ hasDescriptionContent = false;
       return this.selected_option_data;
     }
 
-    return this.selected_option_data;
+    return this.selected_option_data.map(option => ({
+      ...option,
+      optionqty: 1
+    }));
   }
 
   private applyAccessoryOrderQuantityToGrossPrice(fullPriceObject: any): any {
