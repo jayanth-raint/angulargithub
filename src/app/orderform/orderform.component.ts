@@ -809,10 +809,7 @@ hasDescriptionContent = false;
       return this.selected_option_data;
     }
 
-    return this.selected_option_data.map(option => ({
-      ...option,
-      optionqty: 1
-    }));
+    return this.selected_option_data;
   }
 
   private applyAccessoryOrderQuantityToGrossPrice(fullPriceObject: any): any {
@@ -5244,6 +5241,11 @@ hasDescriptionContent = false;
       if (isForRulesCalculation) {
         i.quantity = isQuantityField ? this.getSubmittedOrderItemQuantity() : (t.optionquantity || null);
         i.fractionValue = 0;
+      }
+      if (Number(this.category) === 2 && +t.fieldtypeid === 13) {
+        i.value = '';
+        i.optionid = '';
+        i.optiondefault = '';
       }
       i.subchild = this.cleanSubchild(i.subchild);
       return i;

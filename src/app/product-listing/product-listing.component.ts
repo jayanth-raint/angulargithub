@@ -2486,7 +2486,8 @@ export class ProductListingComponent implements OnInit, OnDestroy {
         visualizerImage,
         'add_to_cart',
         request.colorid,
-        request.fabricid
+        request.fabricid,
+        this.getAccessoryQuantity(product)
       )),
       takeUntil(this.destroy$)
     ).subscribe({
@@ -2738,7 +2739,8 @@ export class ProductListingComponent implements OnInit, OnDestroy {
         item.optionquantity = String(defaultOption.optionqty || defaultOption.optionquantity || 1);
         item.optiondefault = String(defaultOption.optionid);
       } else if (+field.fieldtypeid === 14) {
-        item.value = '1';
+        item.value = String(selectedAccessoryQuantity);
+        item.optionquantity = String(selectedAccessoryQuantity);
       } else if (+field.fieldtypeid === 3 && +field.fieldid === selectedAccessoryFieldId && selectedAccessoryOption) {
         item.value = String(selectedAccessoryOption.optionname || selectedAccessoryOptionName || '');
         item.valueid = selectedAccessoryOption.fieldoptionlinkid ? String(selectedAccessoryOption.fieldoptionlinkid) : null;
@@ -2752,6 +2754,12 @@ export class ProductListingComponent implements OnInit, OnDestroy {
         item.optionid = null;
         item.optionvalue = [];
         item.optionquantity = null;
+      }
+
+      if (+field.fieldtypeid === 13) {
+        item.value = '';
+        item.optionid = '';
+        item.optiondefault = '';
       }
 
       return item;
@@ -5211,6 +5219,12 @@ export class ProductListingComponent implements OnInit, OnDestroy {
         i.valuename = String(pricingOption.optionname || pricingOption.name || pricingOption.optionid);
       }
 
+      if (this.isAccessoriesListing && +t.fieldtypeid === 13) {
+        i.value = '';
+        i.optionid = '';
+        i.optiondefault = '';
+      }
+
       if (this.isAccessoriesListing && +t.fieldtypeid === 17 && supplierOption) {
         i.labelname = t.fieldname ?? '';
         i.optionid = String(supplierOption.optionid);
@@ -5231,7 +5245,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
       }
 
       if (isForRulesCalculation) {
-        i.quantity = this.isAccessoriesListing ? '1' : (t.optionquantity || null);
+        i.quantity = this.isAccessoriesListing ? String(accessoryQuantity) : (t.optionquantity || null);
       }
       return i;
     });
