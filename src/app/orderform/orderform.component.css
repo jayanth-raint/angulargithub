@@ -501,7 +501,7 @@ textarea {
     overflow: visible;
     text-overflow: clip;
     white-space: normal;
-    line-height: 1.35;
+    /* line-height: 1.35; */ 
     word-break: normal;
     overflow-wrap: anywhere;
 }
