@@ -193,7 +193,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
   ecomSamplePrice = 0;
   fieldscategoryid = 20;
 
-  gridColumns = 3;
+  gridColumns = 4;
   isMobileViewport = false;
   isMobileFilterDrawerOpen = false;
   isWishlistPopupOpen = false;
@@ -568,7 +568,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
         this.listingFrameImageUrl = nextFrameUrl;
         this.productCategory = this.toNumber(product.pi_category);
         this.showSupplierBrandsCategory = !this.isAccessoriesListing;
-        this.catalogViewMode = this.canUseFabricView ? 'fabrics' : 'products';
+        this.catalogViewMode = 'products';
         this.ecomFreeSample = this.toBoolean(product.pei_ecomFreeSample);
         this.ecomSamplePrice = this.toNumber(product.pei_ecomsampleprice);
         this.fieldscategoryid = this.resolveFieldsCategoryId(product.pi_category);
@@ -830,7 +830,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     const catalogFromQuery = String(
       queryParams['catalog'] ?? queryParams['catalog_view'] ?? queryParams['view_mode'] ?? ''
     ).trim().toLowerCase();
-    if (this.canUseFabricView && (catalogFromQuery === 'products' || catalogFromQuery === 'fabrics')) {
+    if (this.canUseFabricView && catalogFromQuery === 'products') {
       this.catalogViewMode = catalogFromQuery as 'products' | 'fabrics';
     }
 
@@ -879,13 +879,15 @@ export class ProductListingComponent implements OnInit, OnDestroy {
   }
 
   private applyGridColumnsFromQueryParams(queryParams: Record<string, any>): void {
-    const gridFromQuery = this.toPositiveInt(
+    const requestedGrid = this.toPositiveInt(
       queryParams['grid'] ?? queryParams['cols'] ?? queryParams['columns'],
       0
     );
-    if (![1, 2, 3, 4].includes(gridFromQuery)) {
+    if (![1, 2, 3, 4].includes(requestedGrid)) {
       return;
     }
+
+    const gridFromQuery = requestedGrid === 1 ? 1 : 4;
 
     this.lastDesktopGridColumns = gridFromQuery;
     if (this.shouldForceListByViewport()) {

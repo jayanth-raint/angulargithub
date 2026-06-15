@@ -272,6 +272,7 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
   priceGroupOption: any;
   unitOption: any;
   productdescription: string = "";
+  selectedColorEcomDescription = '';
   accessoriesMetaDescription = '';
   pei_prospec: string = "";
   safeProductDescription: SafeHtml | '' = '';
@@ -332,6 +333,7 @@ hasDescriptionContent = false;
   private viewInitialized = false;
   private pendingVisualizerProductName: string | null = null;
   private pendingAccessoriesPreviewUpdate = false;
+  private colorDescriptionRequestSeq = 0;
   private pendingQuickQuoteMeasurements:
     | { unit: string; width: number; drop: number }
     | null = null;
@@ -1744,12 +1746,12 @@ hasDescriptionContent = false;
           this.registerProductIcon();
             
           this.productdescription = data.pi_productdescription || '';
+          this.selectedColorEcomDescription = '';
           this.accessoriesMetaDescription = '';
           this.pei_prospec = data.pei_prospec || '';
-          this.safeProductDescription = this.toSafeHtml(this.productdescription);
+          this.updateProductDescriptionTab();
           this.safePeiProspec = this.toSafeHtml(this.pei_prospec);
           this.hasProspecContent = this.hasContent(this.pei_prospec);
-          this.hasDescriptionContent = this.hasContent(this.productdescription);
           this.category = Number(data.pi_category);
           if (this.category == 5) {
             this.fabricFieldType = 21
@@ -2310,6 +2312,9 @@ hasDescriptionContent = false;
       if ((field.fieldtypeid === 5 && field.level == 1) || (field.fieldtypeid === 21 && field.level == 1)) {
         this.fabricid = 0;
         this.colorid = 0;
+        this.colorDescriptionRequestSeq++;
+        this.selectedColorEcomDescription = '';
+        this.updateProductDescriptionTab();
         this.curtainTextureOverrideUrlFor3D = '';
         this.updateMinMaxValidators(false);
         this.background_color_image_url = "";
@@ -2319,6 +2324,9 @@ hasDescriptionContent = false;
       }
       if ((field.fieldtypeid === 5 && field.level == 2) || field.fieldtypeid === 20 || (field.fieldtypeid === 21 && field.level == 2)) {
         this.colorid = 0;
+        this.colorDescriptionRequestSeq++;
+        this.selectedColorEcomDescription = '';
+        this.updateProductDescriptionTab();
         this.curtainTextureOverrideUrlFor3D = '';
         this.updateMinMaxValidators(false);
         this.background_color_image_url = "";
@@ -2413,6 +2421,9 @@ hasDescriptionContent = false;
       if (!isInitial && isMaterialField) {
         this.colorid = 0;
         this.colorname = '';
+        this.colorDescriptionRequestSeq++;
+        this.selectedColorEcomDescription = '';
+        this.updateProductDescriptionTab();
         this.curtainTextureOverrideUrlFor3D = '';
         this.background_color_image_url = '';
         this.invalidateFrameThumbnails();
@@ -2526,6 +2537,7 @@ hasDescriptionContent = false;
             this.colorname = selectedOption.optionname;
             this.updateFieldValues(field, selectedOption, 'updatecolor');
             this.updateMinMaxValidators(true);
+            this.fetchSelectedColorDescription(field, selectedOption);
           }
 
           this.freesample = { ...this.freesample, fabricid: this.fabricid, color_id: this.colorid };
@@ -3646,6 +3658,117 @@ hasDescriptionContent = false;
 
     // Also treat embed-only HTML (for example iframe-only content) as valid.
     return div.querySelector('iframe, img, video, audio, object, embed') !== null;
+  }
+
+  private updateProductDescriptionTab(): void {
+    const description = this.selectedColorEcomDescription || this.productdescription || '';
+    this.safeProductDescription = this.toSafeHtml(description);
+    this.hasDescriptionContent = this.hasContent(description);
+    this.cd.markForCheck();
+  }
+
+  private resolveFieldsCategoryId(categoryId: any): number {
+    return Number(categoryId) === 3 ? 5 : 20;
+  }
+
+  private isFabricColorDescriptionField(field: ProductField | null | undefined): boolean {
+    if (!field) {
+      return false;
+    }
+
+    const fieldTypeId = Number(field.fieldtypeid);
+    const level = this.resolveFieldLevel(field);
+
+    return (fieldTypeId === 5 && level === 2) ||
+      fieldTypeId === 20 ||
+      (fieldTypeId === 21 && level === 2);
+  }
+
+  private fetchSelectedColorDescription(field: ProductField, selectedOption: ProductOption): void {
+    if (!this.isFabricColorDescriptionField(field) || !this.routeParams) {
+      return;
+    }
+
+    const requestSeq = ++this.colorDescriptionRequestSeq;
+    const fieldsCategoryId = this.resolveFieldsCategoryId(this.category);
+
+    this.apiService.getFabricListView(this.routeParams, fieldsCategoryId, { page: 1 }, 1, 2000)
+      .pipe(
+        takeUntil(this.destroy$),
+        catchError((error) => {
+          console.error('Unable to load selected color description:', error);
+          return of(null);
+        })
+      )
+      .subscribe((response: any) => {
+        if (requestSeq !== this.colorDescriptionRequestSeq) {
+          return;
+        }
+
+        const selectedItem = this.findSelectedFabricListItem(response, selectedOption);
+        this.selectedColorEcomDescription = String(selectedItem?.ecomdescription || '').trim();
+        this.updateProductDescriptionTab();
+      });
+  }
+
+  private findSelectedFabricListItem(response: any, selectedOption: ProductOption): any | null {
+    const items = this.extractFabricListItems(response);
+    if (!items.length) {
+      return null;
+    }
+
+    const selectedColorId = String(this.colorid || selectedOption?.optionid || '').trim();
+    const selectedFabricId = String(this.fabricid || '').trim();
+
+    return items.find((item: any) => {
+      const itemColorId = String(
+        item?.cd_id ??
+        item?.colorid ??
+        item?.color_id ??
+        item?.colourid ??
+        item?.colour_id ??
+        ''
+      ).trim();
+      const itemFabricId = String(
+        item?.fd_id ??
+        item?.fabricid ??
+        item?.fabric_id ??
+        ''
+      ).trim();
+
+      const colorMatches = !!selectedColorId && itemColorId === selectedColorId;
+      const fabricMatches = !selectedFabricId || itemFabricId === selectedFabricId;
+
+      return colorMatches && fabricMatches;
+    }) || null;
+  }
+
+  private extractFabricListItems(response: any): any[] {
+    const nestedResult = response?.result && !Array.isArray(response.result) ? response.result : null;
+
+    if (Array.isArray(response?.result)) {
+      return response.result.filter((item: any) => item && typeof item === 'object');
+    }
+    if (Array.isArray(nestedResult?.Ecomfabiclist)) {
+      return nestedResult.Ecomfabiclist.filter((item: any) => item && typeof item === 'object');
+    }
+    if (Array.isArray(nestedResult?.Ecomfabriclist)) {
+      return nestedResult.Ecomfabriclist.filter((item: any) => item && typeof item === 'object');
+    }
+    if (Array.isArray(nestedResult?.data)) {
+      return nestedResult.data.filter((item: any) => item && typeof item === 'object');
+    }
+    if (Array.isArray(response?.Ecomfabiclist)) {
+      return response.Ecomfabiclist.filter((item: any) => item && typeof item === 'object');
+    }
+    if (Array.isArray(response?.Ecomfabriclist)) {
+      return response.Ecomfabriclist.filter((item: any) => item && typeof item === 'object');
+    }
+    if (Array.isArray(response?.data)) {
+      return response.data.filter((item: any) => item && typeof item === 'object');
+    }
+
+    return [];
   }
 
   private extractPlainTextDescription(htmlOrText: string | undefined): string {

@@ -5,10 +5,10 @@
 export const environment = {
   production: true,
   apiUrl: 'https://blindmatrix.software',
-  apiKey: '0d5b2abe-d707-4eb3-a7cb-3f05a5e5d3fb',
-  apiName: 'ECOMMERCE',
-  site: 'https://template3.blindssoftware.com',
-  cart_productid: '3787',
+  apiKey: '399b1433-a830-4cc2-80d3-334df6d2c993',
+  apiName: 'ALANWARDBLINDS',
+  site: 'https://alanwardblinds.blindsmatrix.co.uk',
+  cart_productid: '16351',
   wooproduct:false,
   loaderMode: 'topbar' as 'overlay' | 'topbar',
   loaderEnabled: true

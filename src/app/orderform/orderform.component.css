@@ -1409,6 +1409,11 @@ button.mat-raised-button:hover {
 }
 .tabsproduct{
     padding: 20px;
+    margin: 0;
+}
+
+::ng-deep .tabsproduct > div {
+  margin: 0 !important;
 }
 
 ::ng-deep .mat-tab-label-active {
@@ -1417,6 +1422,7 @@ button.mat-raised-button:hover {
 }
 .tabsproduct {
     color: #333;
+    margin: 0;
 }
 ::ng-deep .tabsproduct iframe {
   width: 100%;

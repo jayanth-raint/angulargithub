@@ -43,7 +43,7 @@ export class FreesampleComponent {
     if (configuredLabel) {
       return configuredLabel;
     }
-    return this.isPaidSample ? 'Buy Sample' : 'Get Free Sample';
+    return this.isPaidSample ? 'Buy Sample' : 'Order Free Sample';
   }
 
   get activeLoadingLabel(): string {

@@ -181,10 +181,10 @@
 
 .sample-btn {
   width: 100%;
-  min-height: 38px;
-  border-radius: 999px;
+  min-height: 35px;
+  /* border-radius: 999px; */
   font-size: 13px !important;
-  font-weight: 700;
+  /* font-weight: 700; */
   padding: 0 16px;
   white-space: nowrap;
   line-height: 1 !important;
