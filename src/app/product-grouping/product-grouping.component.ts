@@ -159,6 +159,7 @@ interface WishlistRefreshProductData {
 })
 export class ProductGroupingComponent implements OnInit, OnDestroy {
   @ViewChild('sortDropdownRef') sortDropdownRef?: ElementRef<HTMLElement>;
+  @ViewChild('listingResultsRef') listingResultsRef?: ElementRef<HTMLElement>;
   private readonly localProductFilterKey = '__products';
   private readonly filterQueryParamPrefix = 'f_';
   private readonly sortQueryParamKey = 'sort';
@@ -216,6 +217,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
   totalPages = 0;
   currentPage = 1;
   readonly pageSize = 24;
+  readonly eagerCardImageCount = 3;
 
   sortBy: SortKey = 'defaultsorting';
   isSortMenuOpen = false;
@@ -231,6 +233,8 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
 
   // When false, product cards show only the color image without the frame overlay.
   readonly showFrameInGrid = true;
+  // Keep hidden swatch thumbnails out of the DOM so they do not compete with main card images.
+  readonly showProductSwatches = false;
 
   // Toggle wishlist visibility/behavior for the product-grouping page.
   readonly wishlistEnabledByDefault = true;
@@ -656,6 +660,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     this.refreshDerivedFilterState();
     this.currentPage = 1;
     this.syncListingStateToUrl();
+    this.scrollToListingResults();
     this.queueGroupProductsLoad(true, this.filterRequestDebounceMs);
   }
 
@@ -684,6 +689,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     this.refreshDerivedFilterState();
     this.currentPage = 1;
     this.syncListingStateToUrl();
+    this.scrollToListingResults();
     this.queueGroupProductsLoad(true);
   }
 
@@ -752,6 +758,7 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     this.currentPage = 1;
     this.refreshDerivedFilterState();
     this.syncListingStateToUrl();
+    this.scrollToListingResults(280);
     this.queueGroupProductsLoad(true);
   }
 
@@ -938,19 +945,46 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     return Number(product?.extraoffer ?? product?.extra_offer ?? 0) > 0 && this.getPrice(product) > 0;
   }
 
+  private getOrderFormRoutePrefix(): any[] {
+    return environment.wooproduct ? ['/', 'product'] : ['/'];
+  }
+
+  private buildOrderFormRouteCommands(
+    productId: number,
+    productSlug: string,
+    selectionSlug: string,
+    fabricId: number,
+    colorId: number,
+    pricingGroup: number,
+    supplierId: number
+  ): any[] {
+    return [
+      ...this.getOrderFormRoutePrefix(),
+      productId,
+      productSlug,
+      selectionSlug,
+      fabricId,
+      colorId,
+      pricingGroup,
+      supplierId
+    ];
+  }
+
   openCustomize(product: GroupedProduct): void {
     const productId = this.getRootProductId(product);
     if (!productId) { return; }
     const productSlug = this.slugify(this.getProductTitle(product)) || 'product';
     const selectionSlug = this.slugify(this.getProductDisplayName(product)) || 'single-view';
     this.router.navigate(
-      [
-        '/', productId, productSlug, selectionSlug,
+      this.buildOrderFormRouteCommands(
+        productId,
+        productSlug,
+        selectionSlug,
         this.toNumber(product.fd_id),
         this.toNumber(product.cd_id),
         this.toNumber(product.groupid),
         this.toNumber(product.supplierid)
-      ],
+      ),
       {
         state: {
           listingReturnUrl: this.router.url
@@ -1029,7 +1063,15 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     ) || 'single-view';
 
     this.router.navigate(
-      ['/', productId, slug, selectionSlug, ids.fabricId, ids.colorId, ids.pricingGroupId, ids.supplierId],
+      this.buildOrderFormRouteCommands(
+        productId,
+        slug,
+        selectionSlug,
+        ids.fabricId,
+        ids.colorId,
+        ids.pricingGroupId,
+        ids.supplierId
+      ),
       {
         state: {
           listingReturnUrl: this.router.url
@@ -1080,6 +1122,21 @@ export class ProductGroupingComponent implements OnInit, OnDestroy {
     });
 
     return uniqueParts;
+  }
+
+  private scrollToListingResults(delay = 0): void {
+    if (typeof window === 'undefined') { return; }
+    const doScroll = () => {
+      const el = this.listingResultsRef?.nativeElement;
+      if (!el) { return; }
+      const rect = el.getBoundingClientRect();
+      window.scrollTo({ top: Math.max(0, window.scrollY + rect.top - 20), behavior: 'smooth' });
+    };
+    if (delay > 0) {
+      setTimeout(doScroll, delay);
+    } else {
+      doScroll();
+    }
   }
 
   private loadProductGroups(): void {

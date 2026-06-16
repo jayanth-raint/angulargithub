@@ -294,30 +294,7 @@
             </button>
 
             <div class="filter-section-body" *ngIf="!isFilterGroupCollapsed(categoryView.category)">
-              <div class="visual-filter-grid" *ngIf="isVisualTileCategory(categoryView.category)">
-                <button
-                  type="button"
-                  class="visual-filter-tile"
-                  *ngFor="let value of categoryView.values; trackBy: trackCategoryValue"
-                  [class.selected]="isSelected(categoryView.category, value)"
-                  [attr.aria-label]="value.name"
-                  [title]="hasOptionCount(value) ? (value.name + ' (' + value.optionCount + ')') : value.name"
-                  (click)="toggleVisualTileFilter(categoryView.category, value)">
-                  <span
-                    class="visual-filter-media"
-                    [class.has-image]="!!getCategoryValueImageOrFallback(value)"
-                    [style.background-image]="'url(' + getCategoryValueImageOrFallback(value) + ')'">
-                  </span>
-                  <span class="visual-filter-copy">
-                    <span class="visual-filter-name">{{ value.name }}</span>
-                    <span class="visual-filter-count" *ngIf="hasOptionCount(value)">
-                      {{ value.optionCount }}
-                    </span>
-                  </span>
-                </button>
-              </div>
-
-              <div class="color-chip-group" *ngIf="isColorCategory(categoryView.category) && !isVisualTileCategory(categoryView.category)">
+              <div class="color-chip-group" *ngIf="isColorCategory(categoryView.category)">
                 <ng-container *ngFor="let value of categoryView.values; trackBy: trackCategoryValue">
                   <button
                     *ngIf="getCategoryValueImageOrFallback(value) as colorImage"
@@ -364,7 +341,7 @@
                 </div>
               </div>
 
-              <div class="filter-group" *ngIf="!isColorCategory(categoryView.category) && !isAccessoriesCategory(categoryView.category) && !isVisualTileCategory(categoryView.category)">
+              <div class="filter-group" *ngIf="!isColorCategory(categoryView.category) && !isAccessoriesCategory(categoryView.category)">
                 <mat-checkbox
                   class="filter-option"
                   *ngFor="let value of categoryView.values; trackBy: trackCategoryValue"

@@ -632,8 +632,9 @@ export class ProductListingComponent implements OnInit, OnDestroy {
         '';
       this.listingParametersData = this.extractParametersData(result?.parametersData);
       this.parameters_data = this.listingParametersData;
-      this.accessoryNetPriceComesFrom = String(result?.parametersData?.netpricecomesfrom || '');
-      this.accessoryCostPriceComesFrom = String(result?.parametersData?.costpricecomesfrom || '');
+      const pricingSourceConfig = this.extractPricingSourceConfig(result?.parametersData);
+      this.accessoryNetPriceComesFrom = pricingSourceConfig.netpricecomesfrom;
+      this.accessoryCostPriceComesFrom = pricingSourceConfig.costpricecomesfrom;
       this.accessoryRulesCount = this.toNumber(result?.recipeList?.[0]?.data?.[0]?.rulescount);
       this.accessoryFormulaCount = this.toNumber(result?.recipeList?.[0]?.data?.[0]?.formulacount);
       this.accessoriesCatalogProducts = this.toArray(result?.accessoriesProducts);
@@ -1569,6 +1570,28 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     return [];
   }
 
+  private extractPricingSourceConfig(response: any): {
+    netpricecomesfrom: string;
+    costpricecomesfrom: string;
+  } {
+    const root = Array.isArray(response) ? response[0] : response;
+
+    return {
+      netpricecomesfrom: String(
+        root?.netpricecomesfrom ??
+        root?.data?.netpricecomesfrom ??
+        root?.result?.netpricecomesfrom ??
+        ''
+      ),
+      costpricecomesfrom: String(
+        root?.costpricecomesfrom ??
+        root?.data?.costpricecomesfrom ??
+        root?.result?.costpricecomesfrom ??
+        ''
+      )
+    };
+  }
+
   private extractFieldLevel(field: any): number {
     const explicitLevel = this.toNumber(field?.level);
     if (explicitLevel > 0) {
@@ -2273,6 +2296,31 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     }
   }
 
+  private getOrderFormRoutePrefix(): any[] {
+    return environment.wooproduct ? ['/', 'product'] : ['/'];
+  }
+
+  private buildOrderFormRouteCommands(
+    productId: number,
+    productSlug: string,
+    selectionSlug: string,
+    fabricId: number,
+    colorId: number,
+    pricingGroup: number,
+    supplier: number
+  ): any[] {
+    return [
+      ...this.getOrderFormRoutePrefix(),
+      productId,
+      productSlug,
+      selectionSlug,
+      fabricId,
+      colorId,
+      pricingGroup,
+      supplier
+    ];
+  }
+
   openOrderForm(product: ListingProductItem): void {
     if (!this.productId) {
       return;
@@ -2291,8 +2339,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
 
       this.saveListingScrollPosition();
       this.router.navigate(
-        [
-          '/',
+        this.buildOrderFormRouteCommands(
           targetProductId,
           productSlug,
           selectionSlug,
@@ -2300,7 +2347,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
           colorId,
           pricingGroup,
           supplier
-        ],
+        ),
         {
           state: {
             listingReturnUrl: this.router.url
@@ -2322,12 +2369,10 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     const colorId = this.toNumber(product.cd_id || product.colorid);
     const pricingGroup = this.toNumber(product.groupid || product.pricegroupid);
     const supplier = this.toNumber(product.supplierid || product.supplier_id);
-    const cartProductId = this.getEffectiveCartProductId();
 
     this.saveListingScrollPosition();
     this.router.navigate(
-      [
-        '/',
+      this.buildOrderFormRouteCommands(
         this.productId,
         productSlug,
         selectionSlug,
@@ -2335,7 +2380,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
         colorId,
         pricingGroup,
         supplier
-      ],
+      ),
       {
         state: {
           listingReturnUrl: this.router.url
@@ -2853,8 +2898,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
     this.isWishlistPopupOpen = false;
     this.saveListingScrollPosition();
     this.router.navigate(
-      [
-        '/',
+      this.buildOrderFormRouteCommands(
         productId,
         productSlug || 'product',
         selectionSlug || 'single-view',
@@ -2862,7 +2906,7 @@ export class ProductListingComponent implements OnInit, OnDestroy {
         ids.colorId,
         ids.pricingGroupId,
         ids.supplierId
-      ],
+      ),
       {
         state: {
           listingReturnUrl: this.router.url

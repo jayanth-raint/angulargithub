@@ -1,3 +1,4 @@
+import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, Inject } from '@angular/core';
 import { environment } from '../environments/environment';
 import { LoadingService } from './services/loading.service';
@@ -28,5 +29,41 @@ export class AppComponent {
   loaderMode: 'overlay' | 'topbar' = environment.loaderMode;
   loaderEnabled = environment.loaderEnabled;
 
-  constructor(@Inject(LoadingService) public loading: LoadingService) {}
+  constructor(
+    @Inject(LoadingService) public loading: LoadingService,
+    @Inject(DOCUMENT) private documentRef: Document
+  ) {
+    this.addApiResourceHints(environment.apiUrl);
+  }
+
+  private addApiResourceHints(apiUrl: string): void {
+    const origin = this.getUrlOrigin(apiUrl);
+    if (!origin) { return; }
+
+    this.addResourceHint('dns-prefetch', `//${new URL(origin).host}`);
+    this.addResourceHint('preconnect', origin);
+  }
+
+  private getUrlOrigin(value: string): string {
+    const rawUrl = String(value || '').trim();
+    if (!rawUrl) { return ''; }
+
+    try {
+      return new URL(rawUrl, this.documentRef.location.origin).origin;
+    } catch {
+      return '';
+    }
+  }
+
+  private addResourceHint(rel: 'dns-prefetch' | 'preconnect', href: string): void {
+    const head = this.documentRef.head;
+    const exists = Array.from(head.querySelectorAll<HTMLLinkElement>(`link[rel="${rel}"]`))
+      .some((link) => link.getAttribute('href') === href);
+    if (exists) { return; }
+
+    const link = this.documentRef.createElement('link');
+    link.rel = rel;
+    link.href = href;
+    head.appendChild(link);
+  }
 }
