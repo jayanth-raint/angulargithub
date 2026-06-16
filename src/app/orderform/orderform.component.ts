@@ -333,6 +333,7 @@ hasDescriptionContent = false;
   autoSelectOptionOnQuantityChange: boolean = true;
   //disable auto-selecting options when quantity changes if user has manually selected an option (to avoid disrupting their selection)
   singleSelectQuantityUsesLastChangedOption: boolean = true;
+  show_option_qty:boolean = false;
   showOptionPrices: boolean = true;
   showOrderQtyButton: boolean = false;
   showDimensionsToggle: boolean = false;
@@ -4955,6 +4956,10 @@ hasDescriptionContent = false;
 
   shouldShowOptionQuantity(field: ProductField, option?: any): boolean {
     if (this.isShutterColorSelectionField(field)) {
+      return false;
+    }
+
+    if(!this.show_option_qty){
       return false;
     }
 
