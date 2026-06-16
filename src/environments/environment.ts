@@ -9,13 +9,13 @@ export const environment = {
   production: false,
   apiUrl: 'https://blindmatrix.software',
   apiKey: '0d5b2abe-d707-4eb3-a7cb-3f05a5e5d3fb',
-  apiName: 'ECOMMERCE',
-  site: 'https://template1.blindssoftware.com/',
+  apiName: 'BLINDTECHNIQUE',
+  site: 'https://new-blindtechnique.blindssoftware.com',
+  wooproduct:false,
   cart_productid: '6966',
   loaderMode: 'topbar' as 'overlay' | 'topbar',
   loaderEnabled: true
 };
-
 /*
  * For easier debugging in development mode, you can import the following file
  * to ignore zone related error stack frames such as `zone.run`, `zoneDelegate.invokeTask`.

@@ -1,0 +1,30 @@
+
+> Ecom-angular@0.0.0 start
+> ng serve --host 127.0.0.1 --port 4200
+
+
+Initial Chunk Files                                       | Names                                       |  Raw Size
+vendor.js                                                 | vendor                                      |   6.68 MB |
+main.js                                                   | main                                        |   1.76 MB |
+styles.css, styles.js                                     | styles                                      | 285.50 kB |
+polyfills.js                                              | polyfills                                   | 238.13 kB |
+runtime.js                                                | runtime                                     |  12.63 kB |
+
+| Initial Total                               |   8.96 MB
+
+Lazy Chunk Files                                          | Names                                       |  Raw Size
+src_app_components_ai-chat_ai-chat_component_ts.js        | components-ai-chat-ai-chat-component        | 280.68 kB |
+src_app_product-grouping_product-grouping_component_ts.js | product-grouping-product-grouping-component | 145.85 kB |
+
+Build at: 2026-04-28T11:37:57.369Z - Hash: 41cfe456361cbcf5 - Time: 46256ms
+
+** Angular Live Development Server is listening on 127.0.0.1:4200, open your browser on http://127.0.0.1:4200/ **
+
+
+√ Compiled successfully.
+
+7 unchanged chunks
+
+Build at: 2026-04-28T11:38:03.425Z - Hash: 41cfe456361cbcf5 - Time: 5501ms
+
+√ Compiled successfully.

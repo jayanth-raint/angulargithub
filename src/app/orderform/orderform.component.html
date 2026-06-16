@@ -1,4 +1,4 @@
-<form [formGroup]="orderForm" (ngSubmit)="onSubmit()" class="tooltip-container blindmatrix-v4-parameters-form cart angularbody">
+<form [formGroup]="orderForm" (ngSubmit)="onSubmit()" class="tooltip-container blindmatrix-v4-parameters-form cart angularbody" [class.accessories-visualizer-form]="category == 2">
   <div class="blinds container">
     <div *ngIf="loaderEnabled && loaderMode === 'overlay' && (loading.isLoading$ | async) && !isLoading" class="loading-overlay" role="dialog" aria-live="polite" aria-busy="true">
       <div class="loading-card">
@@ -17,17 +17,16 @@
       {{ errorMessage }}
     </div>
 
-    <div id="configurator-root" class="product_visualizer_wrapper" [class.fullscreen]="isFullscreen">
+    <div id="configurator-root" class="product_visualizer_wrapper" [class.fullscreen]="isFullscreen" [class.accessories-visualizer-wrapper]="category == 2">
 
-      <div class="visualizer-container" [class.is-loading]="showSkeleton">
+      <div class="visualizer-container" [class.is-loading]="showSkeleton" [class.accessories-orderform]="category == 2">
 
         <div class="visualizer-main">
 
           <div #stickyEl class="sticky-container" [class.scrolled]="isScrolled">
-            <div class="product-header">
 
-              <div class="ng-productaname">
-
+            <div class="product-header" *ngIf="category != 2">
+              <div class="productaname">
                 <button
                   type="button"
                   class="back-to-listing-btn"
@@ -41,7 +40,7 @@
                   <span>{{ productTitle }}</span>
                 </h1>
               </div>
-              <div class="price-box" *ngIf="grossPricenum != 0 && isCalculatingPrice">
+              <div class="price-box" *ngIf="grossPricenum != 0 && isCalculatingPrice && this.category != 2">
                 <label class="price-label">Estimated Price:</label>
                 <span class="price">{{ grossPrice }}</span>
               </div>
@@ -51,8 +50,16 @@
             <div class="product_preview" [class.fullscreen]="isFullscreen" [class.fullscreen-mobile]="isFullscreenMobile" [class.zooming]="isZooming" #visualizerContainer (mousemove)="onMouseMove($event)"
                 (mouseenter)="onMouseEnter()" (mouseleave)="onMouseLeave()" *ngIf="this.category != 5">
               <div id="main-img"  #mainImg [ngClass]="{ 'view3d': is3DOn }" class="configuratorpreviewimage" (click)="onVisualizerClick($event)">
+
+                <img
+                  *ngIf="category == 2"
+                  class="accessory-preview-image"
+                  [src]="accessoriesPreviewImageUrl"
+                  [alt]="productTitle || 'Accessory preview'"
+                  (error)="onImageError($event)">
                 <canvas #visualizerCanvas></canvas>
-                <div *ngIf="!is3DOn && category != 5 && product_img_array.length > 1" class="frame-nav">
+                  <div *ngIf="!is3DOn && category != 5 && product_img_array.length > 1" class="frame-nav">
+
                   <button type="button" class="frame-nav-button left" (click)="onPrevFrameClick($event)" aria-label="Previous frame">
                     <mat-icon>chevron_left</mat-icon>
                   </button>
@@ -149,9 +156,9 @@
                         [class.active]="isFullscreenOptionActive(field, option)"
                         *ngFor="let option of colorOptionsFor(field); trackBy: trackByOptionId"
                         (click)="onFullscreenColorSelect(option, field)">
-                        <img *ngIf="option.optionimage"
-                             [src]="apiUrl + '/api/public' + option.optionimage"
-                           tabsproduct  (error)="onImageError($event)"
+                        <img *ngIf="getOptionDisplayImageUrl(field, option) as optionImageUrl"
+                             [src]="optionImageUrl"
+                            tabsproduct  (error)="onImageError($event)"
                              [alt]="option.optionname || colorLabelName">
                         <span>{{ option.optionname }}</span>
                       </button>
@@ -159,8 +166,10 @@
                   </div>
                 </div>
 
+
                 <div class="visualizer-view-controls">
-                    <mat-button-toggle-group name="viewMode" *ngIf="show_image_icons" class="visualizer-view-controls__toggle-group"  [value]="is3DOn ? '3d' : '2d'" (change)="toggle3D()"
+                    <mat-button-toggle-group name="viewMode" *ngIf="canShowVisualizerViewToggle" class="visualizer-view-controls__toggle-group"  [value]="is3DOn ? '3d' : '2d'" (change)="toggle3D()"
+
                       appearance="standard">
                       <mat-button-toggle value="2d" aria-label="2D View">
                         2D
@@ -199,7 +208,7 @@
                -->
               </div>
             </div>
-            <div *ngIf="!is3DOn && category != 5 && product_img_array.length > 1" class="slider-container" [class.has-bg]="background_color_image_url">
+            <div *ngIf="!is3DOn && category != 5 && category != 2 && product_img_array.length > 1" class="slider-container" [class.has-bg]="background_color_image_url">
               <owl-carousel-o [options]="customOptions">
                 <ng-template carouselSlide *ngFor="let product_img of product_img_array; trackBy: trackByProductImage">
                   <div 
@@ -220,31 +229,58 @@
           </div>
         </div>
 
-        <div #productWrapper class="product-wrapper">
-          <div class="product-from-price">
-            <div class="price-container">
-              <p [style.visibility]="visualizertagline ? 'visible' : 'hidden'">
-                {{ visualizertagline || 'Transform Your Windows With ' + productname }}
+          <div #productWrapper class="product-wrapper">
+            <div class="product-from-price">
+              <div class="price-container">
+                <p [style.visibility]="visualizertagline ? 'visible' : 'hidden'">
+                  {{ visualizertagline || 'Transform Your Windows With ' + productname }}
               </p>
             </div>
           </div>
 
           <div class="product-info">
             <div class='blindmatrix-v4-error-messages-wrapper'></div>
-            <h3 *ngIf="category == 2">Please choose your options</h3>
+            <div class="accessories-summary-card" *ngIf="category == 2">
+              <div class="accessories-summary-main">
+                <button
+                  type="button"
+                  class="back-to-listing-btn"
+                  *ngIf="canGoBackToListing"
+                  (click)="goBackToListing()"
+                  aria-label="Back to listing">
+                  <mat-icon>arrow_back</mat-icon>
+                  <span>Back to listing</span>
+                </button>
+                <h1 class="product-title accessories-title">
+                  <span>{{ productTitle }}</span>
+                </h1>
+                <p
+                  class="accessories-meta-description"
+                  *ngIf="category == 2"
+                  [style.visibility]="accessoriesMetaDescription ? 'visible' : 'hidden'">
+                  {{ accessoriesMetaDescription || '\u00A0' }}
+                </p>
+              </div>
+              <div class="guides-buttons accessories-guides" *ngIf="showGuideButtons()">
+                <a mat-stroked-button color="primary" target="_blank" href="/measuring-guide/">
+                  Measuring Guide
+                </a>
+                <a mat-stroked-button color="primary" target="_blank" href="/fitting-guide/">
+                  Fitting Guide
+                </a>
+              </div>
+            </div>
             <h3 *ngIf="category != 2">Please enter your measurements</h3>
             <!-- List/Grid view - Accessories -->
-             <div class="list_view_wrapper" *ngIf="showListViewButton()">
+             <div class="list_view_wrapper" *ngIf="showListViewButton() && this.category != 2">
                   <mat-button-toggle-group name="accessories_list_view" [value]="'image' == list_value ? 'image' : 'list'" (change)="toggle_list_view($event)" appearance="standard">
                     <mat-button-toggle value="list" aria-label="List">List</mat-button-toggle>
                     <mat-button-toggle value="image" aria-label="Image">Grid</mat-button-toggle>
                   </mat-button-toggle-group>
              </div>
-            <div class="blinds-measurement">
-            </div>
-            <div *ngFor="let field of parameters_data; trackBy: trackByFieldId;let i = index"
-              [ngSwitch]="get_field_type_name(field.fieldtypeid)">
-              <div *ngIf="field.showfieldecomonjob == 1">
+            <ng-container *ngFor="let field of parameters_data; trackBy: trackByFieldId;let i = index">
+              <ng-container *ngIf="field.showfieldecomonjob == 1 && (category != 2 || shouldRenderAccessoriesField(field))"
+                [ngSwitch]="get_field_type_name(field.fieldtypeid)">
                 <!-- Unit Type -->
     <div *ngSwitchCase="'unit_type'" id="unit_type_section_wrapper" [class]="getClassNameAccessories(field)">
                   <div class="parameter-wrapper inline-toggle radio">
@@ -322,16 +358,13 @@
                       
                         <mat-option *ngFor="let option of option_data[field.fieldid] || field.optionsvalue; trackBy: trackByOptionId"
                           [value]="option.optionid">
-                          <ng-container *ngIf="option.optionimage && option.optionimage.trim() !== ''">
-                            <img (error)="onImageError($event)" [src]="apiUrl + '/api/public' + option.optionimage"
+                          <ng-container *ngIf="getOptionDisplayImageUrl(field, option) as optionImageUrl">
+                            <img (error)="onImageError($event)" [src]="optionImageUrl"
                               alt="{{ option.optionname }}" width="24" height="24"
                               style="vertical-align: middle; margin-right: 8px; border-radius: 3px;">
                           </ng-container>
                           {{ option.optionname }}
-                            <span *ngIf="optionHasPrice(option) && option.unitcost > 0">
-                                — {{currencySymbol}}{{ option.unitcost }}
-                              </span>
-                          <span *ngIf="getOptionFallbackPrice(option) as optionPrice">
+                          <span *ngIf="getOptionDisplayPrice(option) as optionPrice">
                             - {{ currencySymbol }}{{ optionPrice | number:'1.0-2' }}
                           </span>
                         </mat-option>
@@ -409,9 +442,9 @@
                           *ngFor="let option of (filteredOptions[field.fieldid] || option_data[field.fieldid]); trackBy: trackByOptionId"
                           [value]="option.optionid">
 
-                          <ng-container *ngIf="option.optionimage && option.optionimage.trim() !== ''">
+                          <ng-container *ngIf="getOptionDisplayImageUrl(field, option) as optionImageUrl">
                               <img (error)="onImageError($event)"
-                                  [src]="apiUrl + '/api/public' + option.optionimage"
+                                  [src]="optionImageUrl"
                                   width="24" height="24"
                                   style="vertical-align: middle; margin-right: 8px; border-radius: 3px;">
                           </ng-container>
@@ -470,23 +503,20 @@
                       <input matInput type="number" [formControlName]="'field_' + field.fieldid"
                         [id]="'field_' + field.fieldid" [attr.aria-label]="field.fieldname"
                         [required]="field.mandatory == 1"
-                        [attr.min]="field.numeric_setcondition == 1 ? field.numeric_minvalue : null"
-                        [attr.max]="field.numeric_setcondition == 1 ? field.numeric_maxvalue : null" [placeholder]="
-                   field.numeric_setcondition == 1
-                     ? 'Between ' + field.numeric_minvalue + ' and ' + field.numeric_maxvalue
-                     : ''
-                 ">
-                      <mat-hint *ngIf="field.numeric_setcondition == 1">
-                        Min: {{ field.numeric_minvalue }}, Max: {{ field.numeric_maxvalue }}
+                        [attr.min]="getNumericMinValue(field)"
+                        [attr.max]="getNumericMaxValue(field)"
+                        [attr.placeholder]="getNumericRangePlaceholder(field)">
+                      <mat-hint *ngIf="getNumericRangeHint(field) as numericRangeHint">
+                        {{ numericRangeHint }}
                       </mat-hint>
                       <mat-error *ngIf="orderForm.get('field_' + field.fieldid)?.hasError('required')">
                         This field is required.
                       </mat-error>
                       <mat-error *ngIf="orderForm.get('field_' + field.fieldid)?.hasError('min')">
-                        Value should be at least {{ field.numeric_minvalue }}.
+                        Value should be at least {{ getNumericMinValue(field) }}.
                       </mat-error>
                       <mat-error *ngIf="orderForm.get('field_' + field.fieldid)?.hasError('max')">
-                        Value should not exceed {{ field.numeric_maxvalue }}.
+                        Value should not exceed {{ getNumericMaxValue(field) }}.
                       </mat-error>
                     </mat-form-field>
                   </div>
@@ -582,19 +612,35 @@
                   <input type="hidden" [formControlName]="'field_' + field.fieldid" [id]="'field_' + field.fieldid">
                 </div>
 
-              </div>
-            </div>
+              </ng-container>
+            </ng-container>
 
 
 
-            <div class="price_wrapper" *ngIf="grossPricenum != 0 && isCalculatingPrice">
+            <div class="price_wrapper accessories-price" *ngIf="category == 2 && grossPricenum != 0 && isCalculatingPrice">
               <div class="price_text">Your Price</div>
               <div class="showprice_wrapper">
                 <span class="price">{{ grossPrice }}</span>
               </div>
             </div>
 
-            <div class="variations_button">
+            <div class="variations_button accessories-actions" *ngIf="category == 2">
+              <button mat-raised-button color="primary" type="submit"
+                [disabled]="orderForm.invalid || isSubmitting || !isCalculatingPrice || grossPricenum === 0">
+                <mat-icon>shopping_cart</mat-icon>
+                <span *ngIf="isCalculatingPrice">{{ isSubmitting ? 'Adding...' : 'Add to Cart' }}</span>
+                <span *ngIf="!isCalculatingPrice">Calculating price...</span>
+              </button>
+            </div>
+
+            <div class="price_wrapper" *ngIf="category != 2 && grossPricenum != 0 && isCalculatingPrice">
+              <div class="price_text">Your Price</div>
+              <div class="showprice_wrapper">
+                <span class="price">{{ grossPrice }}</span>
+              </div>
+            </div>
+
+            <div class="variations_button" *ngIf="category != 2">
               <div class="quantity">
                 <button type="button" class="minus" (click)="decrementQty()">-</button>
                 <input type="number" formControlName="qty" title="Qty" size="4" inputmode="numeric" min="1"
@@ -608,7 +654,7 @@
                 <span *ngIf="!isCalculatingPrice">Calculating price...</span>
               </button>
             </div>
-            <mat-accordion>
+            <mat-accordion *ngIf="this.category != 2">
               <mat-expansion-panel>
                 <mat-expansion-panel-header>
                   <mat-panel-title>
@@ -629,7 +675,7 @@
             </mat-accordion>
             <app-freesample [freesampledata]="freesample"
               *ngIf="freesample?.status == 1 && freesample?.color_id !=0 && (category == 3 || category == 4)"></app-freesample>
-            <div class="guides-buttons">
+            <div class="guides-buttons" *ngIf="showGuideButtons()">
               <a mat-stroked-button color="primary" target="_blank" href="/measuring-guide/">
                 Measuring Guide
               </a>

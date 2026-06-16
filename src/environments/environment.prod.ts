@@ -7,8 +7,9 @@ export const environment = {
   apiUrl: 'https://blindmatrix.software',
   apiKey: '0d5b2abe-d707-4eb3-a7cb-3f05a5e5d3fb',
   apiName: 'BLINDTECHNIQUE',
-  site: 'https://blindtechniquenew.blindssoftware.com',
-  cart_productid: '6966',
+  site: 'https://new-blindtechnique.blindssoftware.com',
+  wooproduct:false,
+  cart_productid: '6998',
   loaderMode: 'topbar' as 'overlay' | 'topbar',
   loaderEnabled: true
 };

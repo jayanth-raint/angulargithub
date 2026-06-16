@@ -159,6 +159,9 @@ interface ProductOption {
   optionquantity?: any;
   unitcost?: any;
   ecom_unitcost?: string | number | null;
+  ecomprice?: string | number | null;
+  ecom_price?: string | number | null;
+  unit_cost?: string | number | null;
   hasprice?: any;
   forchildfieldoptionlinkid?: string;
 }
@@ -176,6 +179,11 @@ interface FractionOption {
   name: string;
   id: number;
   frac_decimalvalue: string;
+}
+
+interface RuleSelectableResolution {
+  controlValue: any;
+  selectedOptions: ProductOption[];
 }
 
 @Component({
@@ -236,6 +244,7 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
   private unitField?: ProductField;
   // Form / UI state
   public productTitle: string = '';
+  public accessoriesPreviewImageUrl = 'assets/no-image.jpg';
   public related_products: any[] = [];
   isLoading = false;
   public showSkeleton = false;
@@ -263,6 +272,7 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
   priceGroupOption: any;
   unitOption: any;
   productdescription: string = "";
+  accessoriesMetaDescription = '';
   pei_prospec: string = "";
   safeProductDescription: SafeHtml | '' = '';
   safePeiProspec: SafeHtml | '' = '';
@@ -294,6 +304,7 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
   siteurl = environment.site;
   readonly frameColorKey = 'framecolour';
   readonly curtainColorKey = 'curtaincolour';
+  private curtainTextureOverrideUrlFor3D = '';
   selected_img_option:number = 0;
   selected_frame_option:number = 0;
   selected_curtain_option:number = 0;
@@ -321,6 +332,7 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
   private prevIs3DOn: boolean = false;
   private viewInitialized = false;
   private pendingVisualizerProductName: string | null = null;
+  private pendingAccessoriesPreviewUpdate = false;
   private pendingQuickQuoteMeasurements:
     | { unit: string; width: number; drop: number }
     | null = null;
@@ -498,6 +510,7 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
     }
   }
   get_relatedproduct_data() {
+    this.hide_frame = !this.shouldShowRelatedProductFrame();
     this.relatedproducts = {
       fabricid: this.fabricid,            
       colorid: this.colorid || 0,         
@@ -505,6 +518,7 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
       fabricFieldType: this.fabricFieldType,  
       siteurl: this.siteurl,
       relatedframeimage:this.relatedframeimage,
+      showframe: !this.hide_frame,
       currencySymbol:this.currencySymbol,         
       product_id: this.product_id,
       ecomproductname:this.ecomproductname        
@@ -589,6 +603,8 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
   matmapid = 0;
   rulescount = 0;
   formulacount = 0;
+  private ruleAssignedFieldIds = new Set<number>();
+  private isApplyingRules = false;
   pricegroup_id = 0;
   supplier_id: number | null = null;
   currencySymbol: string = '£';
@@ -682,8 +698,9 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
         this.threeService.setPatternRepeatEnabled(this.patternRepeatEnabled);
         this.threeService.setPatternRepeatScale(this.patternRepeatScale);
 
-        if (this.is3DOn && this.background_color_image_url) {
-          this.threeService.updateTextures(this.background_color_image_url);
+        const threeTextureUrl = this.getActiveThreeTextureUrl();
+        if (this.is3DOn && threeTextureUrl) {
+          this.threeService.updateTextures(threeTextureUrl);
         } else if (!this.is3DOn) {
           this.update2DTexturesForSelection();
         }
@@ -836,17 +853,28 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
     const productname = this.pendingVisualizerProductName;
     this.pendingVisualizerProductName = null;
     this.setupVisualizer(productname);
+    if (this.pendingAccessoriesPreviewUpdate) {
+      this.pendingAccessoriesPreviewUpdate = false;
+      setTimeout(() => this.updateAccessoriesPreviewImage(), 0);
+    }
   }
 
   private setupVisualizer(productname: string): void {
+
     if (!this.canvasRef || !this.containerRef) {
-      const fallbackName = (productname || this.productname || this.ecomproductname || '').trim();
-      if (fallbackName) {
-        this.pendingVisualizerProductName = fallbackName;
-      }
+      this.pendingVisualizerProductName = productname;
       return;
     }
-    this.pendingVisualizerProductName = null;
+    const finalizeSetup = () => {
+      this.ngZone.runOutsideAngular(() => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            this.ngZone.run(() => this.markCanvasReady());
+          });
+        });
+      });
+      setTimeout(() => this.onWindowResize(), 0);
+    };
 
     const modelInfo = this.resolveModelInfoFromAvailableNames(productname);
     this.has3DModel = !!modelInfo;
@@ -873,20 +901,17 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
     } else {
       this.disable3DForMissingModel();
     }
-    this.ngZone.runOutsideAngular(() => {
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          this.ngZone.run(() => this.markCanvasReady());
-        });
-      });
-    });
-    setTimeout(() => this.onWindowResize(), 0);
+    finalizeSetup();
   }
 
   private setup2DVisualizer(): void {
     this.threeService.initialize2d(this.canvasRef, this.containerRef.nativeElement);
     this.applyPatternRepeatSettings();
     this.update2DTexturesForSelection();
+    if (this.pendingAccessoriesPreviewUpdate) {
+      this.pendingAccessoriesPreviewUpdate = false;
+      setTimeout(() => this.updateAccessoriesPreviewImage(), 0);
+    }
     this.ngZone.runOutsideAngular(() => {
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
@@ -961,8 +986,9 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
       if (!this.is3DOn) {
         this.is3DOn = true;
         this.setupVisualizer(this.productname);
-        if (this.background_color_image_url) {
-          this.threeService.updateTextures(this.background_color_image_url);
+        const threeTextureUrl = this.getActiveThreeTextureUrl();
+        if (threeTextureUrl) {
+          this.threeService.updateTextures(threeTextureUrl);
         }
       }
       return;
@@ -972,8 +998,9 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
       this.dismiss3DViewPopup();
     }
     this.setupVisualizer(this.productname);
-    if (this.is3DOn && this.background_color_image_url) {
-      this.threeService.updateTextures(this.background_color_image_url);
+    const threeTextureUrl = this.getActiveThreeTextureUrl();
+    if (this.is3DOn && threeTextureUrl) {
+      this.threeService.updateTextures(threeTextureUrl);
     }
      this.registerProductIcon();
     if (this.is3DOn) {
@@ -984,6 +1011,10 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
       this.update2DContainerHeightFromFrame();
     }
     setTimeout(() => this.onWindowResize(), 0);
+  }
+
+  get canShowVisualizerViewToggle(): boolean {
+    return this.show_image_icons && this.has3DModel;
   }
 
   dismiss3DViewPopup(): void {
@@ -1071,8 +1102,9 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
       if (!this.is3DOn) {
         this.is3DOn = true;
         this.setupVisualizer(this.productname);
-        if (this.background_color_image_url) {
-          this.threeService.updateTextures(this.background_color_image_url);
+        const threeTextureUrl = this.getActiveThreeTextureUrl();
+        if (threeTextureUrl) {
+          this.threeService.updateTextures(threeTextureUrl);
         }
       }
       const el: any = wrapper;
@@ -1137,12 +1169,167 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
     return (name || '').replace(/\s+/g, '').toLowerCase();
   }
 
+  private toRouteNumber(value: any): number {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  }
+
+  private getAccessoriesRouteOptionValue(): number | string | '' {
+    const rawValue = String(this.chosenAccessoriesOptionId || '').trim();
+    if (!rawValue) {
+      return '';
+    }
+
+    const numericValue = Number(rawValue);
+    return Number.isFinite(numericValue) ? numericValue : rawValue;
+  }
+
+  private initializeAccessoriesRouteSelections(params: any): void {
+    const isAccessoriesRoute =
+      Number(this.category) === 2 &&
+      String(params?.fabric || '').trim().toLowerCase() !== 'single_view';
+
+    if (!isAccessoriesRoute) {
+      this.chosenAccessoriesFieldId = 0;
+      this.chosenAccessoriesOptionId = '';
+      return;
+    }
+
+    this.chosenAccessoriesFieldId = this.toRouteNumber(params?.fabric_id);
+    this.chosenAccessoriesOptionId = String(params?.pricing_group || '').trim();
+  }
+
+  private isAccessoriesRouteDrivenSelection(field: ProductField | null | undefined): boolean {
+    if (!field) {
+      return false;
+    }
+
+    return (
+      Number(this.category) === 2 &&
+      String(this.routeParams?.fabric || '').trim().toLowerCase() !== 'single_view' &&
+      this.chosenAccessoriesFieldId > 0 &&
+      Number(field.fieldid) === this.chosenAccessoriesFieldId &&
+      String(this.chosenAccessoriesOptionId || '').trim().length > 0
+    );
+  }
+
+  private resolveFieldLevel(field: ProductField | null | undefined, fallback = 1): number {
+    const levels = [field?.level, field?.fieldlevel]
+      .map(level => Number(level))
+      .filter(level => Number.isFinite(level) && level > 0);
+
+    return levels.length ? Math.max(...levels) : fallback;
+  }
+
+  private isMaterialCurtainColorField(field: ProductField | null | undefined): boolean {
+    const level = this.resolveFieldLevel(field);
+    return this.normalizeFieldName(field?.fieldname) === this.curtainColorKey &&
+      (Number(field?.fieldtypeid) === 20 || (Number(field?.fieldtypeid) === 5 && level === 2));
+  }
+
+  private isRouteDrivenMaterialColorField(field: ProductField | null | undefined): boolean {
+    const level = this.resolveFieldLevel(field);
+    return Number(field?.fieldtypeid) === 20 ||
+      ((Number(field?.fieldtypeid) === 5 || Number(field?.fieldtypeid) === 21) && level === 2);
+  }
+
+  private isRouteDrivenMaterialField(field: ProductField | null | undefined): boolean {
+    const level = this.resolveFieldLevel(field);
+    return (Number(field?.fieldtypeid) === 5 || Number(field?.fieldtypeid) === 21) && level === 1;
+  }
+
+  private getInitialOptionValueForField(field: ProductField | null | undefined, params: any): any {
+    if (!field) {
+      return '';
+    }
+
+    if (this.isAccessoriesRouteDrivenSelection(field)) {
+      return this.getAccessoriesRouteOptionValue();
+    }
+
+    if (this.isShutterColorSelectionField(field) || this.isRouteDrivenMaterialColorField(field)) {
+      return +params.color_id || '';
+    }
+
+    if (field.fieldtypeid === 3 && field.selection == 1) {
+      return field.optiondefault
+        ? field.optiondefault.toString().split(',').filter((val: string) => val !== '').map(Number)
+        : [];
+    }
+
+    if (this.isRouteDrivenMaterialField(field)) {
+      return +params.fabric_id || '';
+    }
+
+    return (field.optiondefault !== undefined && field.optiondefault !== null && field.optiondefault !== '')
+      ? Number(field.optiondefault)
+      : '';
+  }
+
+  private getActiveThreeTextureUrl(fallbackUrl: string = ''): string {
+    return String(this.curtainTextureOverrideUrlFor3D || '').trim() ||
+      String(fallbackUrl || '').trim() ||
+      String(this.background_color_image_url || '').trim();
+  }
+
+  private resolveOptionImageUrl(option?: ProductOption | null | undefined): string {
+    const optionImage = String(option?.optionimage || '').trim();
+    return optionImage ? `${this.apiUrl}/api/public${optionImage}` : '';
+  }
+
+  getOptionDisplayImageUrl(_field: ProductField | null | undefined, option?: ProductOption | null | undefined): string {
+    if (!option) {
+      return '';
+    }
+
+    return this.resolveOptionImageUrl(option);
+  }
+
+  private getSelectedOptionForField(field: ProductField | null | undefined): ProductOption | null {
+    if (!field) {
+      return null;
+    }
+
+    const options = this.option_data[field.fieldid] || field.optionsvalue || [];
+    if (!Array.isArray(options) || options.length === 0) {
+      return null;
+    }
+
+    const controlValue = this.orderForm?.get(`field_${field.fieldid}`)?.value;
+    const selectedValue = Array.isArray(controlValue)
+      ? controlValue[controlValue.length - 1]
+      : controlValue;
+    const normalizedSelectedValue = String(selectedValue ?? field.optionid ?? field.optiondefault ?? '').trim();
+    if (!normalizedSelectedValue) {
+      return null;
+    }
+
+    return options.find((option: any) => `${option?.optionid ?? ''}` === normalizedSelectedValue) || null;
+  }
+
+  private shouldShowRelatedProductFrame(): boolean {
+    const categoryId = Number(this.category || 0);
+    if ([2, 5].includes(categoryId)) {
+      return false;
+    }
+
+    const nameCandidates = [this.productname, this.ecomproductname, this.productslug]
+      .map(value => String(value || '').trim().toLowerCase())
+      .filter(Boolean);
+
+    if (categoryId === 4 && nameCandidates.some(name => name.includes('door'))) {
+      return false;
+    }
+
+    return true;
+  }
   private isShutterColorSelectionField(field: any): boolean {
     if (Number(this.category) !== 5 || Number(field?.fieldtypeid) !== 3) {
       return false;
     }
     const normalizedName = this.normalizeFieldName(field?.fieldname);
     return this.color_field_names.includes(normalizedName) || this.hinge_color_field_names.includes(normalizedName);
+
   }
 
   private markDerivedDirty(): void {
@@ -1151,7 +1338,7 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
 
   private refreshDerivedCollections(): void {
     const fields = (this.parameters_data || []).filter((field) => {
-      const level = field.level ?? field.fieldlevel;
+      const level = this.resolveFieldLevel(field);
       const normalizedName = this.normalizeFieldName(field.fieldname);
 
       const isCurtainOrFrame =
@@ -1201,7 +1388,7 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
         return this.selected_curtain_option === optionId;
       }
     }
-    const level = field.level ?? field.fieldlevel;
+    const level = this.resolveFieldLevel(field);
     if ((field.fieldtypeid === 5 && level === 2) || field.fieldtypeid === 20) {
       return this.selected_img_option === option.optionid;
     }
@@ -1210,8 +1397,8 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
 
   onFullscreenColorSelect(option: any, field: ProductField): void {
     this.onImageClick(option, field);
-    const url = this.resolveTextureUrl(option);
     const normalizedName = this.normalizeFieldName(field.fieldname);
+    const url = this.resolveTextureUrl(option);
 
     if (!url || !this.is3DOn) {
       return;
@@ -1225,27 +1412,34 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
 
     if (field.fieldtypeid === 3 && normalizedName === this.curtainColorKey) {
       this.selected_curtain_option = Number(option.optionid) || 0;
+      this.curtainTextureOverrideUrlFor3D = url;
     }
 
-    const level = field.level ?? field.fieldlevel;
+    const level = this.resolveFieldLevel(field);
     if ((field.fieldtypeid === 5 && level === 2) || field.fieldtypeid === 20) {
       this.selected_img_option = option.optionid;
       this.selected_color_option = option;
+      if (this.isMaterialCurtainColorField(field)) {
+        this.curtainTextureOverrideUrlFor3D = url;
+      } else {
+        this.curtainTextureOverrideUrlFor3D = '';
+      }
     }
 
-    this.threeService.updateTextures(url);
+    this.threeService.updateTextures(this.getActiveThreeTextureUrl(url));
   }
 
   private refreshFullscreenTexture(): void {
-    const url = this.resolveTextureUrl(this.selected_color_option);
+    const url = this.getActiveThreeTextureUrl(this.resolveTextureUrl(this.selected_color_option));
     if (url) {
       this.threeService.updateTextures(url);
     }
   }
 
   private resolveTextureUrl(option?: any): string {
-    if (option?.optionimage) {
-      return this.apiUrl + '/api/public' + option.optionimage;
+    const optionImageUrl = this.resolveOptionImageUrl(option);
+    if (optionImageUrl) {
+      return optionImageUrl;
     }
     if (this.background_color_image_url) {
       return this.background_color_image_url;
@@ -1256,13 +1450,21 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
   // Adjusts the 2D container height on mobile/tablet to match the frame image aspect ratio
   private update2DContainerHeightFromFrame(): void {
     try {
-      if (!this.mainframe || this.is3DOn) return;
-      // Only apply on mobile/tablet
-    
+      const frameSrc = this.mainframe;
+      if (!frameSrc || this.is3DOn) return;
       const hostEl = this.mainImgRef?.nativeElement;
       if (!hostEl) return;
+
+      // Accessories use a fixed preview card height; don't override it from image aspect ratio.
+      if (this.category === 2) {
+        hostEl.style.removeProperty('height');
+        if (this.containerRef) {
+          this.threeService.onResize(this.containerRef.nativeElement);
+        }
+        return;
+      }
+
       const img = new Image();
-      const frameSrc = this.mainframe;
       img.onload = () => {
         const w = img.naturalWidth || img.width;
         const h = img.naturalHeight || img.height;
@@ -1512,6 +1714,7 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
     this.isLoading = true;
     this.isCanvasReady = false;
     this.optionsLoaded = false;
+    this.curtainTextureOverrideUrlFor3D = '';
     this.updateSkeletonState();
     this.errorMessage = null;
     const preloadedProductData = this.productPreloadService.consume(params?.product_id);
@@ -1542,6 +1745,7 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
           this.registerProductIcon();
             
           this.productdescription = data.pi_productdescription || '';
+          this.accessoriesMetaDescription = '';
           this.pei_prospec = data.pei_prospec || '';
           this.safeProductDescription = this.toSafeHtml(this.productdescription);
           this.safePeiProspec = this.toSafeHtml(this.pei_prospec);
@@ -1570,6 +1774,13 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
             console.error('Error parsing pi_backgroundimage:', e);
             productBgImages = [];
           }
+          let productVisualizerImages: string[] = [];
+          try {
+            productVisualizerImages = JSON.parse(data.pi_productimage || '[]');
+          } catch (e) {
+            console.error('Error parsing pi_productimage:', e);
+            productVisualizerImages = [];
+          }
 
           let productDefaultImage: any = {};
           let ecomProductName = '';
@@ -1592,6 +1803,9 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
           const defaultImageSettings = productDefaultImage?.defaultimage || {};
           const defaultFrameFilename = defaultImageSettings?.backgrounddefault || '';
           const frameDefaultFilename = defaultImageSettings?.framedefault || '';
+          const visualizerImages = productBgImages;
+          this.mainframe = '';
+          this.frame_default_url = '';
           let frameFullUrl = '';
           frameImages.forEach(imgPath => {
             const isDefault = frameDefaultFilename && imgPath.includes(frameDefaultFilename);
@@ -1608,7 +1822,7 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
             }
           });
 
-          this.product_img_array = productBgImages.map(imgFilename => {
+          this.product_img_array = visualizerImages.map(imgFilename => {
             const isDefault = defaultFrameFilename && imgFilename.includes(defaultFrameFilename);
             const pathParts = imgFilename.split('/');
             const filename = pathParts.pop() || '';
@@ -1630,6 +1844,10 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
             firstImage.is_default = true;
           }
 
+          if (this.category === 2 && this.mainframe) {
+            this.accessoriesPreviewImageUrl = this.mainframe;
+          }
+
           // Precompute composed thumbnails
           this.prepareFrameThumbnails();
           this.setupVisualizer(this.productname || ecomProductName);
@@ -1643,8 +1861,7 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
           this.markDerivedDirty();
           this.apiUrl = params.api_url;
           this.routeParams = params;
-        this.chosenAccessoriesFieldId = this.routeParams.fabric_id;
-        this.chosenAccessoriesOptionId = this.routeParams.pricing_group;
+          this.initializeAccessoriesRouteSelections(params);
           this.netpricecomesfrom = response.netpricecomesfrom;
           this.costpricecomesfrom = response.costpricecomesfrom;
           this.initializeFormControls();
@@ -1655,7 +1872,7 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
           this.dropField = this.parameters_data.find(f => [9, 10, 12, 32].includes(f.fieldtypeid));
           this.unitField = this.parameters_data.find(f => f.fieldtypeid === 34);
           this.get_freesample();
-		      this.show_image_icons = true;
+		      this.show_image_icons = this.category !== 2;
           if(2 == this.category){
                 this.show_image_icons = false;
           }
@@ -1761,19 +1978,20 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
     };
 
     this.parameters_data.forEach(field => {
-      field.level = 1;
+      field.level = this.resolveFieldLevel(field);
       if (field.showfieldecomonjob == 1) {
         const validators = [];
         if (field.mandatory == 1) {
           validators.push(Validators.required);
         }
 
-        if (this.get_field_type_name(field.fieldtypeid) === 'number' && field.numeric_setcondition == 1) {
-          if (field.numeric_minvalue !== null && field.numeric_minvalue !== undefined) {
-            validators.push(Validators.min(field.numeric_minvalue));
+        if (this.get_field_type_name(field.fieldtypeid) === 'number' && this.hasNumericMinMax(field)) {
+          const numericRange = this.getNumericRange(field);
+          if (numericRange.min !== null) {
+            validators.push(Validators.min(numericRange.min));
           }
-          if (field.numeric_maxvalue !== null && field.numeric_maxvalue !== undefined) {
-            validators.push(Validators.max(field.numeric_maxvalue));
+          if (numericRange.max !== null) {
+            validators.push(Validators.max(numericRange.max));
           }
         }
 
@@ -1829,6 +2047,87 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
     });
   }
 
+  hasNumericMinMax(field: ProductField): boolean {
+    return this.getNumericRange(field).isConfigured;
+  }
+
+  getNumericMinValue(field: ProductField): number | null {
+    const numericRange = this.getNumericRange(field);
+    return numericRange.isConfigured ? numericRange.min : null;
+  }
+
+  getNumericMaxValue(field: ProductField): number | null {
+    const numericRange = this.getNumericRange(field);
+    return numericRange.isConfigured ? numericRange.max : null;
+  }
+
+  getNumericRangePlaceholder(field: ProductField): string | null {
+    const numericRange = this.getNumericRange(field);
+    if (!numericRange.isConfigured) {
+      return null;
+    }
+
+    if (numericRange.min !== null && numericRange.max !== null) {
+      return `Between ${numericRange.min} and ${numericRange.max}`;
+    }
+
+    if (numericRange.min !== null) {
+      return `Minimum ${numericRange.min}`;
+    }
+
+    if (numericRange.max !== null) {
+      return `Maximum ${numericRange.max}`;
+    }
+
+    return null;
+  }
+
+  getNumericRangeHint(field: ProductField): string | null {
+    const numericRange = this.getNumericRange(field);
+    if (!numericRange.isConfigured) {
+      return null;
+    }
+
+    if (numericRange.min !== null && numericRange.max !== null) {
+      return `Min: ${numericRange.min}, Max: ${numericRange.max}`;
+    }
+
+    if (numericRange.min !== null) {
+      return `Min: ${numericRange.min}`;
+    }
+
+    if (numericRange.max !== null) {
+      return `Max: ${numericRange.max}`;
+    }
+
+    return null;
+  }
+
+  private getNumericRange(field: ProductField): { min: number | null; max: number | null; isConfigured: boolean } {
+    if (field.numeric_setcondition != 1) {
+      return { min: null, max: null, isConfigured: false };
+    }
+
+    const min = this.parseNumericLimit(field.numeric_minvalue);
+    const max = this.parseNumericLimit(field.numeric_maxvalue);
+    const isZeroZeroRange = min === 0 && max === 0;
+
+    return {
+      min,
+      max,
+      isConfigured: !isZeroZeroRange && (min !== null || max !== null)
+    };
+  }
+
+  private parseNumericLimit(value: unknown): number | null {
+    if (value === null || value === undefined || value === '') {
+      return null;
+    }
+
+    const parsedValue = Number(value);
+    return Number.isFinite(parsedValue) ? parsedValue : null;
+  }
+
   /**
    * Load top-level option data for fields that require it (3,5,20 etc.)
    */
@@ -1845,11 +2144,11 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
 
         this.parameters_data.forEach((field: ProductField) => {
           // top-level select-like fields that need optionlist fetch
-          if ([3, 5, 20, 21].includes(field.fieldtypeid)) {
+          if ([3, 5, 20, 21, 25].includes(field.fieldtypeid)) {
             let matrial = 0;
             let filter = '';
 
-            if (field.fieldtypeid === 3) {
+            if (field.fieldtypeid === 3 || field.fieldtypeid === 25) {
               matrial = 0;
               filter = filterresponseData.optionarray[field.fieldid];
             } else if (field.fieldtypeid === 5) {
@@ -1960,26 +2259,11 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
           const control = this.orderForm.get(`field_${field.fieldid}`);
 
           if (control) {
-            let valueToSet: any;
             // Set option default in Accessories type on page load.
-            if('single_view' != this.routeParams?.fabric && 2 == this.category && this.chosenAccessoriesFieldId == field.fieldid){
-                field.optiondefault = this.chosenAccessoriesOptionId;
+            if (this.isAccessoriesRouteDrivenSelection(field)) {
+              field.optiondefault = String(this.chosenAccessoriesOptionId);
             }
-            if (this.isShutterColorSelectionField(field)) {
-              valueToSet = +params.color_id || '';
-            } else if (field.fieldtypeid === 3 && field.selection == 1) {
-              valueToSet = field.optiondefault
-                ? field.optiondefault.toString().split(',').filter((val: string) => val !== '').map(Number)
-                : [];
-            } else if (field.fieldtypeid === 20) {
-              valueToSet = +params.color_id || '';
-            } else if (field.fieldtypeid === 5 || field.fieldtypeid === 21) {
-              valueToSet = +params.fabric_id || '';
-            } else {
-              valueToSet = (field.optiondefault !== undefined && field.optiondefault !== null && field.optiondefault !== '')
-                ? Number(field.optiondefault)
-                : '';
-            }
+            const valueToSet = this.getInitialOptionValueForField(field, params);
             control.setValue(valueToSet, { emitEvent: false });
             if (valueToSet !== null && valueToSet !== '' && valueToSet !== undefined) {
               setTimeout(() => this.handleOptionSelectionChange(params, field, valueToSet, true), 0);
@@ -1990,12 +2274,13 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
         this.parameters_data = this.parameters_data.filter((field: ProductField) => {
           if ([34, 17, 13, 4].includes(field.fieldtypeid)) {
             return Array.isArray(field.optionsvalue) && field.optionsvalue.length > 0;
-          } else if ([3, 5, 20, 21].includes(field.fieldtypeid)) {
+          } else if ([3, 5, 20, 21, 25].includes(field.fieldtypeid)) {
             return this.option_data[field.fieldid]?.length > 0;
           }
           return true;
         });
         this.markDerivedDirty();
+        this.updateAccessoriesPreviewImage();
 
         return true;
       }),
@@ -2011,13 +2296,23 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
    * Responsible for clearing existing subfields and re-loading as necessary.
    */
   private handleOptionSelectionChange(params: any, field: ProductField, value: any, isInitial: boolean = false): void {
+    this.handleOptionSelectionChange$(params, field, value, isInitial)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe();
+  }
 
-    if (!field) return;
+  private handleOptionSelectionChange$(params: any, field: ProductField, value: any, isInitial: boolean = false): Observable<any> {
+
+    if (!field) {
+      return of(null);
+    }
+    const normalizedFieldName = this.normalizeFieldName(field.fieldname);
     this.removeSelectedOptionData([field]);
     if (value === null || value === undefined || value === '') {
       if ((field.fieldtypeid === 5 && field.level == 1) || (field.fieldtypeid === 21 && field.level == 1)) {
         this.fabricid = 0;
         this.colorid = 0;
+        this.curtainTextureOverrideUrlFor3D = '';
         this.updateMinMaxValidators(false);
         this.background_color_image_url = "";
         this.invalidateFrameThumbnails();
@@ -2026,6 +2321,7 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
       }
       if ((field.fieldtypeid === 5 && field.level == 2) || field.fieldtypeid === 20 || (field.fieldtypeid === 21 && field.level == 2)) {
         this.colorid = 0;
+        this.curtainTextureOverrideUrlFor3D = '';
         this.updateMinMaxValidators(false);
         this.background_color_image_url = "";
         this.invalidateFrameThumbnails();
@@ -2036,61 +2332,90 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
         this.get_relatedproduct_data();
       }
       this.updateFieldValues(field, null, 'valueChangedToEmpty');
+
+      if (field.fieldtypeid === 3 && normalizedFieldName === this.curtainColorKey) {
+        this.curtainTextureOverrideUrlFor3D = '';
+      }
+
+      this.updateProductTitle();
+
+
       this.clearExistingSubfields(field.fieldid, field.allparentFieldId);
       this.get_freesample();
       this.setShutterObject(field,null);
    
-      return;
+      return of(null);
     }
 
     this.clearExistingSubfields(field.fieldid, field.allparentFieldId);
 
     const options = this.option_data[field.fieldid];
-    if (!options || options.length === 0) return;
+    if (!options || options.length === 0) {
+      return of(null);
+    }
 
     if (Array.isArray(value)) {
       const selectedOptions = options.filter(opt => value.includes(opt.optionid));
-      if (selectedOptions.length === 0) return;
+      if (selectedOptions.length === 0) {
+        return of(null);
+      }
 
-      from(selectedOptions).pipe(
+      return from(selectedOptions).pipe(
         mergeMap(option => this.processSelectedOption(params, field, option)),
         toArray(),
         takeUntil(this.destroy$)
-      ).subscribe(() => {
-        // Accessories Type.
-        if('single_view' != this.routeParams?.fabric && 2 == this.category){
-            const selected_accessories_data = this.option_data[this.chosenAccessoriesFieldId];
-            if(selected_accessories_data.length > 0){
-                var chosen_accessories_list:any = [];
-                if(selected_accessories_data){
-                  chosen_accessories_list = selected_accessories_data.filter(opt => opt.optionid == this.chosenAccessoriesOptionId);
-                }
-                if(chosen_accessories_list[0].optionimage){
-                  this.threeService.updateTextures2d(this.apiUrl + '/api/public' + chosen_accessories_list[0].optionimage, ""); 
-                }else{
-                  this.threeService.updateTextures2d("assets/no-image.jpg", "");
-                }
+      ).pipe(
+        tap(() => {
+          this.updateAccessoriesPreviewImage();
+          if(this.category == 5){
+            const chosenOptions = selectedOptions.length ? selectedOptions[selectedOptions.length - 1] : null;
+            this.setShutterObject(field,chosenOptions);
           }
-      }
-        if(this.category == 5){
-          const chosenOptions = selectedOptions.length ? selectedOptions[selectedOptions.length - 1] : null;
-          this.setShutterObject(field,chosenOptions);
-        }
-        this.updateFieldValues(field, selectedOptions, 'Array.isArrayOptions');
-        this.cd.markForCheck();
-      });
+          this.updateFieldValues(field, selectedOptions, 'Array.isArrayOptions');
+          this.cd.markForCheck();
+        }),
+        catchError(err => {
+          console.error('Error handling option selection change:', err);
+          return of(null);
+        }),
+        finalize(() => {
+          if(2 == this.category && 'single_view' != this.routeParams?.fabric){
+            this.updateProductTitle();
+          }
+        })
+      );
 
     } else {
       const selectedOption = options.find(opt => `${opt.optionid}` === `${value}`);
-      if (!selectedOption) return;
+      if (!selectedOption) {
+        return of(null);
+      }
       
-      const canUpdate = !isInitial || ((field.optiondefault && params.color_id) || (this.isShutterColorSelectionField(field) && params.color_id));
+
+      const canUpdate = !isInitial || (
+        !!params.color_id &&
+        (
+          !!field.optiondefault ||
+          this.isShutterColorSelectionField(field) ||
+          this.isRouteDrivenMaterialColorField(field)
+        )
+      );
       const normalizedFieldName = this.normalizeFieldName(field.fieldname);
+
+      if (
+        this.category === 2 &&
+        'single_view' !== this.routeParams?.fabric &&
+        this.chosenAccessoriesFieldId == field.fieldid
+      ) {
+        this.chosenAccessoriesOptionId = String(selectedOption.optionid || '');
+      }
+
       const isMaterialField = (field.fieldtypeid === 5 || field.fieldtypeid === 21) && field.level == 1;
 
       if (!isInitial && isMaterialField) {
         this.colorid = 0;
         this.colorname = '';
+        this.curtainTextureOverrideUrlFor3D = '';
         this.background_color_image_url = '';
         this.invalidateFrameThumbnails();
         this.resetFrameToDefault();
@@ -2108,11 +2433,20 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
         this.colorname = selectedOption.optionname;
         this.updateProductTitle();
       }
-      if (canUpdate && ((field.fieldtypeid === 5 && field.level == 2) || field.fieldtypeid === 20) && selectedOption.optionimage) {
-        this.background_color_image_url = this.apiUrl + '/api/public' + selectedOption.optionimage;
+
+      const canUseMaterialImageForVisualizer =
+        (field.fieldtypeid === 5 && field.level == 2) || field.fieldtypeid === 20;
+
+      if (canUpdate && canUseMaterialImageForVisualizer && selectedOption.optionimage) {
+        this.background_color_image_url = this.resolveOptionImageUrl(selectedOption);
+        if (this.isMaterialCurtainColorField(field)) {
+          this.curtainTextureOverrideUrlFor3D = this.background_color_image_url;
+        } else {
+          this.curtainTextureOverrideUrlFor3D = '';
+        }
         this.get_freesample();
         if (this.is3DOn) {
-          this.threeService.updateTextures(this.background_color_image_url);
+          this.threeService.updateTextures(this.getActiveThreeTextureUrl(this.background_color_image_url));
         } else {
           this.update2DTexturesForSelection();
         }
@@ -2123,7 +2457,9 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
 
       if (canUpdate && field.fieldtypeid === 3 && normalizedFieldName === this.curtainColorKey && selectedOption.optionimage) {
         this.selected_curtain_option = Number(selectedOption.optionid) || 0;
-        this.threeService.updateTextures(this.apiUrl + '/api/public' + selectedOption.optionimage);
+        const curtainImageUrl = this.resolveOptionImageUrl(selectedOption);
+        this.curtainTextureOverrideUrlFor3D = curtainImageUrl;
+        this.threeService.updateTextures(this.getActiveThreeTextureUrl(curtainImageUrl));
         this.CurtainLabelName = field.fieldname;
       }
       if (canUpdate && field.fieldtypeid === 3 && normalizedFieldName === this.frameColorKey && selectedOption.optionimage) {
@@ -2131,21 +2467,7 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
         this.threeService.updateFrame(this.apiUrl + '/api/public' + selectedOption.optionimage);
         this.FrameLabelName = field.fieldname;
       }
-      // Accessories Type.
-      if('single_view' != this.routeParams?.fabric && 2 == this.category){
-            const selected_accessories_data = this.option_data[this.chosenAccessoriesFieldId];
-            if(selected_accessories_data.length > 0){
-                var chosen_accessories_list:any = [];
-                if(selected_accessories_data){
-                  chosen_accessories_list = selected_accessories_data.filter(opt => opt.optionid == this.chosenAccessoriesOptionId);
-                }
-                if(chosen_accessories_list[0].optionimage){
-                  this.threeService.updateTextures2d(this.apiUrl + '/api/public' + chosen_accessories_list[0].optionimage, ""); 
-                }else{
-                  this.threeService.updateTextures2d("assets/no-image.jpg", "");
-                }
-          }
-      }
+      this.updateAccessoriesPreviewImage();
       const shouldUpdatePriceGroup = (field.fieldtypeid === 5 && field.level == 1 && selectedOption.pricegroupid) || field.fieldtypeid === 20 || (field.fieldtypeid === 21 && field.level == 1);
       let preSublist$ = of(null);
 
@@ -2186,12 +2508,11 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
           );
       }
 
-      preSublist$
+      return preSublist$
         .pipe(
           switchMap(() => this.processSelectedOption(params, field, selectedOption)),
-          takeUntil(this.destroy$)
-        )
-        .subscribe(() => {
+          takeUntil(this.destroy$),
+          tap(() => {
           if (!shouldUpdatePriceGroup) {
             this.updateFieldValues(field, selectedOption, 'restOption');
           }
@@ -2218,10 +2539,17 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
              this.setShutterImage();
           }
           this.cd.markForCheck();
-        });
-    }
-    if(2 == this.category && 'single_view' != this.routeParams?.fabric){
-      this.updateProductTitle();
+          }),
+          catchError(err => {
+            console.error('Error handling option selection change:', err);
+            return of(null);
+          }),
+          finalize(() => {
+            if(2 == this.category && 'single_view' != this.routeParams?.fabric){
+              this.updateProductTitle();
+            }
+          })
+        );
     }
   }
   buildVisualizerUrl(product: any) {
@@ -2233,29 +2561,18 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
     return `${this.siteurl}/visualizer/${this.product_id}/${slug1}/${slug2}/${product.fd_id}/${product.cd_id}/${product.groupid}/${product.supplierid}/${cartProductId}`;
   }
   get canGoBackToListing(): boolean {
-    const isListingCategory = this.category === 3 || this.category === 4;
-    if (!isListingCategory) {
-      return false;
-    }
-
-    if (this.listingReturnUrl) {
-      return true;
-    }
-    const productId = this.route.snapshot.params['product_id'] || this.routeParams?.product_id || this.product_id;
-    return !!productId;
+    if (this.listingReturnUrl) return true;
+    return typeof window !== 'undefined' && window.history.length > 1;
   }
 
   goBackToListing(): void {
     if (this.listingReturnUrl) {
-      if (typeof window !== 'undefined' && window.history.length > 1) {
-        window.history.back();
-      } else {
-        this.router.navigateByUrl(this.listingReturnUrl);
-      }
+      this.router.navigateByUrl(this.listingReturnUrl);
       return;
     }
-
-    this.router.navigate(this.getListingRouteCommands());
+    if (typeof window !== 'undefined' && window.history.length > 1) {
+      window.history.back();
+    }
   }
 
   private getListingRouteCommands(): any[] {
@@ -2291,7 +2608,8 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
     } else {
       var colorid = "";
     }
-    this.apiService.getminandmax(this.routeParams, colorid, this.unittype, Number(this.pricegroup), this.fabricFieldType)
+    const fieldTypeIdForMinMax: number | string = colorid === '0' ? '' : this.fabricFieldType;
+    this.apiService.getminandmax(this.routeParams, colorid, this.unittype, Number(this.pricegroup), fieldTypeIdForMinMax)
       .pipe(takeUntil(this.destroy$))
       .subscribe(minmaxdata => {
         const data = minmaxdata?.data;
@@ -2515,10 +2833,13 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
   private update2DTexturesForSelection(): void {
     if (!this.threeService) return;
     const useBackgroundOnly = this.isBackgroundSelectedInCarousel;
-    const frameUrl = useBackgroundOnly ? this.background_color_image_url : this.mainframe;
+    const hasFrame = !!this.mainframe;
+
+    const renderBackgroundOnly = useBackgroundOnly || !hasFrame;
+    const frameUrl = renderBackgroundOnly ? this.background_color_image_url : this.mainframe;
     if (!frameUrl) return;
-    const backgroundUrl = useBackgroundOnly ? '' : this.background_color_image_url;
-    this.threeService.setZoomHoleEnabled(!useBackgroundOnly);
+    const backgroundUrl = renderBackgroundOnly ? '' : this.background_color_image_url;
+    this.threeService.setZoomHoleEnabled(!renderBackgroundOnly);
     this.threeService.setFullCanvasZoom(false);
     this.threeService.updateTextures2d(frameUrl, backgroundUrl || '');
     this.update2DContainerHeightFromFrame();
@@ -2562,8 +2883,9 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
   private processSelectedOption(params: any, parentField: ProductField, option: ProductOption): Observable<any> {
     if (!option?.subdatacount || option.subdatacount <= 0) return of(null);
 
-    const parentLevel = parentField.level || 1;
+    const parentLevel = this.resolveFieldLevel(parentField);
     if (parentLevel >= this.MAX_NESTING_LEVEL) return of(null);
+    const masterParentFieldId = parentField.masterparentfieldid || parentField.fieldid;
 
     return this.apiService.sublist(
       params,
@@ -2571,7 +2893,7 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
       parentField.fieldtypeid,
       option.fieldoptionlinkid,
       option.optionid,
-      parentField.masterparentfieldid,
+      masterParentFieldId,
       this.supplier_id,
       this.recipeid
     ).pipe(
@@ -2582,7 +2904,7 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
 
         // filter to only fields that we know how to handle
         const relevant = sublist.filter((subfield: ProductField) =>
-          [3, 5, 20, 21, 18, 6].includes(subfield.fieldtypeid)
+          [3, 5, 20, 21, 25, 18, 6].includes(subfield.fieldtypeid)
         );
 
         if (relevant.length === 0) return of(null);
@@ -2642,6 +2964,10 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
 
     this.addSubfieldFormControlSafe(subfieldForState);
 
+    const existingResponseOptions = Array.isArray(subfieldForState.optionsvalue)
+      ? subfieldForState.optionsvalue
+      : [];
+
     const children$: Observable<any> = (Array.isArray(apiChildren) && apiChildren.length > 0)
       ? from(apiChildren).pipe(
         concatMap((child: ProductField) => this.processSubfield(params, child, subfieldForState, level + 1)),
@@ -2649,8 +2975,14 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
       )
       : of(null);
 
+    const shouldRefreshExistingOptions = existingResponseOptions.length > 0
+      && this.shouldRefreshSubfieldOptionsForPrices(existingResponseOptions);
+
     const options$: Observable<any> = subfieldForState.field_has_sub_option
+      && (existingResponseOptions.length === 0 || shouldRefreshExistingOptions)
       ? this.loadSubfieldOptions(params, subfieldForState)
+      : existingResponseOptions.length > 0
+      ? this.useExistingSubfieldOptions(params, subfieldForState, existingResponseOptions)
       : of(null);
 
     return children$.pipe(
@@ -2660,6 +2992,51 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
         this.removeFieldSafely(subfieldForState.fieldid, subfieldForState.allparentFieldId);
         return of(null);
       })
+      );
+  }
+
+  private useExistingSubfieldOptions(
+    params: any,
+    subfield: ProductField,
+    responseOptions: ProductOption[]
+  ): Observable<any> {
+    const filteredOptions = Array.isArray(responseOptions)
+      ? responseOptions.filter((opt: any) =>
+        opt?.availableForEcommerce === undefined || opt?.availableForEcommerce === 1
+      )
+      : [];
+
+    if (filteredOptions.length === 0) {
+      this.removeFieldSafely(subfield.fieldid, subfield.allparentFieldId);
+      return of(null);
+    }
+
+    this.option_data[subfield.fieldid] = filteredOptions;
+    this.filteredOptions[subfield.fieldid] = [...filteredOptions];
+    this.markDerivedDirty();
+
+    if (!this.searchCtrl[subfield.fieldid]) {
+      this.searchCtrl[subfield.fieldid] = new FormControl('');
+    }
+
+    const control = this.orderForm.get(`field_${subfield.fieldid}`);
+    if (control) {
+      const valueToSet = this.getInitialOptionValueForField(subfield, params);
+
+      control.setValue(valueToSet, { emitEvent: false });
+
+      if (valueToSet !== null && valueToSet !== '' && (!Array.isArray(valueToSet) || valueToSet.length > 0)) {
+        setTimeout(() => this.handleOptionSelectionChange(params, subfield, valueToSet, true), 0);
+      }
+    }
+
+    this.cd.markForCheck();
+    return of(filteredOptions);
+  }
+
+  private shouldRefreshSubfieldOptionsForPrices(responseOptions: ProductOption[]): boolean {
+    return responseOptions.some(option =>
+      Number(option?.hasprice) === 1 && this.getPositiveOptionPrice(option) === null
     );
   }
 
@@ -2674,11 +3051,11 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
 
         const filterresponseData = filterData[0].data;
 
-        if ([3, 5, 20, 21].includes(subfield.fieldtypeid)) {
+        if ([3, 5, 20, 21, 25].includes(subfield.fieldtypeid)) {
           let matrial = 0;
           let filter = '';
 
-          if (subfield.fieldtypeid === 3) {
+          if (subfield.fieldtypeid === 3 || subfield.fieldtypeid === 25) {
             matrial = 0;
             filter = filterresponseData.optionarray[subfield.fieldid];
           } else if (subfield.fieldtypeid === 5 || subfield.fieldtypeid === 20 || subfield.fieldtypeid === 21) {
@@ -2747,20 +3124,7 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
               // set default value safely (without emitting)
               const control = this.orderForm.get(`field_${subfield.fieldid}`);
               if (control) {
-                let valueToSet: any;
-                if (this.isShutterColorSelectionField(subfield)) {
-                  valueToSet = +params.color_id || '';
-                } else if (subfield.fieldtypeid === 3 && subfield.selection == 1) {
-                  valueToSet = subfield.optiondefault
-                    ? subfield.optiondefault.toString().split(',').filter((val: string) => val !== '').map(Number)
-                    : [];
-                } else if (subfield.fieldtypeid === 5 && subfield.level == 2) {
-                  valueToSet = +params.color_id || '';
-                } else {
-                  valueToSet = (subfield.optiondefault !== undefined && subfield.optiondefault !== null && subfield.optiondefault !== '')
-                    ? Number(subfield.optiondefault)
-                    : '';
-                }
+                const valueToSet = this.getInitialOptionValueForField(subfield, params);
 
                 control.setValue(valueToSet, { emitEvent: false });
 
@@ -2933,6 +3297,24 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
     this.parameters_data.forEach(cleanSubchild);
   }
 
+  private syncCalculationContextFromField(field: ProductField): void {
+    const rawOptionId = field.optionid ?? field.optiondefault;
+    if (rawOptionId === null || rawOptionId === undefined || rawOptionId === '') {
+      return;
+    }
+
+    const numericOptionId = Number(rawOptionId);
+    const optionId = Number.isFinite(numericOptionId) ? numericOptionId : rawOptionId;
+
+    if (Number(field.fieldtypeid) === 13) {
+      this.pricegroup = optionId;
+    } else if (Number(field.fieldtypeid) === 17) {
+      this.supplier_id = optionId;
+    } else if (Number(field.fieldtypeid) === 34) {
+      this.unittype = optionId;
+    }
+  }
+
   /**
    * Update field's value, valueid and optionsvalue, used after selection processing.
    */
@@ -2982,7 +3364,7 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
           optionqty: field.optionquantity || 1,
           fieldoptionlinkid: opt.fieldoptionlinkid,
           fieldid: field.fieldid,
-          hasprice: opt?.hasprice
+          hasprice: this.optionHasPrice(opt) ? 1 : 0
         };
 
         const index = this.selected_option_data.findIndex(
@@ -3108,7 +3490,7 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
       }
     }
 
-    const effectiveLevel = field.level ?? field.fieldlevel;
+    const effectiveLevel = this.resolveFieldLevel(field);
     if ((field.fieldtypeid === 5 && effectiveLevel === 2) || field.fieldtypeid === 20) {
       this.selected_img_option = targetField.optionid;
       const pickedOption = Array.isArray(selectedOption)
@@ -3149,6 +3531,7 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
      if(field.fieldtypeid == 3 && this.category == 2){
         this.selected_list_data[field.fieldid] = this.accessoriesImageSelectedData(field,targetField);
      }
+    this.syncCalculationContextFromField(targetField);
     this.get_freesample()
   }
 
@@ -3159,6 +3542,9 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
     this.isCalculatingPrice = false;
     if (!this.previousFormValue) {
       this.previousFormValue = { ...values };
+      return;
+    }
+    if (this.isApplyingRules) {
       return;
     }
     if (values['widthfraction'] !== this.previousFormValue['widthfraction'] && this.widthField) {
@@ -3185,8 +3571,12 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
       if (values[key] !== this.previousFormValue[key]) {
         const fieldId = parseInt(key.replace('field_', ''), 10);
         const field = this.parameters_data.find(f => f.fieldid === fieldId);
-   
-        if (field && [3, 5, 20, 21].includes(field.fieldtypeid)) {
+
+        if (field) {
+          this.markEditRuleOverrideIfAssigned(field);
+        }
+
+        if (field && [3, 5, 20, 21, 25].includes(field.fieldtypeid)) {
           // Trigger selection change handler
           this.handleOptionSelectionChange(params, field, values[key], false);
         } else if (field && field.fieldtypeid === 34) {
@@ -3256,6 +3646,34 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
     return div.querySelector('iframe, img, video, audio, object, embed') !== null;
   }
 
+  private extractPlainTextDescription(htmlOrText: string | undefined): string {
+    if (!htmlOrText) {
+      return '';
+    }
+
+    const div = document.createElement('div');
+    div.innerHTML = htmlOrText;
+
+    return (div.textContent ?? '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  private updateAccessoriesMetaDescriptionFromOption(option: any): void {
+    if (this.category !== 2) {
+      this.accessoriesMetaDescription = '';
+      return;
+    }
+
+    const description = String(
+      option?.metadescription ||
+      option?.meta_description ||
+      ''
+    );
+
+    this.accessoriesMetaDescription = this.extractPlainTextDescription(description);
+  }
+
   private toSafeHtml(html: string | undefined): SafeHtml | '' {
     if (!html) {
       return '';
@@ -3299,6 +3717,447 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
     this.threeService.setDimensions(this.width, this.drop);
     this.updateShowDimensionsToggle();
   }
+
+  private isRuleSelectableField(field: ProductField | null | undefined): boolean {
+    return !!field && [3, 5, 20, 21].includes(Number(field.fieldtypeid));
+  }
+
+  private toRuleContextKey(value: any): string {
+    const normalized = String(value || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9_]+/g, '_')
+      .replace(/^_+|_+$/g, '');
+
+    if (!normalized) {
+      return '';
+    }
+
+    return /^[0-9]/.test(normalized) ? `_${normalized}` : normalized;
+  }
+
+  private getRuleFieldValue(field: ProductField): any {
+    const control = this.orderForm.get(`field_${field.fieldid}`);
+    if (control) {
+      return control.value;
+    }
+
+    if (field.optionid !== undefined && field.optionid !== null && field.optionid !== '') {
+      return field.optionid;
+    }
+
+    return field.value ?? '';
+  }
+
+  private getRuleFieldOptionName(field: ProductField): string {
+    if (field.valuename) {
+      return String(field.valuename);
+    }
+
+    const optionValues = Array.isArray(field.optionvalue) ? field.optionvalue : [];
+    if (!optionValues.length) {
+      return '';
+    }
+
+    return optionValues
+      .map((option: any) => String(option?.optionname || '').trim())
+      .filter(Boolean)
+      .join(', ');
+  }
+
+  private normalizeRuleContextValue(field: ProductField, value: any): any {
+    if (Array.isArray(value)) {
+      return value.map(item => this.normalizeRuleContextValue(field, item));
+    }
+
+    if (value === null || value === undefined) {
+      return '';
+    }
+
+    if (typeof value === 'number' || typeof value === 'boolean') {
+      return value;
+    }
+
+    const trimmed = String(value).trim();
+    if (trimmed === '') {
+      return '';
+    }
+
+    if ([7, 8, 9, 10, 11, 12, 31, 32].includes(Number(field.fieldtypeid))) {
+      const numericValue = Number(trimmed);
+      return Number.isFinite(numericValue) ? numericValue : trimmed;
+    }
+
+    return trimmed;
+  }
+
+  private buildRuleFormulaContext(): Record<string, any> {
+    const fieldsContext: Record<string, any> = {};
+    const context: Record<string, any> = {
+      width: Number(this.width) || 0,
+      drop: Number(this.drop) || 0,
+      unittype: Number(this.unittype) || 0,
+      supplier_id: Number(this.supplier_id) || 0,
+      supplierid: Number(this.supplier_id) || 0,
+      pricegroup: Number(this.pricegroup) || 0,
+      fabricid: Number(this.fabricid) || 0,
+      colorid: Number(this.colorid) || 0,
+      fields: fieldsContext
+    };
+
+    (this.parameters_data || []).forEach((field) => {
+      const rawValue = this.getRuleFieldValue(field);
+      const normalizedValue = this.normalizeRuleContextValue(field, rawValue);
+      const optionId = field.optionid ?? rawValue ?? '';
+      const optionName = this.getRuleFieldOptionName(field);
+      const fieldContext = {
+        fieldid: field.fieldid,
+        fieldtypeid: field.fieldtypeid,
+        value: normalizedValue,
+        rawvalue: rawValue,
+        optionid: optionId,
+        optionname: optionName,
+        selection: field.selection ?? 0
+      };
+
+      context[`field_${field.fieldid}`] = normalizedValue;
+      context[`field_${field.fieldid}_optionid`] = optionId;
+      context[`field_${field.fieldid}_optionname`] = optionName;
+      fieldsContext[field.fieldid] = fieldContext;
+
+      const aliases = [
+        this.toRuleContextKey(field.fieldname),
+        this.toRuleContextKey(field.labelnamecode)
+      ].filter(Boolean);
+
+      aliases.forEach((alias) => {
+        context[alias] = normalizedValue;
+        context[`${alias}_optionid`] = optionId;
+        context[`${alias}_optionname`] = optionName;
+        fieldsContext[alias] = fieldContext;
+      });
+    });
+
+    return context;
+  }
+
+  private evaluateRuleFormula(jsformula: any): any {
+    const formula = String(jsformula || '').trim();
+    if (!formula) {
+      return undefined;
+    }
+
+    try {
+      const body = /\breturn\b/.test(formula) ? formula : `return (${formula});`;
+      return new Function('context', `with (context) { ${body} }`)(this.buildRuleFormulaContext());
+    } catch (error) {
+      console.warn('Failed to evaluate jsformula rule:', formula, error);
+      return undefined;
+    }
+  }
+
+  private collectRuleValueCandidates(value: any, candidates: any[] = []): any[] {
+    if (value === null || value === undefined || value === '') {
+      return candidates;
+    }
+
+    if (Array.isArray(value)) {
+      value.forEach(item => this.collectRuleValueCandidates(item, candidates));
+      return candidates;
+    }
+
+    if (typeof value === 'object') {
+      [
+        'optionid',
+        'id',
+        'value',
+        'optionvalue',
+        'optionname',
+        'name',
+        'label',
+        'optioncode',
+        'fieldoptionlinkid'
+      ].forEach((key) => {
+        if (Object.prototype.hasOwnProperty.call(value, key)) {
+          this.collectRuleValueCandidates(value[key], candidates);
+        }
+      });
+      return candidates;
+    }
+
+    candidates.push(value);
+
+    if (typeof value === 'string' && value.includes(',')) {
+      value
+        .split(',')
+        .map(item => item.trim())
+        .filter(Boolean)
+        .forEach(item => candidates.push(item));
+    }
+
+    return candidates;
+  }
+
+  private getSelectableOptionsForField(field: ProductField): ProductOption[] {
+    const options = this.option_data[field.fieldid] || field.optionsvalue || [];
+    return Array.isArray(options) ? options : [];
+  }
+
+  private findRuleOptionMatch(options: ProductOption[], candidate: any): ProductOption | null {
+    if (candidate === null || candidate === undefined || candidate === '') {
+      return null;
+    }
+
+    const normalizedCandidate = String(candidate).trim().toLowerCase();
+    if (!normalizedCandidate) {
+      return null;
+    }
+
+    const numericCandidate = Number(candidate);
+    const hasNumericCandidate = normalizedCandidate !== '' && Number.isFinite(numericCandidate);
+
+    return options.find((option: any) => {
+      const optionId = String(option?.optionid ?? '').trim().toLowerCase();
+      const optionName = String(option?.optionname ?? '').trim().toLowerCase();
+      const optionCode = String(option?.optioncode ?? '').trim().toLowerCase();
+      const fieldOptionLinkId = String(option?.fieldoptionlinkid ?? '').trim().toLowerCase();
+
+      if (optionId && optionId === normalizedCandidate) {
+        return true;
+      }
+
+      if (optionName && optionName === normalizedCandidate) {
+        return true;
+      }
+
+      if (optionCode && optionCode === normalizedCandidate) {
+        return true;
+      }
+
+      if (fieldOptionLinkId && fieldOptionLinkId === normalizedCandidate) {
+        return true;
+      }
+
+      if (!hasNumericCandidate) {
+        return false;
+      }
+
+      return Number(option?.optionid) === numericCandidate ||
+        Number(option?.fieldoptionlinkid) === numericCandidate;
+    }) || null;
+  }
+
+  private resolveRuleSelectableValue(field: ProductField, rule: any, evaluatedValue: any): RuleSelectableResolution | null {
+    const options = this.getSelectableOptionsForField(field);
+    if (!options.length) {
+      return null;
+    }
+
+    const matches: ProductOption[] = [];
+    const seen = new Set<string>();
+    const candidates = [
+      ...this.collectRuleValueCandidates(evaluatedValue),
+      ...this.collectRuleValueCandidates(rule?.optionid),
+      ...this.collectRuleValueCandidates(rule?.optionvalue)
+    ];
+
+    candidates.forEach((candidate) => {
+      const match = this.findRuleOptionMatch(options, candidate);
+      if (!match) {
+        return;
+      }
+
+      const optionKey = `${match.optionid}`;
+      if (seen.has(optionKey)) {
+        return;
+      }
+
+      seen.add(optionKey);
+      matches.push(match);
+    });
+
+    if (!matches.length) {
+      return null;
+    }
+
+    const selectedOptions = field.selection == 1 ? matches : [matches[0]];
+    const controlValue = field.selection == 1
+      ? selectedOptions.map(option => option.optionid)
+      : selectedOptions[0].optionid;
+
+    return { controlValue, selectedOptions };
+  }
+
+  private normalizeRuleSelectionValue(value: any): string {
+    if (Array.isArray(value)) {
+      return value
+        .map(item => String(item ?? '').trim())
+        .filter(Boolean)
+        .sort()
+        .join(',');
+    }
+
+    return String(value ?? '').trim();
+  }
+
+  private getRenderedDescendantFields(field: ProductField): ProductField[] {
+    const parentPath = field.allparentFieldId || String(field.fieldid);
+    const isMainField = !this.parameters_data.some(item =>
+      item.fieldid === field.fieldid && item.parentFieldId
+    );
+
+    return this.parameters_data.filter((item) => {
+      if (!item.allparentFieldId) {
+        return false;
+      }
+
+      if (isMainField) {
+        return item.allparentFieldId === parentPath ||
+          item.allparentFieldId.startsWith(`${parentPath},`);
+      }
+
+      return item.allparentFieldId.startsWith(`${parentPath},`);
+    });
+  }
+
+  private isRuleSelectableWorkflowOutOfSync(field: ProductField, selectedOptions: ProductOption[]): boolean {
+    const descendants = this.getRenderedDescendantFields(field);
+    const expectsSubfields = selectedOptions.some(option => Number(option?.subdatacount || 0) > 0);
+
+    if (expectsSubfields && descendants.length === 0) {
+      return true;
+    }
+
+    if (!expectsSubfields && descendants.length > 0) {
+      return true;
+    }
+
+    return descendants.some(descendant => !this.orderForm.contains(`field_${descendant.fieldid}`));
+  }
+
+  private shouldRerunRuleSelectableWorkflow(field: ProductField, currentValue: any, nextValue: any, selectedOptions: ProductOption[]): boolean {
+    if (this.normalizeRuleSelectionValue(currentValue) !== this.normalizeRuleSelectionValue(nextValue)) {
+      return true;
+    }
+
+    return this.isRuleSelectableWorkflowOutOfSync(field, selectedOptions);
+  }
+
+  private isRuleAssignedField(field: ProductField): boolean {
+    return this.ruleAssignedFieldIds.has(field.fieldid);
+  }
+
+  private markEditRuleOverrideIfAssigned(field: ProductField): void {
+    if (this.ruleAssignedFieldIds.has(field.fieldid)) {
+      field.editruleoverride = 1;
+    }
+  }
+
+  private applyResolvedRuleValue(params: any, field: ProductField, rule: any): Observable<any> {
+    if (Number(field.editruleoverride) === 1) {
+      return of(null);
+    }
+    const control = this.orderForm.get(`field_${field.fieldid}`);
+    if (!control) {
+      return of(null);
+    }
+
+    const evaluatedValue = this.evaluateRuleFormula(rule?.jsformula);
+
+    if (this.isRuleSelectableField(field)) {
+      const resolvedSelection = this.resolveRuleSelectableValue(field, rule, evaluatedValue);
+      if (!resolvedSelection) {
+        return of(null);
+      }
+
+      const currentValue = control.value;
+      const shouldRerunWorkflow = this.shouldRerunRuleSelectableWorkflow(
+        field,
+        currentValue,
+        resolvedSelection.controlValue,
+        resolvedSelection.selectedOptions
+      );
+
+      control.setValue(resolvedSelection.controlValue, { emitEvent: false });
+      const selectedRuleValue = field.selection == 1
+        ? resolvedSelection.selectedOptions
+        : resolvedSelection.selectedOptions[0];
+      this.updateFieldValues(
+        field,
+        selectedRuleValue,
+        shouldRerunWorkflow ? 'rules update select' : 'rules update select stable'
+      );
+
+      if (shouldRerunWorkflow) {
+        return this.handleOptionSelectionChange$(params, field, resolvedSelection.controlValue, false).pipe(
+          tap(() => this.syncDimensionTotalsFromField(field))
+        );
+      }
+
+      this.syncDimensionTotalsFromField(field);
+      return of(null);
+    }
+
+    const hasEvaluatedValue = evaluatedValue !== undefined && evaluatedValue !== null && evaluatedValue !== '';
+    const controlValue = hasEvaluatedValue ? evaluatedValue : rule?.optionid;
+    const fieldValue = hasEvaluatedValue ? evaluatedValue : rule?.optionvalue;
+    const hasFallbackValue = fieldValue !== undefined && fieldValue !== null && fieldValue !== '' && rule?.optionid !== 0;
+
+    if (!hasEvaluatedValue && !hasFallbackValue) {
+      return of(null);
+    }
+
+    control.setValue(controlValue, { emitEvent: false });
+    this.updateFieldValues(field, fieldValue, 'rules update text');
+    this.syncDimensionTotalsFromField(field);
+    return of(null);
+  }
+
+  private applyRuleResults(params: any, rulesResponse: any): Observable<any> {
+    const results = rulesResponse?.ruleresults;
+    if (!Array.isArray(results) || results.length === 0) {
+      return of(null);
+    }
+
+    const ruleUpdates: Array<{ fieldid: number; rule: any }> = [];
+
+    results.forEach((ruleObj: any) => {
+      const fieldid = Number(Object.keys(ruleObj || {})[0]);
+      const ruleArray = ruleObj?.[fieldid];
+      if (!fieldid || !Array.isArray(ruleArray)) {
+        return;
+      }
+
+      this.ruleAssignedFieldIds.add(fieldid);
+      ruleArray.forEach((rule: any) => {
+        ruleUpdates.push({ fieldid, rule });
+      });
+    });
+
+    if (!ruleUpdates.length) {
+      return of(null);
+    }
+
+    this.isApplyingRules = true;
+    return from(ruleUpdates).pipe(
+      concatMap(({ fieldid, rule }) => {
+        const field = this.parameters_data.find(item => Number(item.fieldid) === fieldid);
+        if (!field) {
+          return of(null);
+        }
+
+        return this.applyResolvedRuleValue(params, field, rule);
+      }),
+      toArray(),
+      tap(() => {
+        this.isApplyingRules = false;
+        this.rulesorderitem = this.orderitemdata(true);
+        this.previousFormValue = { ...this.orderForm.getRawValue() };
+        this.updateAccordionData();
+      })
+    );
+  }
+
   getUnitLabel(): string {
     const selected = this.unitOption?.find(
       (o: { optionid: number; optionname: string }) => o.optionid === this.unittype
@@ -3598,68 +4457,34 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
           ).pipe(
             switchMap(rulesResponse => {
               const rulesresponse = rulesResponse as any;
+              return this.applyRuleResults(this.routeParams, rulesresponse).pipe(
+                switchMap(() => {
+                  if (this.formulacount > 0) {
+                    return this.apiService.calculateRules(
+                      this.routeParams,
+                      this.width,
+                      this.drop,
+                      this.unittype,
+                      this.supplier_id,
+                      this.widthField?.fieldtypeid ?? "",
+                      this.dropField?.fieldtypeid ?? "",
+                      this.pricegroup,
+                      vatPercentage,
+                      this.selected_option_data,
+                      this.fabricid,
+                      this.colorid,
+                      this.rulesorderitem,
+                      1,
+                      this.fabricFieldType,
+                      this.recipeid
+                    ).pipe(
+                      switchMap(formulaResponse => fetchPrice(rulesResponse, formulaResponse))
+                    );
+                  }
 
-              if (rulesresponse?.ruleresults?.length) {
-                rulesresponse.ruleresults.forEach((ruleObj: any) => {
-                  const fieldid = +Object.keys(ruleObj)[0];
-                  const ruleArray = ruleObj[fieldid];
-
-                  ruleArray.forEach((rule: any) => {
-                    const { optionid, optionvalue } = rule;
-
-                    const control = this.orderForm.get(`field_${fieldid}`);
-                    const field = this.parameters_data.find(f => f.fieldid === fieldid);
-
-                    if (!control || !field) return;
-
-                    if (optionid && optionvalue && this.option_data[field.fieldid]) {
-                      const numericOptionId = Number(optionid);
-                      const options = this.option_data[field.fieldid] || field.optionsvalue || [];
-                      const selectedOption = options.find(
-                        (opt: any) => Number(opt.optionid) === numericOptionId
-                      );
-
-                      if (selectedOption) {
-                        control.setValue(numericOptionId, { emitEvent: false });
-                        this.updateFieldValues(field, selectedOption, 'rules update select');
-                        this.syncDimensionTotalsFromField(field);
-                      }
-                    } else if (optionvalue && optionid !== 0) {
-                      control.setValue(optionid, { emitEvent: false });
-                      this.updateFieldValues(field, optionvalue, 'rules update text');
-                      this.syncDimensionTotalsFromField(field);
-                    }
-                  });
-                });
-                this.rulesorderitem = this.orderitemdata(true);
-                this.previousFormValue = { ...this.orderForm.getRawValue() };
-                this.updateAccordionData();
-              }
-
-              if (this.formulacount > 0) {
-                return this.apiService.calculateRules(
-                  this.routeParams,
-                  this.width,
-                  this.drop,
-                  this.unittype,
-                  this.supplier_id,
-                  this.widthField?.fieldtypeid ?? "",
-                  this.dropField?.fieldtypeid ?? "",
-                  this.pricegroup,
-                  vatPercentage,
-                  this.selected_option_data,
-                  this.fabricid,
-                  this.colorid,
-                  this.rulesorderitem,
-                  1,
-                  this.fabricFieldType,
-                  this.recipeid
-                ).pipe(
-                  switchMap(formulaResponse => fetchPrice(rulesResponse, formulaResponse))
-                );
-              }
-
-              return fetchPrice(rulesResponse);
+                  return fetchPrice(rulesResponse);
+                })
+              );
             })
           );
         }
@@ -3726,7 +4551,7 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
       '32': 'drop_with_fraction',
       '34': 'unit_type',
       '21': 'materials',
-      '25': 'accessories_list',
+      '25': 'list',
       '20': 'materials',
       '4': 'list',
       '29': 'text'
@@ -3759,16 +4584,16 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
     return index;
   }
 
-  optionHasPrice(option: { hasprice?: any } | null | undefined): boolean {
-    return Number(option?.hasprice) === 1;
+  optionHasPrice(option: ProductOption | null | undefined): boolean {
+    return !!option && (Number(option.hasprice) === 1 || this.getPositiveOptionPrice(option) !== null);
   }
 
   getOptionDisplayPrice(option: ProductOption | null | undefined): number | null {
-    if (!option || !this.optionHasPrice(option)) {
+    if (!option) {
       return null;
     }
 
-    return this.parsePositivePrice(option.ecom_unitcost) ?? this.parsePositivePrice(option.unitcost);
+    return this.getPositiveOptionPrice(option);
   }
 
   getOptionFallbackPrice(option: ProductOption | null | undefined): number | null {
@@ -3776,7 +4601,17 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
       return null;
     }
 
-    return this.parsePositivePrice(option.ecom_unitcost);
+    return this.parsePositivePrice(option.ecom_unitcost)
+      ?? this.parsePositivePrice(option.ecomprice)
+      ?? this.parsePositivePrice(option.ecom_price);
+  }
+
+  private getPositiveOptionPrice(option: ProductOption): number | null {
+    return this.parsePositivePrice(option.ecom_unitcost)
+      ?? this.parsePositivePrice(option.ecomprice)
+      ?? this.parsePositivePrice(option.ecom_price)
+      ?? this.parsePositivePrice(option.unitcost)
+      ?? this.parsePositivePrice(option.unit_cost);
   }
 
   private parsePositivePrice(value: unknown): number | null {
@@ -3920,7 +4755,7 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
         ruleoverride: t.ruleoverride,
         optiondefault: t.optiondefault || t.optionid || null,
         optionsvalue: t.optionvalue || [],
-        editruleoverride: 1 === t.editruleoverride ? 1 : 0,
+        editruleoverride: Number(t.editruleoverride) === 1 ? 1 : 0,
         fieldtypeid: t.fieldtypeid,
         fieldid: t.fieldid,
         fieldname: t.fieldname
@@ -3933,14 +4768,42 @@ export class OrderformComponent implements OnInit, OnDestroy, AfterViewInit {
       return i;
     });
   }	 
-getClassNameAccessories(field: any,list_field:boolean = false): string {
-    if('single_view' != this.routeParams?.fabric && list_field && 2 == this.category && field.fieldid == this.chosenAccessoriesFieldId){
-       return 'hide_section';
-    } 
-    if('single_view' != this.routeParams?.fabric && 2 == this.category && field.masterparentfieldid != this.chosenAccessoriesFieldId){
+  getClassNameAccessories(field: any, _listField: boolean = false): string {
+    if ('single_view' === this.routeParams?.fabric || 2 != this.category) {
+      return '';
+    }
+
+    const selectedRootFieldId = Number(this.chosenAccessoriesFieldId) || 0;
+    if (selectedRootFieldId && Number(field?.fieldid) === selectedRootFieldId) {
       return 'hide_section';
     }
+
+    const fieldLevel = this.resolveFieldLevel(field);
+    if (fieldLevel <= 1) {
+      return 'hide_section';
+    }
+
+    const masterParentFieldId = Number(field?.masterparentfieldid) || 0;
+    if (selectedRootFieldId && masterParentFieldId && masterParentFieldId !== selectedRootFieldId) {
+      return 'hide_section';
+    }
+
+    const allParentFieldIds = String(field?.allparentFieldId || '')
+      .split(',')
+      .map((fieldId: string) => Number(fieldId.trim()))
+      .filter((fieldId: number) => Number.isFinite(fieldId) && fieldId > 0);
+    if (
+      selectedRootFieldId &&
+      allParentFieldIds.length > 0 &&
+      !allParentFieldIds.includes(selectedRootFieldId)
+    ) {
+      return 'hide_section';
+    }
+
     return '';
+  }
+  shouldRenderAccessoriesField(field: any): boolean {
+    return this.getClassNameAccessories(field) !== 'hide_section';
   }
   hideFrameImage():boolean{
     if('single_view' != this.routeParams?.fabric && 2 == this.category){
@@ -4099,14 +4962,45 @@ getClassNameAccessories(field: any,list_field:boolean = false): string {
         }
         return changed_val;
   }
+
+  private updateAccessoriesPreviewImage(): void {
+    if ('single_view' === this.routeParams?.fabric || this.category !== 2 || !this.chosenAccessoriesFieldId) {
+      return;
+    }
+
+    if (!this.viewInitialized || !this.canvasRef || !this.containerRef) {
+      this.pendingAccessoriesPreviewUpdate = true;
+      return;
+    }
+
+    const selectedAccessoriesData = this.option_data[this.chosenAccessoriesFieldId];
+    if (!Array.isArray(selectedAccessoriesData) || selectedAccessoriesData.length === 0) {
+      return;
+    }
+
+    const selectedAccessory = selectedAccessoriesData.find(
+      (option: any) => `${option?.optionid}` === `${this.chosenAccessoriesOptionId}`
+    );
+    this.updateAccessoriesMetaDescriptionFromOption(selectedAccessory);
+    const imageUrl = selectedAccessory?.optionimage
+      ? this.apiUrl + '/api/public' + selectedAccessory.optionimage
+      : 'assets/no-image.jpg';
+
+    this.accessoriesPreviewImageUrl = imageUrl;
+    this.threeService.updateTextures2d(imageUrl, '');
+    this.update2DContainerHeightFromFrame();
+    setTimeout(() => this.threeService.refit2d(), 0);
+  }
+
   isColorSection(field:any,is_color_list_toggle = false):boolean{
     if('list' == this.list_value && !is_color_list_toggle){
         return false;        
     }
-    if(field.fieldtypeid == 5 && field.fieldlevel == 2){
+    const fieldLevel = this.resolveFieldLevel(field);
+    if(field.fieldtypeid == 5 && fieldLevel == 2){
       return true;
     }
-    if (field.fieldtypeid === 20 && field.fieldlevel == 1) {
+    if (field.fieldtypeid === 20 && fieldLevel == 1) {
       return true;
     }
     return false;
@@ -4181,16 +5075,23 @@ getClassNameAccessories(field: any,list_field:boolean = false): string {
       }
   }
   isAccessoriesListSection(field:any):boolean{
-    if(2 != this.category){
+    if (2 != this.category) {
       return false;
     }
-    return 'image' == this.list_value;
+    // Accessories visualizer pages should show API-driven list fields as selects.
+    // The image-grid mode has no visible toggle here, so keeping it enabled hides
+    // the returned subfield options from the user.
+    return false;
   }
   showListViewButton():boolean{  
     if(2 == this.category){
       return true;
     }
     return false;
+  }
+
+  showGuideButtons(): boolean {
+    return this.category !== 2;
   }
   setShutterImage() {
     const element = document.getElementById('shutterspreview');
