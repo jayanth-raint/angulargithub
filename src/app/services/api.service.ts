@@ -419,6 +419,7 @@ export class ApiService {
       customertype: 4,
       filterids: filter,
       productionformulalist: [],
+      fieldselectedids: "",
       productid: product_id || null,
     };
 
