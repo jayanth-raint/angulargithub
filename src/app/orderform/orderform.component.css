@@ -671,6 +671,7 @@ canvas {
   margin-bottom: 5px;
   padding: 1.5rem 1.5rem 0;
   border-radius: var(--border-radius);
+  flex-wrap: wrap;
 }
 
 .price-box {
